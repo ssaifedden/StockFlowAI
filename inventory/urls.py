@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     WarehouseListCreateAPIView,
+    WarehouseDetailAPIView,
     StockBalanceListAPIView,
     StockMovementListAPIView,
     StockInAPIView,
@@ -17,6 +18,12 @@ urlpatterns = [
         'warehouses/',
         WarehouseListCreateAPIView.as_view(),
         name='warehouse-list-create'
+    ),
+
+    path(
+        'warehouses/<int:pk>/',
+        WarehouseDetailAPIView.as_view(),
+        name='warehouse-detail'
     ),
 
     # Stock Balances
