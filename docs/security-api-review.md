@@ -1,94 +1,82 @@
 # Security and API Review
 
-**Scope:** Static review of the current feature branch. This document records findings from the current views, serializers, services, URLs, and permission implementation. It is not a penetration test, and no Django tests or database-backed checks have been run.
+**Scope:** Static review of the current feature branch after the authentication and tenant-security implementation. This is not a penetration test. Automated tests and database-backed checks have not yet been executed in the project's real PostgreSQL multi-database environment.
 
 ## Executive summary
 
-The project already applies company scoping in several querysets and derives `company_id` from the authenticated user on create operations. Catalog endpoints also use the custom role-permission check. However, the same authorization policy is not consistently applied across Inventory, CRM, and Sales. In addition, IDs that cross database boundaries are accepted without verifying that the referenced product or customer belongs to the authenticated company.
+The feature branch now applies role-based permissions to Catalog, Inventory, CRM, and Sales APIs; derives tenant ownership from the authenticated user; validates scalar cross-database references; and enforces sales-order lifecycle rules. A permission-catalog synchronization command is included.
 
-These are priority issues to resolve before exposing the API to real customers.
+The remaining work is operational verification: synchronize permission definitions, assign them to the intended roles, run the full test suite against the configured databases, and validate the existing schema. The custom user model's Django admin/superuser integration and production throttling cache also need a deliberate decision before production use.
 
-## Findings
+## Implemented controls
 
-### High — Inventory endpoints do not enforce module-level role permissions
+### Authentication and account security
 
-**Evidence:** `inventory/views.py` defines warehouse, stock-balance, stock-movement, stock-in, stock-out, stock-adjustment, and bulk stock-out endpoints without `get_permissions()` or an explicit permission class. They therefore rely on the project-wide DRF default, currently authentication-only.
+- Login validates credentials through Django authentication and applies a scoped login throttle.
+- Login rotates the user's token; logout revokes the current token.
+- User creation validates passwords and normalizes email addresses.
+- Only users who already hold the ADMIN role can assign ADMIN or MANAGER roles.
+- API defaults require authentication and apply anonymous/authenticated throttling.
 
-**Risk:** Any authenticated user in a company may be able to perform stock mutations, regardless of their assigned role or intended responsibilities.
+### Role-based authorization
 
-**Recommended action:** Define and seed the intended permission codes (for example, view/manage warehouse and stock permissions), then apply `HasRolePermission` consistently to read and write operations. Do not guess permission codes in application code until the canonical permission catalogue and role assignments are confirmed.
+- Catalog reads require VIEW_PRODUCTS; writes require MANAGE_PRODUCTS.
+- Inventory reads require VIEW_STOCK; stock mutations require MANAGE_STOCK; warehouse creation requires MANAGE_WAREHOUSES.
+- CRM customer and supplier reads/writes use separate view/manage permission codes.
+- Sales order reads require VIEW_SALES; creation, modification, deletion, confirmation, and cancellation require MANAGE_SALES.
+- RolePermissionRequiredMixin resolves the required permission from the HTTP method and fails closed when no code is configured.
 
-### High — CRM endpoints do not enforce role permissions
+Run `python manage.py sync_permission_codes` against the auth database to create/update permission definitions. This command deliberately does not grant permissions to roles. Appropriate rows must be assigned in `role_permissions` before the protected APIs can be used.
 
-**Evidence:** `crm/views.py` scopes customer and supplier querysets by `request.user.company_id`, but does not declare role-based permissions.
+### Tenant isolation and cross-database references
 
-**Risk:** All authenticated users may be able to create, modify, or deactivate customers and suppliers, even if their role should be read-only or have no CRM access.
+- Catalog, CRM, Inventory, and Sales querysets are scoped by the authenticated user's company.
+- Create operations derive company ownership from the authenticated user, not request payloads.
+- Inventory validates product ownership and active status against the Catalog database before new stock mutations.
+- Inventory balance and movement listings verify both the row's company and its warehouse's company.
+- Sales validates customer and product ownership and active status against CRM/Catalog before creating or updating order items.
+- CRM customer/supplier detail endpoints use tenant-scoped querysets and soft deletion.
+- Sales status transitions lock the order row in the Sales database and validate allowed state transitions.
 
-**Recommended action:** Add explicit view/manage permission checks for customer and supplier operations, based on the canonical permission catalogue.
+Cross-database validation is performed through application-level queries. It is not a distributed transaction, so downstream changes can still race with local writes; integration tests and an explicit consistency strategy remain necessary.
 
-### High — Sales endpoints do not enforce role permissions
+### Sales order integrity
 
-**Evidence:** `sales/views.py` scopes sales-order querysets by company, but does not declare role-based permissions.
+- Line totals and order totals are rounded to currency precision using ROUND_HALF_UP.
+- PATCH supports nested item replacement and discount-only recalculation.
+- Only DRAFT orders can be modified or deleted.
+- Confirm/cancel endpoints validate lifecycle transitions while holding a row lock.
 
-**Risk:** Any authenticated user may be able to create or modify draft sales orders and delete draft orders.
+### Inventory idempotency
 
-**Recommended action:** Apply explicit sales-order view/create/update permissions and ensure status transitions are separately authorized when confirmation/cancellation workflows are introduced.
+Bulk stock-out uses an idempotency key and executes local inventory changes in a transaction. Matching retries return the original operation; a retry no longer fails solely because a referenced catalog product was deactivated after the original successful operation.
 
-### High — Cross-database customer and product IDs are not validated against the tenant
+## Remaining risks and operational work
 
-**Evidence:**
-- `sales/serializers.py` accepts `customer_id` and each item's `product_id` as scalar IDs. No lookup confirms that these records exist in CRM/Catalog or belong to the authenticated user's company.
-- `inventory/serializers.py` accepts `product_id`; `inventory/services.py` uses it to create or update stock records without a Catalog-side company/product validation.
+### Medium — Custom user/admin permission integration
 
-**Risk:** A caller may submit an ID belonging to another company, or a nonexistent ID. Because these are scalar cross-database references, ordinary database foreign keys do not protect the relationship.
+**Evidence:** `accounts.User` extends `AbstractBaseUser`, not `PermissionsMixin`. The model does not expose Django's standard `is_superuser` field and permission methods.
 
-**Recommended action:** Add application/service-layer validation against the owning service/database before committing the local transaction. Derive the company from the authenticated principal, never from request data. Define clear behavior for unavailable downstream services and avoid partial writes.
+**Risk:** Django admin and built-in permission expectations may not behave as intended if user administration is enabled.
 
-### Medium — Catalog detail views treat every non-GET method as a write permission
+**Action:** Decide whether Django admin superuser support is required. If yes, integrate `PermissionsMixin` and the corresponding schema safely, or implement a deliberate custom admin authorization model. Validate against the existing unmanaged auth schema before changing migrations.
 
-**Evidence:** `catalog/views.py` selects `VIEW_PRODUCTS` only for GET and `MANAGE_PRODUCTS` for every other method.
+### Medium — Shared throttling cache
 
-**Risk:** The policy is implicit for HEAD/OPTIONS and future HTTP methods. It is harder to audit than an explicit safe-method/write-method mapping.
+The current throttle configuration may use local cache behavior. In a multi-worker deployment, configure a shared cache such as Redis so rate limits are consistent across application workers.
 
-**Recommended action:** Use DRF's `SAFE_METHODS` for read access and explicitly reject unsupported methods through the normal DRF method handling. Add tests for GET, HEAD, OPTIONS, POST, PUT/PATCH, and DELETE as appropriate.
+### Medium — Cross-database consistency
 
-### Medium — CRM soft-delete behavior is not consistently documented as an API contract
-
-**Evidence:** Customer and supplier detail querysets exclude inactive records, and DELETE changes `is_active` to false.
-
-**Risk:** Clients cannot retrieve an inactive record through the normal detail endpoint, and repeated DELETE behavior may return 404 rather than an idempotent success. This may be intended, but it should be explicit.
-
-**Recommended action:** Document soft-delete semantics and test repeated deletion, filtering, and restoration policy (if restoration is supported).
-
-### Medium — Custom user model's superuser semantics need review
-
-**Evidence:** `accounts.User` extends `AbstractBaseUser`, not `PermissionsMixin`. `UserManager.create_superuser()` sets `is_staff` and `is_active`, but the model has no `is_superuser` field or Django's standard permission methods from `PermissionsMixin`.
-
-**Risk:** Django admin and built-in permission expectations may not behave as intended for a created superuser.
-
-**Recommended action:** Decide whether Django admin superuser support is required. If yes, integrate `PermissionsMixin` and the corresponding schema safely, or implement and document a deliberate custom admin authorization model. Validate against the existing unmanaged auth schema before changing migrations.
-
-## Positive controls already present
-
-- Catalog category/product querysets are scoped by the authenticated user's company.
-- Catalog create operations assign `company_id` from the authenticated user.
-- Product serializer checks that a selected category belongs to the user's company.
-- CRM querysets are company-scoped and create operations derive `company_id` from the authenticated user.
-- Inventory stock operations verify that the warehouse is active and belongs to the supplied company ID; API views derive that company ID from the authenticated user.
-- Sales order querysets are company-scoped, and create operations derive company and creator IDs from the authenticated user.
-- Bulk stock-out uses an idempotency key and executes its local stock changes in an inventory-database transaction.
-
-## Recommended implementation order
-
-1. Confirm the canonical permission codes and intended role matrix for Catalog, Inventory, CRM, and Sales.
-2. Enforce role permissions on every business endpoint.
-3. Add tenant-aware validation for cross-database customer/product references.
-4. Add API tests for unauthenticated access, role denial, company isolation, invalid foreign IDs, and successful authorized operations.
-5. Run checks and tests against the actual PostgreSQL databases and existing schema before merging.
+Catalog/CRM checks and Sales/Inventory writes occur in separate databases. They cannot be committed atomically with the current architecture. Define retry, reconciliation, and failure behavior before high-volume production use.
 
 ## Validation status
 
-- Static source review: completed for the files listed in this document.
-- Automated tests: not run.
-- Database/schema validation: not run.
-- Security penetration testing: not performed.
+- Static review of relevant source files: performed.
+- Code changes committed to `feat/auth-security-hardening`.
+- Automated tests: **not run**.
+- `python manage.py check`: **not run**.
+- PostgreSQL multi-database/schema validation: **not run**.
+- Permission definitions and role grants in the live auth database: **not verified**.
+- Penetration testing: **not performed**.
+
+Before merge, run `python manage.py check`, synchronize permission definitions, assign role grants, run the complete test suite with all configured databases available, and resolve any failures. Do not treat this branch as production-ready until those checks pass.
