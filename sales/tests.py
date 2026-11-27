@@ -18,6 +18,8 @@ from .services import (
 from .views import (
     SalesOrderListCreateAPIView,
     SalesOrderDetailAPIView,
+    SalesOrderConfirmAPIView,
+    SalesOrderCancelAPIView,
 )
 
 
@@ -492,6 +494,106 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST
         )
+
+
+    def test_draft_order_can_be_confirmed(self):
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderConfirmAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], SalesOrder.Status.CONFIRMED)
+
+    def test_confirmed_order_cannot_be_confirmed_twice(self):
+        self.order.status = SalesOrder.Status.CONFIRMED
+        self.order.save(using='sales')
+
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderConfirmAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            SalesOrder.objects.using('sales').get(pk=self.order.id).status,
+            SalesOrder.Status.CONFIRMED
+        )
+
+    def test_draft_order_can_be_cancelled(self):
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderCancelAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], SalesOrder.Status.CANCELLED)
+
+    def test_confirmed_order_can_be_cancelled(self):
+        self.order.status = SalesOrder.Status.CONFIRMED
+        self.order.save(using='sales')
+
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderCancelAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], SalesOrder.Status.CANCELLED)
+
+    def test_cancelled_order_cannot_be_cancelled_again(self):
+        self.order.status = SalesOrder.Status.CANCELLED
+        self.order.save(using='sales')
+
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderCancelAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_status_endpoint_cannot_access_another_company_order(self):
+        other_order = SalesOrder.objects.using('sales').create(
+            company_id=2,
+            customer_id=20,
+            order_number='SO-STATUS-OTHER',
+            subtotal=Decimal('0.00'),
+            discount=Decimal('0.00'),
+            total=Decimal('0.00'),
+            created_by=2
+        )
+        request = self.factory.post(
+            f'/api/sales/orders/{other_order.id}/confirm/'
+        )
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderConfirmAPIView.as_view()(
+            request, pk=other_order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        other_order.refresh_from_db(using='sales')
+        self.assertEqual(other_order.status, SalesOrder.Status.DRAFT)
 
     def test_confirmed_order_cannot_be_deleted(self):
 
