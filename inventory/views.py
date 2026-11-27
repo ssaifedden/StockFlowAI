@@ -50,7 +50,10 @@ class StockBalanceListAPIView(generics.ListAPIView):
 
         queryset = (
             StockBalance.objects.using('inventory')
-            .filter(company_id=company_id)
+            .filter(
+                company_id=company_id,
+                warehouse__company_id=company_id,
+            )
             .select_related('warehouse')
         )
 
@@ -74,7 +77,8 @@ class StockMovementListAPIView(generics.ListAPIView):
         company_id = self.request.user.company_id
 
         queryset = StockMovement.objects.using('inventory').filter(
-            company_id=company_id
+            company_id=company_id,
+            warehouse__company_id=company_id,
         ).select_related('warehouse')
 
         warehouse_id = self.request.query_params.get('warehouse_id')
