@@ -102,6 +102,42 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         self.assertEqual(order.total, Decimal('340.00'))
         self.assertEqual(order.items.count(), 2)
 
+    def test_customer_from_another_company_is_rejected(self):
+        data = self.get_valid_data()
+        data['customer_id'] = self.other_company_customer.id
+
+        serializer = SalesOrderSerializer(
+            data=data,
+            context={'company_id': 1}
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('customer_id', serializer.errors)
+
+    def test_product_from_another_company_is_rejected(self):
+        other_category = Category.objects.using('catalog').create(
+            company_id=2,
+            name='Other Company Category'
+        )
+        other_product = Product.objects.using('catalog').create(
+            company_id=2,
+            category=other_category,
+            name='Other Company Product',
+            sku='OTHER-COMPANY-1',
+            purchase_price=Decimal('1.00'),
+            selling_price=Decimal('2.00')
+        )
+        data = self.get_valid_data()
+        data['items'][0]['product_id'] = other_product.id
+
+        serializer = SalesOrderSerializer(
+            data=data,
+            context={'company_id': 1}
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn('items', serializer.errors)
+
     def test_discount_cannot_exceed_subtotal(self):
 
         data = self.get_valid_data()
