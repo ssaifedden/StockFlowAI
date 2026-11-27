@@ -8,6 +8,8 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework import status
 
 from .models import SalesOrder
+from catalog.models import Category, Product
+from crm.models import Customer
 from .serializers import SalesOrderSerializer
 from .services import (
     calculate_order_totals,
@@ -23,23 +25,58 @@ from .views import (
 # SALES ORDER SERIALIZER TESTS
 # ==========================================
 
-class SalesOrderSerializerTests(TestCase):
+class SalesReferenceFixtureMixin:
+    def create_reference_fixtures(self):
+        self.customer = Customer.objects.using('crm').create(
+            company_id=1,
+            name='Sales Test Customer'
+        )
+        self.other_company_customer = Customer.objects.using('crm').create(
+            company_id=2,
+            name='Other Company Customer'
+        )
+        category = Category.objects.using('catalog').create(
+            company_id=1,
+            name='Sales Test Category'
+        )
+        self.product_1 = Product.objects.using('catalog').create(
+            company_id=1,
+            category=category,
+            name='Sales Test Product 1',
+            sku='SALES-TEST-1',
+            purchase_price=Decimal('10.00'),
+            selling_price=Decimal('100.00')
+        )
+        self.product_2 = Product.objects.using('catalog').create(
+            company_id=1,
+            category=category,
+            name='Sales Test Product 2',
+            sku='SALES-TEST-2',
+            purchase_price=Decimal('5.00'),
+            selling_price=Decimal('50.00')
+        )
 
-    databases = {'sales'}
+
+class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
+
+    databases = {'sales', 'catalog', 'crm'}
+
+    def setUp(self):
+        self.create_reference_fixtures()
 
     def get_valid_data(self):
         return {
-            'customer_id': 1,
+            'customer_id': self.customer.id,
             'order_number': 'SO-TEST-001',
             'discount': '10.00',
             'items': [
                 {
-                    'product_id': 5,
+                    'product_id': self.product_1.id,
                     'quantity': '2.000',
                     'unit_price': '100.00'
                 },
                 {
-                    'product_id': 8,
+                    'product_id': self.product_2.id,
                     'quantity': '3.000',
                     'unit_price': '50.00'
                 },
@@ -197,12 +234,13 @@ class SalesOrderTransitionTests(SimpleTestCase):
 # SALES API VIEW TESTS
 # ==========================================
 
-class SalesOrderAPIViewTests(TestCase):
+class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
 
-    databases = {'sales'}
+    databases = {'sales', 'catalog', 'crm'}
 
     def setUp(self):
 
+        self.create_reference_fixtures()
         self.factory = APIRequestFactory()
 
         self.user = SimpleNamespace(
@@ -213,7 +251,7 @@ class SalesOrderAPIViewTests(TestCase):
 
         self.order = SalesOrder.objects.using('sales').create(
             company_id=1,
-            customer_id=10,
+            customer_id=self.customer.id,
             order_number='SO-API-001',
             status=SalesOrder.Status.DRAFT,
             subtotal=Decimal('100.00'),
@@ -235,12 +273,12 @@ class SalesOrderAPIViewTests(TestCase):
     def test_create_order(self):
 
         data = {
-            'customer_id': 20,
+            'customer_id': self.customer.id,
             'order_number': 'SO-API-002',
             'discount': '10.00',
             'items': [
                 {
-                    'product_id': 5,
+                    'product_id': self.product_1.id,
                     'quantity': '2.000',
                     'unit_price': '100.00'
                 }
