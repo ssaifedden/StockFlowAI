@@ -1,10 +1,12 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import SimpleTestCase
+from rest_framework import serializers
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from .serializers import LoginSerializer
+from .serializers import CreateUserSerializer, LoginSerializer
 from .views import LogoutView
 
 
@@ -33,11 +35,28 @@ class LoginSerializerTests(SimpleTestCase):
         self.assertIn("detail", serializer.errors)
 
 
+class CreateUserSerializerTests(SimpleTestCase):
+    @patch(
+        "accounts.serializers.password_validation.validate_password",
+        side_effect=DjangoValidationError(["This password is too common."]),
+    )
+    def test_password_policy_errors_are_returned_as_serializer_errors(
+        self, validate_password
+    ):
+        serializer = CreateUserSerializer()
+
+        with self.assertRaises(serializers.ValidationError) as error:
+            serializer.validate_password("password123")
+
+        self.assertIn("This password is too common.", error.exception.detail)
+        validate_password.assert_called_once()
+
+
 class LogoutViewTests(SimpleTestCase):
     def test_logout_deletes_the_current_authentication_token(self):
         token = Mock()
         user = SimpleNamespace(is_authenticated=True, email="member@example.com")
-        request = APIRequestFactory().post("/accounts/logout/")
+        request = APIRequestFactory().post("/api/auth/logout/")
         force_authenticate(request, user=user, token=token)
 
         response = LogoutView.as_view()(request)
