@@ -5,8 +5,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
+from accounts.permissions import RolePermissionRequiredMixin
 from .models import Warehouse, StockBalance, StockMovement
-
 from .serializers import (
     WarehouseSerializer,
     StockBalanceSerializer,
@@ -14,210 +14,158 @@ from .serializers import (
     StockOutSerializer,
     StockAdjustmentSerializer,
     StockOutManySerializer,
-    StockInSerializer
+    StockInSerializer,
 )
+from .services import stock_in, stock_out, stock_adjustment, stock_out_many
 
-from .services import (
-    stock_in,
-    stock_out,
-    stock_adjustment,
-    stock_out_many
-)
 
-class WarehouseListCreateAPIView(generics.ListCreateAPIView):
-
+class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
     serializer_class = WarehouseSerializer
+    permission_map = {
+        "read": "VIEW_STOCK",
+        "write": "MANAGE_WAREHOUSES",
+    }
 
     def get_queryset(self):
-        company_id = self.request.user.company_id
-
-        return Warehouse.objects.using('inventory').filter(
-            company_id=company_id,
-            is_active=True
+        return Warehouse.objects.using("inventory").filter(
+            company_id=self.request.user.company_id,
+            is_active=True,
         )
 
     def perform_create(self, serializer):
-        serializer.save(
-            company_id=self.request.user.company_id
-        )
+        serializer.save(company_id=self.request.user.company_id)
 
-class StockBalanceListAPIView(generics.ListAPIView):
 
+class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
     serializer_class = StockBalanceSerializer
+    permission_map = {"read": "VIEW_STOCK"}
 
     def get_queryset(self):
         company_id = self.request.user.company_id
-
         queryset = (
-            StockBalance.objects.using('inventory')
+            StockBalance.objects.using("inventory")
             .filter(
                 company_id=company_id,
                 warehouse__company_id=company_id,
             )
-            .select_related('warehouse')
+            .select_related("warehouse")
         )
-
-        warehouse_id = self.request.query_params.get('warehouse_id')
-
+        warehouse_id = self.request.query_params.get("warehouse_id")
+        product_id = self.request.query_params.get("product_id")
         if warehouse_id:
             queryset = queryset.filter(warehouse_id=warehouse_id)
-
-        product_id = self.request.query_params.get('product_id')
-
         if product_id:
             queryset = queryset.filter(product_id=product_id)
-
         return queryset
 
-class StockMovementListAPIView(generics.ListAPIView):
 
+class StockMovementListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
     serializer_class = StockMovementSerializer
+    permission_map = {"read": "VIEW_STOCK"}
 
     def get_queryset(self):
         company_id = self.request.user.company_id
-
-        queryset = StockMovement.objects.using('inventory').filter(
+        queryset = StockMovement.objects.using("inventory").filter(
             company_id=company_id,
             warehouse__company_id=company_id,
-        ).select_related('warehouse')
-
-        warehouse_id = self.request.query_params.get('warehouse_id')
-
+        ).select_related("warehouse")
+        warehouse_id = self.request.query_params.get("warehouse_id")
+        product_id = self.request.query_params.get("product_id")
         if warehouse_id:
             queryset = queryset.filter(warehouse_id=warehouse_id)
-
-        product_id = self.request.query_params.get('product_id')
-
         if product_id:
             queryset = queryset.filter(product_id=product_id)
-
         return queryset
 
 
-
-class StockInAPIView(APIView):
+class StockInAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
 
     def post(self, request):
-
         serializer = StockInSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         validated_data = serializer.validated_data
-
-        validated_data['company_id'] = request.user.company_id
-        validated_data['created_by'] = request.user.id
-
+        validated_data["company_id"] = request.user.company_id
+        validated_data["created_by"] = request.user.id
         try:
             movement = stock_in(**validated_data)
-
         except DjangoValidationError as error:
-            raise DRFValidationError({
-                'detail': error.messages
-            })
-
-        response_serializer = StockMovementSerializer(movement)
-
+            raise DRFValidationError({"detail": error.messages})
         return Response(
-            response_serializer.data,
-            status=status.HTTP_201_CREATED
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
-class StockOutAPIView(APIView):
+class StockOutAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
 
     def post(self, request):
-
         serializer = StockOutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         validated_data = serializer.validated_data
-
-        validated_data['company_id'] = request.user.company_id
-        validated_data['created_by'] = request.user.id
-
+        validated_data["company_id"] = request.user.company_id
+        validated_data["created_by"] = request.user.id
         try:
             movement = stock_out(**validated_data)
-
         except DjangoValidationError as error:
-            raise DRFValidationError({
-                'detail': error.messages
-            })
-
-        response_serializer = StockMovementSerializer(movement)
-
+            raise DRFValidationError({"detail": error.messages})
         return Response(
-            response_serializer.data,
-            status=status.HTTP_201_CREATED
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
         )
 
-class StockAdjustmentAPIView(APIView):
+
+class StockAdjustmentAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
 
     def post(self, request):
-
         serializer = StockAdjustmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         validated_data = serializer.validated_data
-
-        validated_data['company_id'] = request.user.company_id
-        validated_data['created_by'] = request.user.id
-
+        validated_data["company_id"] = request.user.company_id
+        validated_data["created_by"] = request.user.id
         try:
             movement = stock_adjustment(**validated_data)
-
         except DjangoValidationError as error:
-            raise DRFValidationError({
-                'detail': error.messages
-            })
-
-        response_serializer = StockMovementSerializer(movement)
-
+            raise DRFValidationError({"detail": error.messages})
         return Response(
-            response_serializer.data,
-            status=status.HTTP_201_CREATED
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
-class StockOutManyAPIView(APIView):
+class StockOutManyAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
 
     def post(self, request):
-
         serializer = StockOutManySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         validated_data = serializer.validated_data
-
         try:
             operation, movements, created = stock_out_many(
                 company_id=request.user.company_id,
-                warehouse_id=validated_data['warehouse_id'],
-                items=validated_data['items'],
-                idempotency_key=validated_data['idempotency_key'],
+                warehouse_id=validated_data["warehouse_id"],
+                items=validated_data["items"],
+                idempotency_key=validated_data["idempotency_key"],
                 created_by=request.user.id,
-                reference=validated_data.get('reference', ''),
-                notes=validated_data.get('notes', '')
+                reference=validated_data.get("reference", ""),
+                notes=validated_data.get("notes", ""),
             )
-
         except DjangoValidationError as error:
-            raise DRFValidationError({
-                'detail': error.messages
-            })
+            raise DRFValidationError({"detail": error.messages})
 
-        response_serializer = StockMovementSerializer(
-            movements,
-            many=True
-        )
-
+        response_serializer = StockMovementSerializer(movements, many=True)
         return Response(
             {
-                'operation_id': operation.id,
-                'idempotency_key': operation.idempotency_key,
-                'created': created,
-                'movements': response_serializer.data
+                "operation_id": operation.id,
+                "idempotency_key": operation.idempotency_key,
+                "created": created,
+                "movements": response_serializer.data,
             },
             status=(
                 status.HTTP_201_CREATED
                 if created
                 else status.HTTP_200_OK
-            )
+            ),
         )
