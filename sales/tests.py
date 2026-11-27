@@ -160,7 +160,7 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         data = self.get_valid_data()
         data['items'][0]['quantity'] = '0'
 
-        serializer = SalesOrderSerializer(data=data)
+        serializer = SalesOrderSerializer(data=data, context={'company_id': 1})
 
         self.assertFalse(serializer.is_valid())
 
