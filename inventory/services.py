@@ -419,13 +419,6 @@ def stock_out_many(
             "quantity": quantity
         })
 
-    # Validate every product against the owning company's catalog.
-    for item in normalized_items:
-        validate_product_belongs_to_company(
-            company_id=company_id,
-            product_id=item["product_id"]
-        )
-
     # ==========================================
     # 3. Sort products
     # ==========================================
@@ -515,6 +508,15 @@ def stock_out_many(
             )
 
             return operation, existing_movements, False
+
+        # A matching idempotent retry returns its original result even
+        # if a referenced catalog product was deactivated after execution.
+        # Validate catalog ownership only for a genuinely new operation.
+        for item in normalized_items:
+            validate_product_belongs_to_company(
+                company_id=company_id,
+                product_id=item["product_id"]
+            )
 
         # ======================================
         # 8. Lock active warehouse
