@@ -16,7 +16,7 @@ class CategoryListCreateView(generics.ListCreateAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -43,7 +43,7 @@ class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -86,7 +86,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -113,7 +113,7 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
