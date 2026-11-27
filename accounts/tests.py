@@ -63,3 +63,31 @@ class LogoutViewTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 204)
         token.delete.assert_called_once_with()
+
+
+class RolePermissionMixinTests(SimpleTestCase):
+    def test_permission_mixin_maps_read_and_write_methods(self):
+        from .permissions import RolePermissionRequiredMixin
+
+        class DummyView(RolePermissionRequiredMixin):
+            permission_map = {"read": "VIEW_STOCK", "write": "MANAGE_STOCK"}
+
+        view = DummyView()
+        view.request = SimpleNamespace(method="GET")
+        view.get_permissions()
+        self.assertEqual(view.required_permission, "VIEW_STOCK")
+
+        view.request = SimpleNamespace(method="POST")
+        view.get_permissions()
+        self.assertEqual(view.required_permission, "MANAGE_STOCK")
+
+    def test_missing_permission_mapping_fails_closed(self):
+        from .permissions import RolePermissionRequiredMixin
+
+        class DummyView(RolePermissionRequiredMixin):
+            permission_map = {}
+
+        view = DummyView()
+        view.request = SimpleNamespace(method="GET")
+        view.get_permissions()
+        self.assertIsNone(view.required_permission)
