@@ -199,7 +199,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
 
 class StockInAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
-    databases = {'inventory'}
+    databases = {'inventory', 'catalog'}
 
     def setUp(self):
         self.create_catalog_products()
@@ -241,7 +241,7 @@ class StockInAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
 class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
-    databases = {'inventory'}
+    databases = {'inventory', 'catalog'}
 
     def setUp(self):
         self.create_catalog_products()
@@ -330,7 +330,7 @@ class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
 class StockAdjustmentAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
-    databases = {'inventory'}
+    databases = {'inventory', 'catalog'}
 
     def setUp(self):
         self.create_catalog_products()
@@ -398,7 +398,7 @@ class StockAdjustmentAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 # =====================================================
 
 class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
-    databases = {'inventory'}
+    databases = {'inventory', 'catalog'}
 
     def setUp(self):
         self.create_catalog_products()
@@ -593,7 +593,7 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
 # =====================================================
 class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
 
-    databases = {'inventory'}
+    databases = {'inventory', 'catalog'}
 
     def setUp(self):
         self.create_catalog_products()
