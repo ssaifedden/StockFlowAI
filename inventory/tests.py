@@ -58,6 +58,33 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
             minimum_stock=Decimal('10.000')
         )
 
+    def test_stock_in_rejects_product_from_another_company(self):
+        other_category = Category.objects.using('catalog').create(
+            company_id=2,
+            name='Other Company Inventory Category'
+        )
+        other_product = Product.objects.using('catalog').create(
+            company_id=2,
+            category=other_category,
+            name='Other Company Inventory Product',
+            sku='OTHER-INV-1',
+            purchase_price=Decimal('1.00'),
+            selling_price=Decimal('2.00')
+        )
+
+        with self.assertRaises(ValidationError):
+            stock_in(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                product_id=other_product.id,
+                quantity=Decimal('1.000')
+            )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
     def test_stock_in_updates_balance_and_creates_movement(self):
         movement = stock_in(
             company_id=1,
