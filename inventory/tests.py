@@ -213,6 +213,13 @@ class StockInAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
+        from unittest.mock import patch
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_stock_in_rejects_zero_quantity(self):
 
@@ -255,6 +262,13 @@ class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
+        from unittest.mock import patch
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         self.warehouse = Warehouse.objects.using('inventory').create(
             company_id=1,
@@ -344,6 +358,13 @@ class StockAdjustmentAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
+        from unittest.mock import patch
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         self.warehouse = Warehouse.objects.using('inventory').create(
             company_id=1,
