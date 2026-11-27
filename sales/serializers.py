@@ -111,6 +111,14 @@ class SalesOrderSerializer(serializers.ModelSerializer):
             })
 
         items = attrs.get("items")
+        if self.instance is None and not items:
+            raise serializers.ValidationError({
+                "items": "At least one order item is required."
+            })
+        if "items" in attrs and not items:
+            raise serializers.ValidationError({
+                "items": "An order must contain at least one item."
+            })
         if items is not None:
             product_ids = {item["product_id"] for item in items}
             valid_product_ids = set(
@@ -148,7 +156,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
         ]
 
     def create(self, validated_data):
-        items_data = validated_data.pop('items')
+        items_data = validated_data.pop('items', [])
         discount = validated_data.pop('discount', Decimal('0.00'))
 
         try:
