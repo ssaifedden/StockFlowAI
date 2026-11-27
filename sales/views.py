@@ -1,7 +1,5 @@
 
 from rest_framework import generics, filters
-from rest_framework.exceptions import ValidationError
-
 from .models import SalesOrder
 from .serializers import SalesOrderSerializer
 
