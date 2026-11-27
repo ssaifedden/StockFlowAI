@@ -361,6 +361,13 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
     def setUp(self):
 
         self.create_reference_fixtures()
+        from unittest.mock import patch
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.factory = APIRequestFactory()
 
         self.user = SimpleNamespace(
