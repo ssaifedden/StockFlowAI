@@ -16,6 +16,13 @@ class CRMCompanyOwnershipAPITests(APITestCase):
             is_authenticated=True,
         )
         self.client.force_authenticate(user=user)
+        from unittest.mock import patch
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_customer_create_ignores_client_supplied_company_id(self):
         response = self.client.post(
