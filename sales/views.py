@@ -36,6 +36,11 @@ class SalesOrderDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
 
     serializer_class = SalesOrderSerializer
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
     def get_queryset(self):
 
         return SalesOrder.objects.using('sales').filter(
