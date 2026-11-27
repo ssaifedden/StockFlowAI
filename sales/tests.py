@@ -189,9 +189,9 @@ class SalesServiceTests(SimpleTestCase):
             Decimal('10.00')
         )
 
-        self.assertEqual(result['subtotal'], Decimal('350.00000'))
+        self.assertEqual(result['subtotal'], Decimal('350.00'))
         self.assertEqual(result['discount'], Decimal('10.00'))
-        self.assertEqual(result['total'], Decimal('340.00000'))
+        self.assertEqual(result['total'], Decimal('340.00'))
 
     def test_discount_cannot_exceed_subtotal(self):
 
