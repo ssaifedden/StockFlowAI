@@ -6,6 +6,7 @@ from accounts.models import Permission
 PERMISSION_CATALOG = {
     "VIEW_PRODUCTS": "View product and category data.",
     "MANAGE_PRODUCTS": "Create, update, and delete product and category data.",
+    "MANAGE_USERS": "Create and manage users and their role assignments.",
     "VIEW_STOCK": "View warehouses, stock balances, and stock movements.",
     "MANAGE_STOCK": "Receive, issue, and adjust stock.",
     "MANAGE_WAREHOUSES": "Create and manage warehouses.",
