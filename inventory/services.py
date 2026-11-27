@@ -8,6 +8,28 @@ from decimal import Decimal, InvalidOperation
 
 
 
+def validate_product_belongs_to_company(*, company_id, product_id):
+    """
+    Validate a product reference against the catalog database.
+
+    Product IDs are scalar references across databases, so the inventory
+    database cannot enforce this relationship with a foreign key.
+    """
+    from catalog.models import Product
+
+    exists = Product.objects.using("catalog").filter(
+        id=product_id,
+        company_id=company_id,
+        is_active=True
+    ).exists()
+
+    if not exists:
+        raise ValidationError(
+            "Product not found, inactive, or does not belong to this company."
+        )
+
+
+
 def validate_stock_quantity(value, *, allow_zero=False):
     try:
         quantity = Decimal(str(value))
@@ -53,6 +75,11 @@ def stock_in(
     notes=""
 ):
     quantity = validate_stock_quantity(quantity)
+
+    validate_product_belongs_to_company(
+        company_id=company_id,
+        product_id=product_id
+    )
 
     with transaction.atomic(using='inventory'):
 
@@ -128,6 +155,11 @@ def stock_out(
     notes=""
 ):
     quantity = validate_stock_quantity(quantity)
+
+    validate_product_belongs_to_company(
+        company_id=company_id,
+        product_id=product_id
+    )
 
     with transaction.atomic(using='inventory'):
 
@@ -205,6 +237,11 @@ def stock_adjustment(
     new_quantity = validate_stock_quantity(
         new_quantity,
         allow_zero=True
+    )
+
+    validate_product_belongs_to_company(
+        company_id=company_id,
+        product_id=product_id
     )
 
     with transaction.atomic(using='inventory'):
@@ -381,6 +418,13 @@ def stock_out_many(
             "product_id": product_id,
             "quantity": quantity
         })
+
+    # Validate every product against the owning company's catalog.
+    for item in normalized_items:
+        validate_product_belongs_to_company(
+            company_id=company_id,
+            product_id=item["product_id"]
+        )
 
     # ==========================================
     # 3. Sort products
