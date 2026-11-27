@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from accounts.models import User
+from catalog.models import Category, Product
 
 from .models import Warehouse, StockBalance, StockMovement
 from .services import stock_in
@@ -14,15 +15,33 @@ from .models import StockOperation
 from inventory.services import stock_out_many
 
 
+class CatalogProductFixtureMixin:
+    def create_catalog_products(self):
+        category = Category.objects.using('catalog').create(
+            company_id=1,
+            name='Inventory Test Category'
+        )
+        for index in (1, 2):
+            Product.objects.using('catalog').create(
+                company_id=1,
+                category=category,
+                name=f'Inventory Test Product {index}',
+                sku=f'INV-TEST-{index}',
+                purchase_price=Decimal('1.00'),
+                selling_price=Decimal('2.00')
+            )
+
+
 # =====================================================
 # SERVICE LAYER TESTS
 # =====================================================
 
-class StockInServiceTest(TestCase):
+class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
 
-    databases = {'inventory'}
+    databases = {'inventory', 'catalog'}
 
     def setUp(self):
+        self.create_catalog_products()
         self.warehouse = Warehouse.objects.using('inventory').create(
             company_id=1,
             name='Test Warehouse',
@@ -151,11 +170,12 @@ class StockInServiceTest(TestCase):
 # STOCK IN API TESTS
 # =====================================================
 
-class StockInAPIValidationTest(APITestCase):
+class StockInAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
     databases = {'inventory'}
 
     def setUp(self):
+        self.create_catalog_products()
         self.url = '/api/inventory/stock-in/'
 
         self.user = User(
@@ -192,11 +212,12 @@ class StockInAPIValidationTest(APITestCase):
 # STOCK OUT API TESTS
 # =====================================================
 
-class StockOutAPIValidationTest(APITestCase):
+class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
     databases = {'inventory'}
 
     def setUp(self):
+        self.create_catalog_products()
         self.url = '/api/inventory/stock-out/'
 
         self.user = User(
@@ -280,11 +301,12 @@ class StockOutAPIValidationTest(APITestCase):
 # STOCK ADJUSTMENT API TESTS
 # =====================================================
 
-class StockAdjustmentAPIValidationTest(APITestCase):
+class StockAdjustmentAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
 
     databases = {'inventory'}
 
     def setUp(self):
+        self.create_catalog_products()
         self.url = '/api/inventory/stock-adjustment/'
 
         self.user = User(
@@ -348,10 +370,11 @@ class StockAdjustmentAPIValidationTest(APITestCase):
 # MULTIPLE STOCK OUT SERVICE TESTS
 # =====================================================
 
-class StockOutManyBulkServiceTest(TestCase):
+class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
     databases = {'inventory'}
 
     def setUp(self):
+        self.create_catalog_products()
         from .services import stock_out_many
 
         self.stock_out_many = stock_out_many
@@ -541,11 +564,12 @@ class StockOutManyBulkServiceTest(TestCase):
 # =====================================================
 # STOCK OUT MANY TESTS
 # =====================================================
-class StockOutManyServiceTest(TestCase):
+class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
 
     databases = {'inventory'}
 
     def setUp(self):
+        self.create_catalog_products()
         self.company_id = 1
 
         self.warehouse = Warehouse.objects.using('inventory').create(
