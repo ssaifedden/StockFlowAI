@@ -703,6 +703,31 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
         self.assertEqual(self.balance_1.quantity, Decimal('45.000'))
         self.assertEqual(self.balance_2.quantity, Decimal('20.000'))
 
+    def test_idempotent_retry_survives_product_deactivation(self):
+        items = [{"product_id": 1, "quantity": "5.000"}]
+        first_operation, first_movements, created = stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=items,
+            idempotency_key="test-deactivated-retry-001",
+        )
+        self.assertTrue(created)
+
+        Product.objects.using("catalog").filter(pk=1).update(is_active=False)
+
+        retry_operation, retry_movements, retry_created = stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=items,
+            idempotency_key="test-deactivated-retry-001",
+        )
+
+        self.assertFalse(retry_created)
+        self.assertEqual(retry_operation.id, first_operation.id)
+        self.assertEqual(len(retry_movements), len(first_movements))
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("45.000"))
+
     def test_stock_out_many_same_key_different_quantity_raises_error(self):
         stock_out_many(
             company_id=self.company_id,
