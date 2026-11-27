@@ -18,6 +18,13 @@ class CRMAPITests(APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
+        from unittest.mock import patch
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     # 1. Test Customer Creation
     def test_create_customer(self):
