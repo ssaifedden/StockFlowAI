@@ -238,6 +238,18 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
             0
         )
 
+    def test_create_order_requires_at_least_one_item(self):
+        data = self.get_valid_data()
+        data.pop("items")
+
+        serializer = SalesOrderSerializer(
+            data=data,
+            context={"company_id": 1},
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("items", serializer.errors)
+
     def test_quantity_must_be_positive(self):
 
         data = self.get_valid_data()
