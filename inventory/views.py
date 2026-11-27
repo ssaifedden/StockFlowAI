@@ -36,6 +36,26 @@ class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreat
         serializer.save(company_id=self.request.user.company_id)
 
 
+class WarehouseDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = WarehouseSerializer
+    permission_map = {
+        "read": "VIEW_STOCK",
+        "write": "MANAGE_WAREHOUSES",
+    }
+
+    def get_queryset(self):
+        return Warehouse.objects.using("inventory").filter(
+            company_id=self.request.user.company_id,
+            is_active=True,
+        )
+
+    def perform_destroy(self, instance):
+        # Preserve warehouse history and stock references; deactivate instead
+        # of deleting a warehouse that may have historical movements.
+        instance.is_active = False
+        instance.save(using="inventory", update_fields=["is_active", "updated_at"])
+
+
 class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
     serializer_class = StockBalanceSerializer
     permission_map = {"read": "VIEW_STOCK"}
