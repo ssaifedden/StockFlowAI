@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, password_validation
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import User, Role
@@ -60,7 +61,12 @@ class CreateUserSerializer(serializers.Serializer):
             email=self.initial_data.get("email", ""),
             full_name=self.initial_data.get("full_name", ""),
         )
-        password_validation.validate_password(value, user=user)
+        try:
+            password_validation.validate_password(value, user=user)
+        except DjangoValidationError as error:
+            # Django's validators raise Django ValidationError; convert it
+            # so DRF returns HTTP 400 instead of an unhandled server error.
+            raise serializers.ValidationError(error.messages) from error
         return value
 
     def validate_role(self, value):
