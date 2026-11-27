@@ -1,5 +1,4 @@
-
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 from rest_framework import serializers
@@ -47,7 +46,7 @@ class SalesOrderItemSerializer(serializers.ModelSerializer):
 
 class SalesOrderSerializer(serializers.ModelSerializer):
 
-    items = SalesOrderItemSerializer(many=True)
+    items = SalesOrderItemSerializer(many=True, required=False)
 
     class Meta:
         model = SalesOrder
@@ -132,53 +131,87 @@ class SalesOrderSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    @staticmethod
+    def _build_order_items(order, items_data):
+        return [
+            SalesOrderItem(
+                order=order,
+                product_id=item['product_id'],
+                quantity=item['quantity'],
+                unit_price=item['unit_price'],
+                subtotal=(item['quantity'] * item['unit_price']).quantize(
+                    Decimal('0.01'),
+                    rounding=ROUND_HALF_UP
+                ),
+            )
+            for item in items_data
+        ]
+
     def create(self, validated_data):
-
         items_data = validated_data.pop('items')
-
-        discount = validated_data.pop(
-            'discount',
-            Decimal('0.00')
-        )
+        discount = validated_data.pop('discount', Decimal('0.00'))
 
         try:
-            totals = calculate_order_totals(
-                items_data,
-                discount
-            )
-
+            totals = calculate_order_totals(items_data, discount)
         except ValueError as exc:
-            raise serializers.ValidationError({
-                'discount': str(exc)
-            })
+            raise serializers.ValidationError({'discount': str(exc)})
 
         with transaction.atomic(using='sales'):
-
             order = SalesOrder.objects.using('sales').create(
                 **validated_data,
                 **totals
             )
+            SalesOrderItem.objects.using('sales').bulk_create(
+                self._build_order_items(order, items_data)
+            )
 
-            order_items = []
+        return order
 
-            for item in items_data:
+    def update(self, instance, validated_data):
+        items_data = validated_data.pop('items', None)
+        requested_discount = validated_data.pop('discount', None)
 
-                item_subtotal = (
-                    item['quantity'] * item['unit_price']
+        with transaction.atomic(using='sales'):
+            # Lock and re-read the order so a concurrent confirmation cannot
+            # be bypassed by a stale serializer instance.
+            order = SalesOrder.objects.using('sales').select_for_update().get(
+                pk=instance.pk
+            )
+            if order.status != SalesOrder.Status.DRAFT:
+                raise serializers.ValidationError(
+                    "Only draft orders can be modified."
                 )
 
-                order_items.append(
-                    SalesOrderItem(
-                        order=order,
-                        product_id=item['product_id'],
-                        quantity=item['quantity'],
-                        unit_price=item['unit_price'],
-                        subtotal=item_subtotal,
+            if items_data is None:
+                items_data = list(
+                    order.items.using('sales').values(
+                        'product_id', 'quantity', 'unit_price'
                     )
                 )
 
-            SalesOrderItem.objects.using('sales').bulk_create(
-                order_items
+            discount = (
+                requested_discount
+                if requested_discount is not None
+                else order.discount
             )
+
+            try:
+                totals = calculate_order_totals(items_data, discount)
+            except ValueError as exc:
+                raise serializers.ValidationError({'discount': str(exc)})
+
+            for attr, value in validated_data.items():
+                setattr(order, attr, value)
+
+            for attr, value in totals.items():
+                setattr(order, attr, value)
+
+            order.save(using='sales')
+
+            if 'items' in self.initial_data:
+                order.items.using('sales').all().delete()
+                SalesOrderItem.objects.using('sales').bulk_create(
+                    self._build_order_items(order, items_data)
+                )
 
         return order
