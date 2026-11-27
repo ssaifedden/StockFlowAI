@@ -138,6 +138,87 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('items', serializer.errors)
 
+    def test_patch_items_replaces_lines_and_recalculates_totals(self):
+        order = SalesOrder.objects.using('sales').create(
+            company_id=1,
+            customer_id=self.customer.id,
+            order_number='SO-UPDATE-001',
+            subtotal=Decimal('100.00'),
+            discount=Decimal('0.00'),
+            total=Decimal('100.00'),
+            created_by=1
+        )
+        from .models import SalesOrderItem
+        SalesOrderItem.objects.using('sales').create(
+            order=order,
+            product_id=self.product_1.id,
+            quantity=Decimal('1.000'),
+            unit_price=Decimal('100.00'),
+            subtotal=Decimal('100.00')
+        )
+
+        serializer = SalesOrderSerializer(
+            order,
+            data={
+                'items': [{
+                    'product_id': self.product_2.id,
+                    'quantity': '2.000',
+                    'unit_price': '50.00'
+                }]
+            },
+            partial=True,
+            context={'company_id': 1}
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+
+        self.assertEqual(updated.subtotal, Decimal('100.00'))
+        self.assertEqual(updated.total, Decimal('100.00'))
+        self.assertEqual(updated.items.count(), 1)
+        self.assertEqual(updated.items.first().product_id, self.product_2.id)
+
+    def test_patch_discount_recalculates_totals_using_existing_items(self):
+        order = SalesOrder.objects.using('sales').create(
+            company_id=1,
+            customer_id=self.customer.id,
+            order_number='SO-UPDATE-002',
+            subtotal=Decimal('100.00'),
+            discount=Decimal('0.00'),
+            total=Decimal('100.00'),
+            created_by=1
+        )
+        from .models import SalesOrderItem
+        SalesOrderItem.objects.using('sales').create(
+            order=order,
+            product_id=self.product_1.id,
+            quantity=Decimal('1.000'),
+            unit_price=Decimal('100.00'),
+            subtotal=Decimal('100.00')
+        )
+
+        serializer = SalesOrderSerializer(
+            order,
+            data={'discount': '15.00'},
+            partial=True,
+            context={'company_id': 1}
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        updated = serializer.save()
+
+        self.assertEqual(updated.subtotal, Decimal('100.00'))
+        self.assertEqual(updated.discount, Decimal('15.00'))
+        self.assertEqual(updated.total, Decimal('85.00'))
+        self.assertEqual(updated.items.count(), 1)
+
+    def test_line_totals_are_rounded_to_currency_precision(self):
+        items = [{
+            'quantity': Decimal('1.000'),
+            'unit_price': Decimal('0.335')
+        }]
+        result = calculate_order_totals(items)
+        self.assertEqual(result['subtotal'], Decimal('0.34'))
+        self.assertEqual(result['total'], Decimal('0.34'))
+
     def test_discount_cannot_exceed_subtotal(self):
 
         data = self.get_valid_data()
