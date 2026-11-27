@@ -5,6 +5,8 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import SalesOrder, SalesOrderItem
+from catalog.models import Product
+from crm.models import Customer
 from .services import calculate_order_totals
 
 
@@ -84,6 +86,51 @@ class SalesOrderSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+    def validate(self, attrs):
+        company_id = self.context.get("company_id")
+        if company_id is None:
+            request = self.context.get("request")
+            company_id = getattr(getattr(request, "user", None), "company_id", None)
+
+        if company_id is None:
+            raise serializers.ValidationError(
+                {"detail": "Company context is required to validate order references."}
+            )
+
+        customer_id = attrs.get(
+            "customer_id",
+            getattr(self.instance, "customer_id", None)
+        )
+        if customer_id is not None and not Customer.objects.using("crm").filter(
+            id=customer_id,
+            company_id=company_id,
+            is_active=True
+        ).exists():
+            raise serializers.ValidationError({
+                "customer_id": "Customer not found, inactive, or does not belong to this company."
+            })
+
+        items = attrs.get("items")
+        if items is not None:
+            product_ids = {item["product_id"] for item in items}
+            valid_product_ids = set(
+                Product.objects.using("catalog").filter(
+                    id__in=product_ids,
+                    company_id=company_id,
+                    is_active=True
+                ).values_list("id", flat=True)
+            )
+            invalid_product_ids = sorted(product_ids - valid_product_ids)
+            if invalid_product_ids:
+                raise serializers.ValidationError({
+                    "items": (
+                        "These products are unavailable for this company: "
+                        + ", ".join(str(product_id) for product_id in invalid_product_ids)
+                    )
+                })
+
+        return attrs
 
     def create(self, validated_data):
 
