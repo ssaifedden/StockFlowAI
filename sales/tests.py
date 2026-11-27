@@ -86,7 +86,8 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
     def test_create_order_with_items(self):
 
         serializer = SalesOrderSerializer(
-            data=self.get_valid_data()
+            data=self.get_valid_data(),
+            context={'company_id': 1}
         )
 
         self.assertTrue(serializer.is_valid(), serializer.errors)
@@ -106,7 +107,7 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         data = self.get_valid_data()
         data['discount'] = '400.00'
 
-        serializer = SalesOrderSerializer(data=data)
+        serializer = SalesOrderSerializer(data=data, context={'company_id': 1})
 
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
