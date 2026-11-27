@@ -10,6 +10,11 @@ class SalesOrderListCreateAPIView(generics.ListCreateAPIView):
 
     serializer_class = SalesOrderSerializer
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
     filter_backends = [filters.SearchFilter]
     search_fields = ['order_number', 'status']
 
