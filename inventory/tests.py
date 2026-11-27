@@ -1,0 +1,784 @@
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+
+from rest_framework.test import APITestCase
+from rest_framework import status
+
+from accounts.models import User
+
+from .models import Warehouse, StockBalance, StockMovement
+from .services import stock_in
+from .models import StockOperation
+from inventory.services import stock_out_many
+
+
+# =====================================================
+# SERVICE LAYER TESTS
+# =====================================================
+
+class StockInServiceTest(TestCase):
+
+    databases = {'inventory'}
+
+    def setUp(self):
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=1,
+            name='Test Warehouse',
+            address='Settat',
+            is_default=True,
+            is_active=True
+        )
+
+        self.balance = StockBalance.objects.using('inventory').create(
+            company_id=1,
+            warehouse=self.warehouse,
+            product_id=1,
+            quantity=Decimal('50.000'),
+            minimum_stock=Decimal('10.000')
+        )
+
+    def test_stock_in_updates_balance_and_creates_movement(self):
+        movement = stock_in(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            product_id=1,
+            quantity=Decimal('20.000')
+        )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('70.000')
+        )
+
+        self.assertEqual(movement.movement_type, 'IN')
+        self.assertEqual(movement.quantity_before, Decimal('50.000'))
+        self.assertEqual(movement.quantity_after, Decimal('70.000'))
+
+    def test_stock_out_updates_balance_and_creates_movement(self):
+        from .services import stock_out
+
+        movement = stock_out(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            product_id=1,
+            quantity=Decimal('15.000')
+        )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('35.000')
+        )
+
+        self.assertEqual(movement.movement_type, 'OUT')
+        self.assertEqual(movement.quantity_before, Decimal('50.000'))
+        self.assertEqual(movement.quantity_after, Decimal('35.000'))
+
+    def test_stock_adjustment_updates_balance_and_creates_movement(self):
+        from .services import stock_adjustment
+
+        movement = stock_adjustment(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            product_id=1,
+            new_quantity=Decimal('40.000')
+        )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('40.000')
+        )
+
+        self.assertEqual(movement.movement_type, 'ADJUSTMENT')
+        self.assertEqual(movement.quantity_before, Decimal('50.000'))
+        self.assertEqual(movement.quantity_after, Decimal('40.000'))
+
+    def test_stock_out_rejects_insufficient_stock(self):
+        from .services import stock_out
+
+        with self.assertRaises(ValidationError):
+            stock_out(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                product_id=1,
+                quantity=Decimal('100.000')
+            )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('50.000')
+        )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
+    def test_stock_adjustment_rejects_unchanged_quantity(self):
+        from .services import stock_adjustment
+
+        with self.assertRaises(ValidationError):
+            stock_adjustment(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                product_id=1,
+                new_quantity=Decimal('50.000')
+            )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('50.000')
+        )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
+
+# =====================================================
+# STOCK IN API TESTS
+# =====================================================
+
+class StockInAPIValidationTest(APITestCase):
+
+    databases = {'inventory'}
+
+    def setUp(self):
+        self.url = '/api/inventory/stock-in/'
+
+        self.user = User(
+            email='inventory-test@example.com',
+            full_name='Inventory Test User',
+            company_id=1,
+            is_active=True
+        )
+
+        self.client.force_authenticate(user=self.user)
+
+    def test_stock_in_rejects_zero_quantity(self):
+
+        response = self.client.post(
+            self.url,
+            {
+                'company_id': 1,
+                'warehouse_id': 1,
+                'product_id': 1,
+                'quantity': '0.000',
+                'reference': 'TEST-API-001',
+                'notes': 'Zero quantity validation test'
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+
+# =====================================================
+# STOCK OUT API TESTS
+# =====================================================
+
+class StockOutAPIValidationTest(APITestCase):
+
+    databases = {'inventory'}
+
+    def setUp(self):
+        self.url = '/api/inventory/stock-out/'
+
+        self.user = User(
+            email='inventory-test@example.com',
+            full_name='Inventory Test User',
+            company_id=1,
+            is_active=True
+        )
+
+        self.client.force_authenticate(user=self.user)
+
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=1,
+            name='Stock Out Test Warehouse',
+            is_default=True,
+            is_active=True
+        )
+
+        self.balance = StockBalance.objects.using('inventory').create(
+            company_id=1,
+            warehouse=self.warehouse,
+            product_id=1,
+            quantity=Decimal('10.000'),
+            minimum_stock=Decimal('2.000')
+        )
+
+    def test_stock_out_rejects_zero_quantity(self):
+
+        response = self.client.post(
+            self.url,
+            {
+                'company_id': 1,
+                'warehouse_id': self.warehouse.id,
+                'product_id': 1,
+                'quantity': '0.000',
+                'reference': 'TEST-API-OUT-001',
+                'notes': 'Zero quantity validation test'
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_stock_out_rejects_insufficient_stock(self):
+
+        response = self.client.post(
+            self.url,
+            {
+                'company_id': 1,
+                'warehouse_id': self.warehouse.id,
+                'product_id': 1,
+                'quantity': '100.000',
+                'reference': 'TEST-OUT-INSUFFICIENT',
+                'notes': 'Insufficient stock API test'
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('10.000')
+        )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
+
+# =====================================================
+# STOCK ADJUSTMENT API TESTS
+# =====================================================
+
+class StockAdjustmentAPIValidationTest(APITestCase):
+
+    databases = {'inventory'}
+
+    def setUp(self):
+        self.url = '/api/inventory/stock-adjustment/'
+
+        self.user = User(
+            email='inventory-test@example.com',
+            full_name='Inventory Test User',
+            company_id=1,
+            is_active=True
+        )
+
+        self.client.force_authenticate(user=self.user)
+
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=1,
+            name='Adjustment Test Warehouse',
+            is_default=True,
+            is_active=True
+        )
+
+        self.balance = StockBalance.objects.using('inventory').create(
+            company_id=1,
+            warehouse=self.warehouse,
+            product_id=1,
+            quantity=Decimal('50.000'),
+            minimum_stock=Decimal('10.000')
+        )
+
+    def test_adjustment_rejects_unchanged_quantity(self):
+
+        response = self.client.post(
+            self.url,
+            {
+                'company_id': 1,
+                'warehouse_id': self.warehouse.id,
+                'product_id': 1,
+                'new_quantity': '50.000',
+                'reference': 'TEST-ADJ-001',
+                'notes': 'Unchanged quantity validation test'
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.balance.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance.quantity,
+            Decimal('50.000')
+        )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
+
+# =====================================================
+# MULTIPLE STOCK OUT SERVICE TESTS
+# =====================================================
+
+class StockOutManyBulkServiceTest(TestCase):
+    databases = {'inventory'}
+
+    def setUp(self):
+        from .services import stock_out_many
+
+        self.stock_out_many = stock_out_many
+
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=1,
+            name='Bulk Test Warehouse',
+            is_default=True,
+            is_active=True
+        )
+
+        self.balance_1 = StockBalance.objects.using('inventory').create(
+            company_id=1,
+            warehouse=self.warehouse,
+            product_id=1,
+            quantity=Decimal('50.000'),
+            minimum_stock=Decimal('5.000')
+        )
+
+        self.balance_2 = StockBalance.objects.using('inventory').create(
+            company_id=1,
+            warehouse=self.warehouse,
+            product_id=2,
+            quantity=Decimal('30.000'),
+            minimum_stock=Decimal('5.000')
+        )
+
+    def test_stock_out_many_deducts_multiple_products(self):
+
+        operation, movements, created = self.stock_out_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '10.000'},
+                {'product_id': 2, 'quantity': '5.000'}
+            ],
+            idempotency_key='TEST-BULK-001'
+        )
+
+        self.balance_1.refresh_from_db(using='inventory')
+        self.balance_2.refresh_from_db(using='inventory')
+
+        self.assertTrue(created)
+        self.assertEqual(len(movements), 2)
+
+        self.assertEqual(self.balance_1.quantity, Decimal('40.000'))
+        self.assertEqual(self.balance_2.quantity, Decimal('25.000'))
+
+        self.assertEqual(operation.operation_type, 'STOCK_OUT')
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            2
+        )
+
+    def test_stock_out_many_is_idempotent(self):
+
+        items = [
+            {'product_id': 1, 'quantity': '10.000'},
+            {'product_id': 2, 'quantity': '5.000'}
+        ]
+
+        first_operation, first_movements, first_created = (
+            self.stock_out_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=items,
+                idempotency_key='TEST-BULK-002'
+            )
+        )
+
+        second_operation, second_movements, second_created = (
+            self.stock_out_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=items,
+                idempotency_key='TEST-BULK-002'
+            )
+        )
+
+        self.balance_1.refresh_from_db(using='inventory')
+        self.balance_2.refresh_from_db(using='inventory')
+
+        self.assertTrue(first_created)
+        self.assertFalse(second_created)
+
+        self.assertEqual(first_operation.id, second_operation.id)
+
+        self.assertEqual(len(first_movements), 2)
+        self.assertEqual(len(second_movements), 2)
+
+        self.assertEqual(self.balance_1.quantity, Decimal('40.000'))
+        self.assertEqual(self.balance_2.quantity, Decimal('25.000'))
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            2
+        )
+
+    def test_stock_out_many_rejects_reused_key_with_different_data(self):
+
+        self.stock_out_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '10.000'}
+            ],
+            idempotency_key='TEST-BULK-003'
+        )
+
+        with self.assertRaises(ValidationError):
+
+            self.stock_out_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '20.000'}
+                ],
+                idempotency_key='TEST-BULK-003'
+            )
+
+        self.balance_1.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance_1.quantity,
+            Decimal('40.000')
+        )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            1
+        )
+
+    def test_stock_out_many_is_atomic_when_stock_is_insufficient(self):
+
+        with self.assertRaises(ValidationError):
+
+            self.stock_out_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '10.000'},
+                    {'product_id': 2, 'quantity': '100.000'}
+                ],
+                idempotency_key='TEST-BULK-004'
+            )
+
+        self.balance_1.refresh_from_db(using='inventory')
+        self.balance_2.refresh_from_db(using='inventory')
+
+        self.assertEqual(self.balance_1.quantity, Decimal('50.000'))
+        self.assertEqual(self.balance_2.quantity, Decimal('30.000'))
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
+    def test_stock_out_many_rejects_duplicate_products(self):
+
+        with self.assertRaises(ValidationError):
+
+            self.stock_out_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '5.000'},
+                    {'product_id': 1, 'quantity': '3.000'}
+                ],
+                idempotency_key='TEST-BULK-005'
+            )
+
+        self.balance_1.refresh_from_db(using='inventory')
+
+        self.assertEqual(
+            self.balance_1.quantity,
+            Decimal('50.000')
+        )
+
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(),
+            0
+        )
+
+
+
+# =====================================================
+# STOCK OUT MANY TESTS
+# =====================================================
+class StockOutManyServiceTest(TestCase):
+
+    databases = {'inventory'}
+
+    def setUp(self):
+        self.company_id = 1
+
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=self.company_id,
+            name="Main Warehouse",
+            address="Casablanca",
+            is_default=True,
+            is_active=True
+        )
+
+        self.balance_1 = StockBalance.objects.using('inventory').create(
+            company_id=self.company_id,
+            warehouse=self.warehouse,
+            product_id=1,
+            quantity=Decimal('50.000'),
+            minimum_stock=Decimal('5.000')
+        )
+
+        self.balance_2 = StockBalance.objects.using('inventory').create(
+            company_id=self.company_id,
+            warehouse=self.warehouse,
+            product_id=2,
+            quantity=Decimal('30.000'),
+            minimum_stock=Decimal('5.000')
+        )
+
+    def test_stock_out_many_success(self):
+        operation, movements, created = stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '5'},
+                {'product_id': 2, 'quantity': '10'},
+            ],
+            idempotency_key='test-success-001',
+            reference='ORDER-001',
+            notes='Test stock out'
+        )
+
+        self.assertTrue(created)
+        self.assertEqual(len(movements), 2)
+
+        self.balance_1.refresh_from_db(using='inventory')
+        self.balance_2.refresh_from_db(using='inventory')
+
+        self.assertEqual(self.balance_1.quantity, Decimal('45.000'))
+        self.assertEqual(self.balance_2.quantity, Decimal('20.000'))
+
+    def test_stock_out_many_same_key_same_data_returns_existing_operation(self):
+        items = [
+            {'product_id': 1, 'quantity': '5'},
+            {'product_id': 2, 'quantity': '10'},
+        ]
+
+        first_operation, first_movements, first_created = stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=items,
+            idempotency_key='test-replay-001',
+            reference='ORDER-001',
+            notes='Test replay'
+        )
+
+        second_operation, second_movements, second_created = stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=items,
+            idempotency_key='test-replay-001',
+            reference='ORDER-001',
+            notes='Test replay'
+        )
+
+        self.assertTrue(first_created)
+        self.assertFalse(second_created)
+
+        self.assertEqual(first_operation.id, second_operation.id)
+        self.assertEqual(len(first_movements), len(second_movements))
+
+        self.balance_1.refresh_from_db(using='inventory')
+        self.balance_2.refresh_from_db(using='inventory')
+
+        # Stock must only be deducted once.
+        self.assertEqual(self.balance_1.quantity, Decimal('45.000'))
+        self.assertEqual(self.balance_2.quantity, Decimal('20.000'))
+
+    def test_stock_out_many_same_key_different_quantity_raises_error(self):
+        stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '5'},
+            ],
+            idempotency_key='test-conflict-001'
+        )
+
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '10'},
+                ],
+                idempotency_key='test-conflict-001'
+            )
+
+    def test_stock_out_many_different_reference_raises_error(self):
+        stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '5'},
+            ],
+            idempotency_key='test-reference-001',
+            reference='ORDER-001',
+            notes='Same notes'
+        )
+
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '5'},
+                ],
+                idempotency_key='test-reference-001',
+                reference='ORDER-002',
+                notes='Same notes'
+            )
+
+    def test_stock_out_many_different_notes_raises_error(self):
+        stock_out_many(
+            company_id=self.company_id,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '5'},
+            ],
+            idempotency_key='test-notes-001',
+            reference='ORDER-001',
+            notes='First notes'
+        )
+
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '5'},
+                ],
+                idempotency_key='test-notes-001',
+                reference='ORDER-001',
+                notes='Different notes'
+            )
+
+    def test_stock_out_many_insufficient_stock_does_not_deduct_anything(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '5'},
+                    {'product_id': 2, 'quantity': '100'},
+                ],
+                idempotency_key='test-insufficient-001'
+            )
+
+        self.balance_1.refresh_from_db(using='inventory')
+        self.balance_2.refresh_from_db(using='inventory')
+
+        # Neither product should be deducted.
+        self.assertEqual(self.balance_1.quantity, Decimal('50.000'))
+        self.assertEqual(self.balance_2.quantity, Decimal('30.000'))
+
+    def test_stock_out_many_rejects_empty_items(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[],
+                idempotency_key='test-empty-001'
+            )
+
+    def test_stock_out_many_rejects_duplicate_products(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '5'},
+                    {'product_id': 1, 'quantity': '10'},
+                ],
+                idempotency_key='test-duplicate-001'
+            )
+
+    def test_stock_out_many_rejects_zero_quantity(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '0'},
+                ],
+                idempotency_key='test-zero-001'
+            )
+
+    def test_stock_out_many_rejects_negative_quantity(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '-5'},
+                ],
+                idempotency_key='test-negative-001'
+            )
+
+    def test_stock_out_many_rejects_invalid_product_id(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 'invalid', 'quantity': '5'},
+                ],
+                idempotency_key='test-invalid-product-001'
+            )
+
+    def test_stock_out_many_rejects_invalid_idempotency_key(self):
+        with self.assertRaises(ValidationError):
+            stock_out_many(
+                company_id=self.company_id,
+                warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '5'},
+                ],
+                idempotency_key=''
+            )

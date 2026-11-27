@@ -1,0 +1,62 @@
+from django.urls import path
+
+from .views import (
+    WarehouseListCreateAPIView,
+    StockBalanceListAPIView,
+    StockMovementListAPIView,
+    StockInAPIView,
+    StockOutAPIView,
+    StockAdjustmentAPIView,
+    StockOutManyAPIView
+)
+
+
+urlpatterns = [
+    # Warehouses
+    path(
+        'warehouses/',
+        WarehouseListCreateAPIView.as_view(),
+        name='warehouse-list-create'
+    ),
+
+    # Stock Balances
+    path(
+        'stock-balances/',
+        StockBalanceListAPIView.as_view(),
+        name='stock-balance-list'
+    ),
+
+    # Stock Movements
+    path(
+        'stock-movements/',
+        StockMovementListAPIView.as_view(),
+        name='stock-movement-list'
+    ),
+
+    # Stock In
+    path(
+        'stock-in/',
+        StockInAPIView.as_view(),
+        name='stock-in'
+    ),
+
+    # Stock Out
+    path(
+        'stock-out/',
+        StockOutAPIView.as_view(),
+        name='stock-out'
+    ),
+        # Stock Out Many
+    path(
+        'stock-out-many/',
+        StockOutManyAPIView.as_view(),
+        name='stock-out-many'
+    ),
+
+    # Stock Adjustment
+    path(
+        'stock-adjustment/',
+        StockAdjustmentAPIView.as_view(),
+        name='stock-adjustment'
+    ),
+]

@@ -1,0 +1,22 @@
+
+from django.contrib import admin
+from django.urls import path, include
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+
+    # Authentication Service
+    path('api/auth/', include('accounts.urls')),
+
+    # Catalog Service
+    path('api/catalog/', include('catalog.urls')),
+
+    # Inventory Service
+    path('api/inventory/', include('inventory.urls')),
+
+    # CRM Service
+    path('api/crm/', include('crm.urls')),
+
+    # Sales Service
+    path('api/sales/', include('sales.urls')),
+]

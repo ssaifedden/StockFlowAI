@@ -1,0 +1,365 @@
+
+from decimal import Decimal
+from types import SimpleNamespace
+
+from django.test import TestCase, SimpleTestCase
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework import status
+
+from .models import SalesOrder
+from .serializers import SalesOrderSerializer
+from .services import (
+    calculate_order_totals,
+    validate_order_transition,
+)
+from .views import (
+    SalesOrderListCreateAPIView,
+    SalesOrderDetailAPIView,
+)
+
+
+# ==========================================
+# SALES ORDER SERIALIZER TESTS
+# ==========================================
+
+class SalesOrderSerializerTests(TestCase):
+
+    databases = {'sales'}
+
+    def get_valid_data(self):
+        return {
+            'customer_id': 1,
+            'order_number': 'SO-TEST-001',
+            'discount': '10.00',
+            'items': [
+                {
+                    'product_id': 5,
+                    'quantity': '2.000',
+                    'unit_price': '100.00'
+                },
+                {
+                    'product_id': 8,
+                    'quantity': '3.000',
+                    'unit_price': '50.00'
+                },
+            ],
+        }
+
+    def test_create_order_with_items(self):
+
+        serializer = SalesOrderSerializer(
+            data=self.get_valid_data()
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        order = serializer.save(
+            company_id=1,
+            created_by=1
+        )
+
+        self.assertEqual(order.subtotal, Decimal('350.00'))
+        self.assertEqual(order.discount, Decimal('10.00'))
+        self.assertEqual(order.total, Decimal('340.00'))
+        self.assertEqual(order.items.count(), 2)
+
+    def test_discount_cannot_exceed_subtotal(self):
+
+        data = self.get_valid_data()
+        data['discount'] = '400.00'
+
+        serializer = SalesOrderSerializer(data=data)
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save(company_id=1, created_by=1)
+
+        self.assertEqual(
+            SalesOrder.objects.using('sales').count(),
+            0
+        )
+
+    def test_quantity_must_be_positive(self):
+
+        data = self.get_valid_data()
+        data['items'][0]['quantity'] = '0'
+
+        serializer = SalesOrderSerializer(data=data)
+
+        self.assertFalse(serializer.is_valid())
+
+
+# ==========================================
+# SALES BUSINESS LOGIC TESTS
+# ==========================================
+
+class SalesServiceTests(SimpleTestCase):
+
+    def test_calculate_order_totals(self):
+
+        items = [
+            {
+                'quantity': Decimal('2.000'),
+                'unit_price': Decimal('100.00')
+            },
+            {
+                'quantity': Decimal('3.000'),
+                'unit_price': Decimal('50.00')
+            },
+        ]
+
+        result = calculate_order_totals(
+            items,
+            Decimal('10.00')
+        )
+
+        self.assertEqual(result['subtotal'], Decimal('350.00000'))
+        self.assertEqual(result['discount'], Decimal('10.00'))
+        self.assertEqual(result['total'], Decimal('340.00000'))
+
+    def test_discount_cannot_exceed_subtotal(self):
+
+        items = [
+            {
+                'quantity': Decimal('2.000'),
+                'unit_price': Decimal('100.00')
+            }
+        ]
+
+        with self.assertRaises(ValueError):
+            calculate_order_totals(
+                items,
+                Decimal('300.00')
+            )
+
+
+# ==========================================
+# ORDER STATUS TRANSITION TESTS
+# ==========================================
+
+class SalesOrderTransitionTests(SimpleTestCase):
+
+    def test_draft_to_confirmed_is_allowed(self):
+
+        result = validate_order_transition(
+            'DRAFT',
+            'CONFIRMED'
+        )
+
+        self.assertTrue(result)
+
+    def test_draft_to_cancelled_is_allowed(self):
+
+        result = validate_order_transition(
+            'DRAFT',
+            'CANCELLED'
+        )
+
+        self.assertTrue(result)
+
+    def test_confirmed_to_cancelled_is_allowed(self):
+
+        result = validate_order_transition(
+            'CONFIRMED',
+            'CANCELLED'
+        )
+
+        self.assertTrue(result)
+
+    def test_cancelled_to_confirmed_is_rejected(self):
+
+        with self.assertRaises(ValueError):
+            validate_order_transition(
+                'CANCELLED',
+                'CONFIRMED'
+            )
+
+    def test_confirmed_to_confirmed_is_rejected(self):
+
+        with self.assertRaises(ValueError):
+            validate_order_transition(
+                'CONFIRMED',
+                'CONFIRMED'
+            )
+
+    def test_cancelled_to_cancelled_is_rejected(self):
+
+        with self.assertRaises(ValueError):
+            validate_order_transition(
+                'CANCELLED',
+                'CANCELLED'
+            )
+
+
+# ==========================================
+# SALES API VIEW TESTS
+# ==========================================
+
+class SalesOrderAPIViewTests(TestCase):
+
+    databases = {'sales'}
+
+    def setUp(self):
+
+        self.factory = APIRequestFactory()
+
+        self.user = SimpleNamespace(
+            id=1,
+            company_id=1,
+            is_authenticated=True
+        )
+
+        self.order = SalesOrder.objects.using('sales').create(
+            company_id=1,
+            customer_id=10,
+            order_number='SO-API-001',
+            status=SalesOrder.Status.DRAFT,
+            subtotal=Decimal('100.00'),
+            discount=Decimal('0.00'),
+            total=Decimal('100.00'),
+            created_by=1
+        )
+
+    def test_list_orders(self):
+
+        request = self.factory.get('/api/sales/orders/')
+
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderListCreateAPIView.as_view()(request)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_create_order(self):
+
+        data = {
+            'customer_id': 20,
+            'order_number': 'SO-API-002',
+            'discount': '10.00',
+            'items': [
+                {
+                    'product_id': 5,
+                    'quantity': '2.000',
+                    'unit_price': '100.00'
+                }
+            ]
+        }
+
+        request = self.factory.post(
+            '/api/sales/orders/',
+            data,
+            format='json'
+        )
+
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderListCreateAPIView.as_view()(request)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
+
+        self.assertEqual(response.data['company_id'], 1)
+        self.assertEqual(response.data['subtotal'], '200.00')
+        self.assertEqual(response.data['total'], '190.00')
+
+    def test_user_cannot_access_another_company_order(self):
+
+        other_order = SalesOrder.objects.using('sales').create(
+            company_id=2,
+            customer_id=20,
+            order_number='SO-OTHER-001',
+            subtotal=Decimal('100.00'),
+            discount=Decimal('0.00'),
+            total=Decimal('100.00'),
+            created_by=2
+        )
+
+        request = self.factory.get(
+            f'/api/sales/orders/{other_order.id}/'
+        )
+
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderDetailAPIView.as_view()(
+            request,
+            pk=other_order.id
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND
+        )
+
+    def test_draft_order_can_be_updated(self):
+
+        request = self.factory.patch(
+            f'/api/sales/orders/{self.order.id}/',
+            {'notes': 'Updated draft'},
+            format='json'
+        )
+
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderDetailAPIView.as_view()(
+            request,
+            pk=self.order.id
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+    def test_confirmed_order_cannot_be_updated(self):
+
+        self.order.status = SalesOrder.Status.CONFIRMED
+        self.order.save(using='sales')
+
+        request = self.factory.patch(
+            f'/api/sales/orders/{self.order.id}/',
+            {'notes': 'Trying to update'},
+            format='json'
+        )
+
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderDetailAPIView.as_view()(
+            request,
+            pk=self.order.id
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_confirmed_order_cannot_be_deleted(self):
+
+        self.order.status = SalesOrder.Status.CONFIRMED
+        self.order.save(using='sales')
+
+        request = self.factory.delete(
+            f'/api/sales/orders/{self.order.id}/'
+        )
+
+        force_authenticate(request, user=self.user)
+
+        response = SalesOrderDetailAPIView.as_view()(
+            request,
+            pk=self.order.id
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertTrue(
+            SalesOrder.objects.using('sales').filter(
+                id=self.order.id
+            ).exists()
+        )
