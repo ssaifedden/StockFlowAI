@@ -48,12 +48,6 @@ class SalesOrderDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         ).prefetch_related('items')
 
     def perform_update(self, serializer):
-
-        if serializer.instance.status != SalesOrder.Status.DRAFT:
-            raise ValidationError(
-                "Only draft orders can be modified."
-            )
-
         serializer.save()
 
     def perform_destroy(self, instance):
