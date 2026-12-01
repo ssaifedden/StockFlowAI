@@ -6,7 +6,9 @@ class SalesOrder(models.Model):
 
     class Status(models.TextChoices):
         DRAFT = 'DRAFT', 'Draft'
+        CONFIRMATION_PENDING = 'CONFIRMATION_PENDING', 'Confirmation Pending'
         CONFIRMED = 'CONFIRMED', 'Confirmed'
+        CANCELLATION_PENDING = 'CANCELLATION_PENDING', 'Cancellation Pending'
         CANCELLED = 'CANCELLED', 'Cancelled'
 
     company_id = models.BigIntegerField(db_index=True)
