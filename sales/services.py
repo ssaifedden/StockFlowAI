@@ -38,8 +38,10 @@ def calculate_order_totals(items, discount=Decimal('0.00')):
 
 def validate_order_transition(current_status, new_status):
     allowed_transitions = {
-        'DRAFT': ['CONFIRMED', 'CANCELLED'],
-        'CONFIRMED': ['CANCELLED'],
+        'DRAFT': ['CONFIRMATION_PENDING', 'CANCELLED'],
+        'CONFIRMATION_PENDING': ['CONFIRMED'],
+        'CONFIRMED': ['CANCELLATION_PENDING'],
+        'CANCELLATION_PENDING': ['CANCELLED'],
         'CANCELLED': [],
     }
 
