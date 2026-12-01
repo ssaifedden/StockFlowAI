@@ -7,7 +7,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework import status
 
-from .models import SalesOrder
+from .models import SalesOrder, SalesOrderItem
 from catalog.models import Category, Product
 from crm.models import Customer
 from .serializers import SalesOrderSerializer
@@ -314,7 +314,7 @@ class SalesOrderTransitionTests(SimpleTestCase):
 
         result = validate_order_transition(
             'DRAFT',
-            'CONFIRMED'
+            'CONFIRMATION_PENDING'
         )
 
         self.assertTrue(result)
@@ -332,7 +332,7 @@ class SalesOrderTransitionTests(SimpleTestCase):
 
         result = validate_order_transition(
             'CONFIRMED',
-            'CANCELLED'
+            'CANCELLATION_PENDING'
         )
 
         self.assertTrue(result)
@@ -368,7 +368,7 @@ class SalesOrderTransitionTests(SimpleTestCase):
 
 class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
 
-    databases = {'sales', 'catalog', 'crm'}
+    databases = {'sales', 'catalog', 'crm', 'inventory'}
 
     def setUp(self):
 
@@ -397,6 +397,27 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
             discount=Decimal('0.00'),
             total=Decimal('100.00'),
             created_by=1
+        )
+
+        from inventory.models import Warehouse, StockBalance
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=1, name='Sales Integration Warehouse',
+            is_default=True, is_active=True,
+        )
+        self.balance_1 = StockBalance.objects.using('inventory').create(
+            company_id=1, warehouse=self.warehouse,
+            product_id=self.product_1.id, quantity=Decimal('20.000'),
+            minimum_stock=Decimal('0.000'),
+        )
+        self.balance_2 = StockBalance.objects.using('inventory').create(
+            company_id=1, warehouse=self.warehouse,
+            product_id=self.product_2.id, quantity=Decimal('20.000'),
+            minimum_stock=Decimal('0.000'),
+        )
+        SalesOrderItem.objects.using('sales').create(
+            order=self.order, product_id=self.product_1.id,
+            quantity=Decimal('2.000'), unit_price=Decimal('100.00'),
+            subtotal=Decimal('200.00'),
         )
 
     def test_list_orders(self):
@@ -527,6 +548,8 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], SalesOrder.Status.CONFIRMED)
+        self.balance_1.refresh_from_db(using='inventory')
+        self.assertEqual(self.balance_1.quantity, Decimal('18.000'))
 
     def test_confirmed_order_cannot_be_confirmed_twice(self):
         self.order.status = SalesOrder.Status.CONFIRMED
@@ -561,8 +584,14 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         self.assertEqual(response.data['status'], SalesOrder.Status.CANCELLED)
 
     def test_confirmed_order_can_be_cancelled(self):
-        self.order.status = SalesOrder.Status.CONFIRMED
-        self.order.save(using='sales')
+        confirm_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(confirm_request, user=self.user)
+        confirm_response = SalesOrderConfirmAPIView.as_view()(
+            confirm_request, pk=self.order.id
+        )
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
 
         request = self.factory.post(
             f'/api/sales/orders/{self.order.id}/cancel/'
@@ -575,6 +604,8 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], SalesOrder.Status.CANCELLED)
+        self.balance_1.refresh_from_db(using='inventory')
+        self.assertEqual(self.balance_1.quantity, Decimal('20.000'))
 
     def test_cancelled_order_cannot_be_cancelled_again(self):
         self.order.status = SalesOrder.Status.CANCELLED
