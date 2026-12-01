@@ -637,3 +637,123 @@ def stock_out_many(
         # ======================================
 
         return operation, movements, True
+
+
+def stock_in_many(
+    *,
+    company_id,
+    warehouse_id,
+    items,
+    idempotency_key,
+    created_by=None,
+    reference="",
+    notes=""
+):
+    """Add multiple products atomically with idempotent retry support."""
+    import hashlib
+    import json
+    from .models import StockOperation
+
+    if not isinstance(idempotency_key, str):
+        raise ValidationError("Invalid idempotency key.")
+    idempotency_key = idempotency_key.strip()
+    if not idempotency_key or len(idempotency_key) > 100:
+        raise ValidationError("Invalid idempotency key.")
+    if not isinstance(items, list) or not items:
+        raise ValidationError("At least one item is required.")
+
+    normalized_items = []
+    seen_products = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValidationError("Each item must be an object.")
+        raw_product_id = item.get("product_id")
+        if isinstance(raw_product_id, bool):
+            raise ValidationError("Invalid product ID.")
+        if isinstance(raw_product_id, int):
+            product_id = raw_product_id
+        elif isinstance(raw_product_id, str) and raw_product_id.isdecimal():
+            product_id = int(raw_product_id)
+        else:
+            raise ValidationError("Invalid product ID.")
+        if product_id <= 0 or product_id in seen_products:
+            raise ValidationError("Invalid or duplicate product ID.")
+        quantity = validate_stock_quantity(item.get("quantity"))
+        seen_products.add(product_id)
+        normalized_items.append({"product_id": product_id, "quantity": quantity})
+
+    normalized_items.sort(key=lambda item: item["product_id"])
+    payload = {
+        "company_id": company_id,
+        "warehouse_id": warehouse_id,
+        "operation_type": "STOCK_IN",
+        "reference": reference,
+        "notes": notes,
+        "items": [
+            {"product_id": item["product_id"], "quantity": format(item["quantity"], ".3f")}
+            for item in normalized_items
+        ],
+    }
+    request_hash = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    with transaction.atomic(using="inventory"):
+        operation, created = StockOperation.objects.using("inventory").get_or_create(
+            company_id=company_id,
+            idempotency_key=idempotency_key,
+            defaults={
+                "operation_type": StockOperation.OperationType.STOCK_IN,
+                "request_hash": request_hash,
+            },
+        )
+        operation = StockOperation.objects.using("inventory").select_for_update().get(pk=operation.pk)
+        if not created:
+            if (
+                operation.operation_type != StockOperation.OperationType.STOCK_IN
+                or operation.request_hash != request_hash
+            ):
+                raise ValidationError("Idempotency key already used with different data.")
+            return operation, list(operation.movements.using("inventory").order_by("id")), False
+
+        for item in normalized_items:
+            validate_product_belongs_to_company(
+                company_id=company_id, product_id=item["product_id"]
+            )
+
+        try:
+            warehouse = Warehouse.objects.using("inventory").select_for_update().get(
+                id=warehouse_id, company_id=company_id, is_active=True
+            )
+        except Warehouse.DoesNotExist:
+            raise ValidationError("Warehouse not found or inactive.")
+
+        movements = []
+        for item in normalized_items:
+            balance, _ = StockBalance.objects.using("inventory").get_or_create(
+                company_id=company_id,
+                warehouse=warehouse,
+                product_id=item["product_id"],
+                defaults={"quantity": Decimal("0.000"), "minimum_stock": Decimal("0.000")},
+            )
+            balance = StockBalance.objects.using("inventory").select_for_update().get(pk=balance.pk)
+            before = balance.quantity
+            after = before + item["quantity"]
+            balance.quantity = after
+            balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+            movement = StockMovement.objects.using("inventory").create(
+                company_id=company_id,
+                operation=operation,
+                warehouse=warehouse,
+                product_id=item["product_id"],
+                movement_type=StockMovement.MovementType.IN,
+                quantity=item["quantity"],
+                quantity_before=before,
+                quantity_after=after,
+                created_by=created_by,
+                reference=reference,
+                notes=notes,
+            )
+            movements.append(movement)
+
+        return operation, movements, True
