@@ -879,3 +879,110 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 ],
                 idempotency_key=''
             )
+
+# =====================================================
+# STOCK IN MANY SERVICE TESTS
+# =====================================================
+
+class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
+    databases = {'inventory', 'catalog'}
+
+    def setUp(self):
+        self.create_catalog_products()
+        self.warehouse = Warehouse.objects.using('inventory').create(
+            company_id=1,
+            name='Bulk Stock In Warehouse',
+            is_default=True,
+            is_active=True,
+        )
+
+    def test_stock_in_many_adds_multiple_products(self):
+        from .services import stock_in_many
+
+        operation, movements, created = stock_in_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[
+                {'product_id': 1, 'quantity': '7.000'},
+                {'product_id': 2, 'quantity': '4.000'},
+            ],
+            idempotency_key='TEST-STOCK-IN-MANY-001',
+        )
+
+        self.assertTrue(created)
+        self.assertEqual(operation.operation_type, StockOperation.OperationType.STOCK_IN)
+        self.assertEqual(len(movements), 2)
+
+        balances = {
+            row.product_id: row.quantity
+            for row in StockBalance.objects.using('inventory').filter(
+                warehouse=self.warehouse
+            )
+        }
+        self.assertEqual(balances[1], Decimal('7.000'))
+        self.assertEqual(balances[2], Decimal('4.000'))
+
+    def test_stock_in_many_is_idempotent(self):
+        from .services import stock_in_many
+
+        items = [
+            {'product_id': 1, 'quantity': '7.000'},
+            {'product_id': 2, 'quantity': '4.000'},
+        ]
+        first = stock_in_many(
+            company_id=1, warehouse_id=self.warehouse.id,
+            items=items, idempotency_key='TEST-STOCK-IN-MANY-002',
+        )
+        second = stock_in_many(
+            company_id=1, warehouse_id=self.warehouse.id,
+            items=items, idempotency_key='TEST-STOCK-IN-MANY-002',
+        )
+
+        self.assertTrue(first[2])
+        self.assertFalse(second[2])
+        self.assertEqual(first[0].pk, second[0].pk)
+        self.assertEqual(len(second[1]), 2)
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(), 2
+        )
+        balance = StockBalance.objects.using('inventory').get(
+            warehouse=self.warehouse, product_id=1
+        )
+        self.assertEqual(balance.quantity, Decimal('7.000'))
+
+    def test_stock_in_many_rejects_idempotency_key_reuse_with_different_data(self):
+        from .services import stock_in_many
+
+        stock_in_many(
+            company_id=1, warehouse_id=self.warehouse.id,
+            items=[{'product_id': 1, 'quantity': '7.000'}],
+            idempotency_key='TEST-STOCK-IN-MANY-003',
+        )
+        with self.assertRaises(ValidationError):
+            stock_in_many(
+                company_id=1, warehouse_id=self.warehouse.id,
+                items=[{'product_id': 1, 'quantity': '8.000'}],
+                idempotency_key='TEST-STOCK-IN-MANY-003',
+            )
+
+        balance = StockBalance.objects.using('inventory').get(
+            warehouse=self.warehouse, product_id=1
+        )
+        self.assertEqual(balance.quantity, Decimal('7.000'))
+        self.assertEqual(StockMovement.objects.using('inventory').count(), 1)
+
+    def test_stock_in_many_rejects_duplicate_products(self):
+        from .services import stock_in_many
+
+        with self.assertRaises(ValidationError):
+            stock_in_many(
+                company_id=1, warehouse_id=self.warehouse.id,
+                items=[
+                    {'product_id': 1, 'quantity': '2.000'},
+                    {'product_id': 1, 'quantity': '3.000'},
+                ],
+                idempotency_key='TEST-STOCK-IN-MANY-004',
+            )
+        self.assertEqual(
+            StockMovement.objects.using('inventory').count(), 0
+        )
