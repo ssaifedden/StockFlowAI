@@ -1,0 +1,14 @@
+from django.urls import path
+from .views import (
+    PurchaseOrderListCreateAPIView,
+    PurchaseOrderDetailAPIView,
+    PurchaseOrderSubmitAPIView,
+    PurchaseOrderApproveAPIView,
+)
+
+urlpatterns = [
+    path("orders/", PurchaseOrderListCreateAPIView.as_view(), name="purchase-order-list-create"),
+    path("orders/<int:pk>/", PurchaseOrderDetailAPIView.as_view(), name="purchase-order-detail"),
+    path("orders/<int:pk>/submit/", PurchaseOrderSubmitAPIView.as_view(), name="purchase-order-submit"),
+    path("orders/<int:pk>/approve/", PurchaseOrderApproveAPIView.as_view(), name="purchase-order-approve"),
+]
