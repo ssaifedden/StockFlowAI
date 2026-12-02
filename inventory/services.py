@@ -921,3 +921,93 @@ def transfer_stock(
                 notes=notes or f"Transfer from warehouse {source.id}",
             )
         return transfer, True
+
+
+def complete_stock_count(
+    *, company_id, warehouse_id, items, idempotency_key,
+    created_by=None, reference="", notes=""
+):
+    """Apply a physical count atomically and retain an immutable variance record."""
+    import hashlib
+    import json
+    from django.utils import timezone
+    from .models import StockCount, StockCountItem
+
+    if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key.strip()) > 100:
+        raise ValidationError("A valid idempotency key is required.")
+    if not isinstance(items, list) or not items:
+        raise ValidationError("At least one counted item is required.")
+
+    normalized, seen = [], set()
+    for row in items:
+        if not isinstance(row, dict):
+            raise ValidationError("Each count item must be an object.")
+        product_id = row.get("product_id")
+        if isinstance(product_id, bool) or not isinstance(product_id, int) or product_id <= 0 or product_id in seen:
+            raise ValidationError("Invalid or duplicate product ID.")
+        counted = validate_stock_quantity(row.get("counted_quantity"), allow_zero=True)
+        seen.add(product_id)
+        normalized.append({"product_id": product_id, "counted_quantity": counted})
+    normalized.sort(key=lambda row: row["product_id"])
+    payload = {
+        "company_id": company_id, "warehouse_id": warehouse_id,
+        "reference": reference, "notes": notes,
+        "items": [{"product_id": r["product_id"], "counted_quantity": format(r["counted_quantity"], ".3f")} for r in normalized],
+    }
+    request_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    with transaction.atomic(using="inventory"):
+        existing = StockCount.objects.using("inventory").filter(
+            company_id=company_id, idempotency_key=idempotency_key.strip()
+        ).first()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different count data.")
+            return existing, False
+
+        try:
+            warehouse = Warehouse.objects.using("inventory").select_for_update().get(
+                id=warehouse_id, company_id=company_id, is_active=True
+            )
+        except Warehouse.DoesNotExist:
+            raise ValidationError("Warehouse not found or inactive.")
+
+        for row in normalized:
+            validate_product_belongs_to_company(company_id=company_id, product_id=row["product_id"])
+
+        balances = {}
+        for row in normalized:
+            balance, _ = StockBalance.objects.using("inventory").get_or_create(
+                company_id=company_id, warehouse=warehouse, product_id=row["product_id"],
+                defaults={"quantity": Decimal("0.000"), "minimum_stock": Decimal("0.000")},
+            )
+            balances[row["product_id"]] = balance.id
+        locked = {
+            b.product_id: b for b in StockBalance.objects.using("inventory").select_for_update()
+            .filter(id__in=list(balances.values())).order_by("product_id")
+        }
+        count = StockCount.objects.using("inventory").create(
+            company_id=company_id, warehouse=warehouse, idempotency_key=idempotency_key.strip(),
+            request_hash=request_hash, reference=reference, notes=notes, created_by=created_by,
+            completed_at=timezone.now(),
+        )
+        for row in normalized:
+            balance = locked[row["product_id"]]
+            before = balance.quantity
+            counted = row["counted_quantity"]
+            variance = counted - before
+            StockCountItem.objects.using("inventory").create(
+                stock_count=count, product_id=row["product_id"],
+                system_quantity=before, counted_quantity=counted, variance=variance,
+            )
+            if variance:
+                balance.quantity = counted
+                balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+                StockMovement.objects.using("inventory").create(
+                    company_id=company_id, warehouse=warehouse, product_id=row["product_id"],
+                    movement_type=StockMovement.MovementType.ADJUSTMENT,
+                    quantity=abs(variance), quantity_before=before, quantity_after=counted,
+                    created_by=created_by, reference=reference or f"STOCK-COUNT-{count.id}",
+                    notes=notes or f"Physical stock count variance: {variance}",
+                )
+        return count, True
