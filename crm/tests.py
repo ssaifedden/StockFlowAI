@@ -9,7 +9,7 @@ from .models import Customer, Supplier
 
 class CRMAPITests(APITestCase):
 
-    databases = {'crm'}
+    databases = {'default', 'crm'}
 
     def setUp(self):
         self.user = SimpleNamespace(
