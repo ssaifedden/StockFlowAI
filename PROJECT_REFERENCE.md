@@ -283,3 +283,11 @@ The new deletion-lock fix and regression test have been committed to `feat/sales
 - Test is committed to `feat/sales-inventory-integration`; local execution is pending.
 - The confirmation/cancellation lifecycle currently serializes status transitions with a Sales row lock. Inventory multi-item operations use idempotency records and lock the warehouse/balances within the Inventory transaction. These code paths have been reviewed, but real multi-connection PostgreSQL stress tests for concurrent confirm/cancel and competing orders remain outstanding.
 - Do not describe the concurrency review as complete until those PostgreSQL tests have been implemented and run.
+
+
+### PostgreSQL concurrency test suite added (2026-12-02)
+- Added a `TransactionTestCase` suite using independent worker-thread database connections for the Sales ↔ Inventory lifecycle.
+- Coverage includes duplicate concurrent confirmations, duplicate concurrent cancellations, confirmation racing cancellation, and two orders competing for insufficient shared stock.
+- Assertions focus on business invariants: a single idempotent operation per order/action, no duplicate movements, no overselling, and a consistent final Sales status/Inventory balance across valid request interleavings.
+- Added a stale serializer-instance regression test proving an order update loaded while DRAFT cannot overwrite the row after confirmation has moved it to CONFIRMATION_PENDING.
+- All new tests are committed but **not yet executed locally**. Run the targeted Sales suite first, then the complete suite. If the threaded tests expose backend-specific behavior or timing issues, fix those before treating concurrency as verified.
