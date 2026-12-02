@@ -1,8 +1,4 @@
-from collections import defaultdict
-
 from django.core.management.base import BaseCommand, CommandError
-from django.db import connections
-
 from accounts.models import Company
 from catalog.models import Category, Product
 from crm.models import Customer, Supplier
@@ -26,6 +22,7 @@ from purchases.models import (
 )
 from sales.models import (
     InvoicePayment,
+    InvoiceSequence,
     SalesInvoice,
     SalesInvoiceItem,
     SalesOrder,
@@ -81,6 +78,7 @@ class Command(BaseCommand):
         (Supplier, "crm"),
         (SalesOrder, "sales"),
         (SalesInvoice, "sales"),
+        (InvoiceSequence, "sales"),
         (InvoicePayment, "sales"),
         (PurchaseOrder, "purchases"),
         (GoodsReceipt, "purchases"),
