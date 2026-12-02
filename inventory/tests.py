@@ -9,8 +9,8 @@ from rest_framework import status
 from accounts.models import User
 from catalog.models import Category, Product
 
-from .models import Warehouse, StockBalance, StockMovement, StockTransfer
-from .services import stock_in
+from .models import Warehouse, StockBalance, StockMovement, StockTransfer, StockCount
+from .services import stock_in, complete_stock_count
 from .models import StockOperation
 from inventory.services import stock_out_many
 
@@ -1404,3 +1404,65 @@ class StockTransferServiceTests(CatalogProductFixtureMixin, TestCase):
                 idempotency_key="transfer-foreign",
             )
         self.assertEqual(StockMovement.objects.using("inventory").count(), 0)
+
+
+class StockCountServiceTests(CatalogProductFixtureMixin, TestCase):
+    databases = {"inventory", "catalog"}
+
+    def setUp(self):
+        self.create_catalog_products()
+        self.warehouse = Warehouse.objects.using("inventory").create(company_id=1, name="Count Warehouse")
+        self.balance = StockBalance.objects.using("inventory").create(
+            company_id=1, warehouse=self.warehouse, product_id=self.product_1.id,
+            quantity=Decimal("10.000"), minimum_stock=Decimal("5.000"),
+        )
+
+    def test_count_posts_positive_variance_and_audit_snapshot(self):
+        count, created = complete_stock_count(
+            company_id=1, warehouse_id=self.warehouse.id,
+            items=[{"product_id": self.product_1.id, "counted_quantity": "13.000"}],
+            idempotency_key="count-positive",
+        )
+        self.assertTrue(created)
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("13.000"))
+        item = count.items.get(product_id=self.product_1.id)
+        self.assertEqual(item.system_quantity, Decimal("10.000"))
+        self.assertEqual(item.variance, Decimal("3.000"))
+        self.assertEqual(StockMovement.objects.using("inventory").get().movement_type, "ADJUSTMENT")
+
+    def test_count_posts_negative_variance_and_allows_zero(self):
+        complete_stock_count(
+            company_id=1, warehouse_id=self.warehouse.id,
+            items=[{"product_id": self.product_1.id, "counted_quantity": "0.000"}],
+            idempotency_key="count-zero",
+        )
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("0.000"))
+        self.assertEqual(StockMovement.objects.using("inventory").get().quantity_after, Decimal("0.000"))
+
+    def test_count_retry_is_idempotent_and_payload_conflict_is_rejected(self):
+        kwargs = dict(
+            company_id=1, warehouse_id=self.warehouse.id,
+            items=[{"product_id": self.product_1.id, "counted_quantity": "12.000"}],
+            idempotency_key="count-retry",
+        )
+        first, created = complete_stock_count(**kwargs)
+        second, replay_created = complete_stock_count(**kwargs)
+        self.assertTrue(created)
+        self.assertFalse(replay_created)
+        self.assertEqual(first.pk, second.pk)
+        with self.assertRaises(ValidationError):
+            complete_stock_count(**{**kwargs, "items": [{"product_id": self.product_1.id, "counted_quantity": "15.000"}]})
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("12.000"))
+        self.assertEqual(StockCount.objects.using("inventory").count(), 1)
+
+    def test_count_rejects_foreign_company_warehouse(self):
+        foreign = Warehouse.objects.using("inventory").create(company_id=2, name="Foreign")
+        with self.assertRaises(ValidationError):
+            complete_stock_count(
+                company_id=1, warehouse_id=foreign.id,
+                items=[{"product_id": self.product_1.id, "counted_quantity": "1.000"}],
+                idempotency_key="count-foreign",
+            )
