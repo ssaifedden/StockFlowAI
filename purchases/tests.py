@@ -10,6 +10,7 @@ from rest_framework import status
 from catalog.models import Category, Product
 from crm.models import Supplier
 from .models import PurchaseOrder, PurchaseOrderItem
+from inventory.models import StockBalance, Warehouse
 from .serializers import PurchaseOrderSerializer
 
 
@@ -73,7 +74,7 @@ class PurchaseOrderSerializerTests(TestCase):
 
 
 class PurchaseOrderAPITests(APITestCase):
-    databases = {"purchases", "catalog", "crm"}
+    databases = {"purchases", "catalog", "crm", "inventory"}
 
     def setUp(self):
         self.user = SimpleNamespace(id=7, pk=7, company_id=1, is_authenticated=True)
@@ -86,6 +87,9 @@ class PurchaseOrderAPITests(APITestCase):
         self.product = Product.objects.using("catalog").create(
             company_id=1, category=category, name="API Product", sku="API-PO-01",
             purchase_price=Decimal("5.00"), selling_price=Decimal("9.00"),
+        )
+        self.warehouse = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Main Warehouse", is_default=True
         )
 
     def create_payload(self):
@@ -151,3 +155,82 @@ class PurchaseOrderAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         order.refresh_from_db(using="purchases")
         self.assertEqual(order.status, PurchaseOrder.Status.RECEIVED)
+    def approved_order(self):
+        created = self.client.post("/api/purchases/orders/", self.create_payload(), format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        order_id = created.data["id"]
+        submitted = self.client.post(f"/api/purchases/orders/{order_id}/submit/")
+        self.assertEqual(submitted.status_code, status.HTTP_200_OK, submitted.data)
+        approved = self.client.post(f"/api/purchases/orders/{order_id}/approve/")
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.data)
+        return order_id, created.data["items"][0]["id"]
+
+    def test_partial_and_final_goods_receipts_update_inventory(self):
+        order_id, line_id = self.approved_order()
+        first_payload = {
+            "warehouse_id": self.warehouse.pk,
+            "idempotency_key": "delivery-001",
+            "items": [{"purchase_order_item_id": line_id, "quantity": "1.000"}],
+        }
+        first = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/", first_payload, format="json"
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+        order = PurchaseOrder.objects.using("purchases").get(pk=order_id)
+        self.assertEqual(order.status, PurchaseOrder.Status.PARTIALLY_RECEIVED)
+        balance = StockBalance.objects.using("inventory").get(
+            company_id=1, warehouse=self.warehouse, product_id=self.product.pk
+        )
+        self.assertEqual(balance.quantity, Decimal("1.000"))
+
+        retry = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/", first_payload, format="json"
+        )
+        self.assertEqual(retry.status_code, status.HTTP_200_OK, retry.data)
+        balance.refresh_from_db(using="inventory")
+        self.assertEqual(balance.quantity, Decimal("1.000"))
+
+        second_payload = {
+            "warehouse_id": self.warehouse.pk,
+            "idempotency_key": "delivery-002",
+            "items": [{"purchase_order_item_id": line_id, "quantity": "1.000"}],
+        }
+        second = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/", second_payload, format="json"
+        )
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED, second.data)
+        order.refresh_from_db(using="purchases")
+        balance.refresh_from_db(using="inventory")
+        self.assertEqual(order.status, PurchaseOrder.Status.RECEIVED)
+        self.assertEqual(balance.quantity, Decimal("2.000"))
+
+    def test_receipt_cannot_exceed_outstanding_quantity(self):
+        order_id, line_id = self.approved_order()
+        response = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": self.warehouse.pk,
+                "idempotency_key": "too-much",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "3.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(StockBalance.objects.using("inventory").exists())
+
+    def test_receipt_rejects_warehouse_from_another_company(self):
+        order_id, line_id = self.approved_order()
+        foreign_warehouse = Warehouse.objects.using("inventory").create(
+            company_id=2, name="Foreign Warehouse"
+        )
+        response = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": foreign_warehouse.pk,
+                "idempotency_key": "foreign-warehouse",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "1.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(StockBalance.objects.using("inventory").exists())
