@@ -926,6 +926,25 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         other_order.refresh_from_db(using='sales')
         self.assertEqual(other_order.status, SalesOrder.Status.DRAFT)
 
+    def test_stale_draft_instance_cannot_delete_order_after_confirmation_started(self):
+        # Simulate DRF loading a draft instance, then another request moving
+        # the database row to CONFIRMATION_PENDING before destroy executes.
+        stale_order = SalesOrder.objects.using("sales").get(pk=self.order.pk)
+        self.order.status = SalesOrder.Status.CONFIRMATION_PENDING
+        self.order.save(using="sales", update_fields=["status", "updated_at"])
+
+        view = SalesOrderDetailAPIView()
+        view.request = SimpleNamespace(
+            user=SimpleNamespace(company_id=1)
+        )
+
+        with self.assertRaises(ValidationError):
+            view.perform_destroy(stale_order)
+
+        self.assertTrue(
+            SalesOrder.objects.using("sales").filter(pk=self.order.pk).exists()
+        )
+
     def test_confirmed_order_cannot_be_deleted(self):
 
         self.order.status = SalesOrder.Status.CONFIRMED
