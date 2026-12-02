@@ -9,7 +9,7 @@ from rest_framework import status
 from accounts.models import User
 from catalog.models import Category, Product
 
-from .models import Warehouse, StockBalance, StockMovement
+from .models import Warehouse, StockBalance, StockMovement, StockTransfer
 from .services import stock_in
 from .models import StockOperation
 from inventory.services import stock_out_many
