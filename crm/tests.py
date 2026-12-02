@@ -489,3 +489,39 @@ class CRMAPITests(APITestCase):
         supplier.refresh_from_db()
 
         self.assertTrue(supplier.is_active)
+
+    # Tenant ownership must come from the authenticated user, not request data.
+    def test_customer_creation_ignores_spoofed_company_id(self):
+        response = self.client.post(
+            "/api/crm/customers/",
+            {
+                "name": "Tenant Safe Customer",
+                "email": "tenant-safe-customer@test.com",
+                "credit_limit": "250.00",
+                "company_id": 999,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["company_id"], 1)
+        customer = Customer.objects.get(pk=response.data["id"])
+        self.assertEqual(customer.company_id, 1)
+
+    def test_supplier_creation_ignores_spoofed_company_id(self):
+        response = self.client.post(
+            "/api/crm/suppliers/",
+            {
+                "name": "Tenant Safe Supplier",
+                "email": "tenant-safe-supplier@test.com",
+                "lead_time_days": 4,
+                "company_id": 999,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["company_id"], 1)
+        supplier = Supplier.objects.get(pk=response.data["id"])
+        self.assertEqual(supplier.company_id, 1)
+
