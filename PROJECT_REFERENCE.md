@@ -387,7 +387,7 @@ Added a dedicated procurement domain on the working branch:
 - Purchase totals use Decimal arithmetic and two-decimal line rounding; discount cannot exceed subtotal.
 - Added serializer/API regression tests for calculations, tenant isolation, spoofed company IDs, and submit/approve workflow.
 
-Implemented after the purchase-order foundation: goods receipt posting for approved orders, partial receipts, receipt audit snapshots, warehouse/company validation, and idempotent Inventory stock-in. The receipt API requires the `RECEIVE_PURCHASES` permission code; permission records still need to be assigned to the intended roles. The new receipt migration and tests are committed but pending local execution. Purchase returns and automated permission-data seeding remain future work.
+Implemented and locally verified: goods receipt posting for approved orders, partial receipts, receipt audit snapshots, warehouse/company validation, and idempotent Inventory stock-in. The receipt API requires the `RECEIVE_PURCHASES` permission code; permission records still need to be assigned to the intended roles.
 
 
 ### Goods receipt and Inventory integration (2026-12-02)
@@ -404,7 +404,7 @@ Implemented on `feat/sales-inventory-integration` (local verification pending):
 
 Permission required: `RECEIVE_PURCHASES`. Assign it to the appropriate role before using the endpoint. The purchase database migration `0002_goods_receipts` must be applied.
 
-**Verification pending:** The last user-confirmed full suite was 145/145 before this goods-receipt batch. Run `python manage.py migrate --database=purchases`, `python manage.py makemigrations --check --dry-run purchases`, `python manage.py test purchases.tests`, and `python manage.py test` locally before treating this feature as verified.
+**Verification:** User confirmed all local migration checks and tests passed after this batch.
 
 
 ### Supplier returns (2026-12-02)
@@ -421,4 +421,4 @@ Implemented on `feat/sales-inventory-integration` (local verification pending):
 
 Assign `RETURN_PURCHASES` and `APPROVE_PURCHASE_RETURNS` to the appropriate roles. Apply migrations `0003_supplier_returns` and `0004_supplier_return_approval` after `0002_goods_receipts`.
 
-**Verification pending:** Last user-confirmed full suite was 148/148 before supplier returns and their approval workflow. Run `python manage.py makemigrations --check --dry-run purchases`, `python manage.py migrate --database=purchases`, `python manage.py test purchases.tests`, and `python manage.py test` locally.
+**Verification:** User confirmed the complete local verification sequence passed after this batch (expected full suite: 151 tests).
