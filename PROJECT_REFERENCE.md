@@ -540,3 +540,39 @@ python manage.py test
 ```
 
 This feature is implemented but is not marked locally verified until these commands pass in the project owner's environment.
+
+
+## 9. Audit trail (added 2026-12-02)
+
+- Dedicated `auditlog` app; audit events are stored only in the `default` database.
+- Authenticated API mutations (`POST`, `PUT`, `PATCH`, `DELETE`) are recorded after the response is produced.
+- Captured fields: company/user IDs, action/resource, method/path, response status, request ID, server-observed client IP, user agent, and timestamp.
+- Request and response bodies are deliberately not stored to avoid copying passwords, tokens, personal data, or financial payloads into the audit trail.
+- The middleware ignores untrusted `X-Forwarded-For` values. Configure trusted proxy handling explicitly at deployment if proxy IP attribution is required.
+- Audit event reads are company-scoped and require `VIEW_AUDIT_LOGS`; grant this permission only to appropriate roles in the external permission catalogue.
+- Endpoint: `GET /api/audit/events/`; supported filters: `action`, `actor_id`, `date_from`, `date_to`, and `limit` (1–200; default 50).
+- The Django admin view is read-only. Audit persistence failures are logged and do not change an already-completed business response.
+- Migration: `auditlog.0001_initial`, routed to `default` only.
+
+## 10. Operational health and API reference (added 2026-12-02)
+
+- `GET /api/health/live/`: process liveness; does not query databases.
+- `GET /api/health/ready/`: executes `SELECT 1` against `default`, `catalog`, `inventory`, `crm`, `sales`, and `purchases`. Returns HTTP 200 when all are reachable, otherwise HTTP 503. The response reports only `ok` / `unavailable`, never connection details or credentials.
+- `GET /api/schema/`: OpenAPI schema.
+- `GET /api/docs/`: interactive Swagger UI.
+- OpenAPI support uses `drf-spectacular==0.29.0`; install it with `pip install -r requirements.txt` before starting the server.
+
+## 11. Current validation status for the 2026-12-02 backend additions
+
+The audit log, health-check endpoints, and OpenAPI/Swagger integration have been committed to `feat/sales-inventory-integration`. Their automated tests and migrations still require execution in the project owner's local PostgreSQL environment. Do not treat these additions as locally verified until the commands below complete successfully.
+
+```powershell
+python -m pip install -r requirements.txt
+python manage.py check
+python manage.py migrate --database=default
+python manage.py test auditlog.tests healthcheck.tests
+python manage.py spectacular --validate --file schema.yml
+python manage.py test
+```
+
+If the audit migration is already applied, Django will report no pending migration. The OpenAPI validation may surface incomplete APIView serializers or schema annotations; resolve those warnings before considering the API reference final.
