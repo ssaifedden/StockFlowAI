@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Sum
 from decimal import Decimal
 import hashlib
 import json
@@ -9,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import RolePermissionRequiredMixin
-from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem
+from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
 from .serializers import PurchaseOrderSerializer
 
 
@@ -322,5 +323,165 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                     "quantity": item.quantity,
                 }
                 for item in receipt.items.all()
+            ],
+        }
+
+class SupplierReturnLineInputSerializer(serializers.Serializer):
+    goods_receipt_item_id = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+
+
+class SupplierReturnInputSerializer(serializers.Serializer):
+    return_number = serializers.CharField(max_length=50, allow_blank=False, trim_whitespace=True)
+    warehouse_id = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=500, allow_blank=False, trim_whitespace=True)
+    idempotency_key = serializers.CharField(max_length=70, allow_blank=False, trim_whitespace=True)
+    items = SupplierReturnLineInputSerializer(many=True, allow_empty=False)
+
+    def validate_items(self, items):
+        ids = [item["goods_receipt_item_id"] for item in items]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError("A goods receipt line may appear only once per return.")
+        return items
+
+
+class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
+    """Return previously received goods to the supplier and deduct stock safely."""
+    permission_map = {"write": "RETURN_PURCHASES"}
+
+    def post(self, request, pk):
+        input_serializer = SupplierReturnInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        payload = input_serializer.validated_data
+        company_id = request.user.company_id
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+
+            rows = sorted(payload["items"], key=lambda row: row["goods_receipt_item_id"])
+            hash_payload = {
+                "company_id": company_id,
+                "order_id": order.pk,
+                "warehouse_id": payload["warehouse_id"],
+                "return_number": payload["return_number"],
+                "reason": payload["reason"],
+                "items": [
+                    {"goods_receipt_item_id": row["goods_receipt_item_id"], "quantity": format(row["quantity"], ".3f")}
+                    for row in rows
+                ],
+            }
+            request_hash = hashlib.sha256(
+                json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+
+            previous = SupplierReturn.objects.using("purchases").filter(
+                company_id=company_id, idempotency_key=payload["idempotency_key"]
+            ).prefetch_related("items").first()
+            if previous:
+                if previous.request_hash != request_hash or previous.order_id != order.pk:
+                    raise ValidationError({"idempotency_key": "This key was already used for a different return."})
+                return Response(self._return_data(previous), status=status.HTTP_200_OK)
+
+            receipt_items = {
+                item.pk: item
+                for item in GoodsReceiptItem.objects.using("purchases").select_for_update().filter(
+                    pk__in=[row["goods_receipt_item_id"] for row in rows],
+                    receipt__company_id=company_id,
+                    receipt__order_id=order.pk,
+                ).select_related("receipt")
+            }
+            if len(receipt_items) != len(rows):
+                raise ValidationError({"items": "Every return line must belong to a goods receipt for this purchase order."})
+
+            stock_quantities = {}
+            return_lines = []
+            for row in rows:
+                receipt_item = receipt_items[row["goods_receipt_item_id"]]
+                if receipt_item.receipt.warehouse_id != payload["warehouse_id"]:
+                    raise ValidationError({"warehouse_id": "Goods must be returned to the warehouse from which they were received."})
+                already_returned = SupplierReturnItem.objects.using("purchases").filter(
+                    goods_receipt_item_id=receipt_item.pk,
+                    supplier_return__company_id=company_id,
+                ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
+                available_to_return = receipt_item.quantity - already_returned
+                if row["quantity"] > available_to_return:
+                    raise ValidationError({
+                        "items": f"Return quantity exceeds unreturned received quantity for {receipt_item.product_name} ({available_to_return} remaining)."
+                    })
+                stock_quantities[receipt_item.product_id] = (
+                    stock_quantities.get(receipt_item.product_id, Decimal("0.000")) + row["quantity"]
+                )
+                return_lines.append((receipt_item, row["quantity"]))
+
+            stock_items = [
+                {"product_id": product_id, "quantity": quantity}
+                for product_id, quantity in sorted(stock_quantities.items())
+            ]
+            return_key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
+            inventory_key = f"supplier-return-{company_id}-{return_key_digest[:40]}"
+            from inventory.services import stock_out_many
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                stock_out_many(
+                    company_id=company_id,
+                    warehouse_id=payload["warehouse_id"],
+                    items=stock_items,
+                    idempotency_key=inventory_key,
+                    created_by=request.user.id,
+                    reference=f"SUPPLIER-RETURN:{payload['return_number']}:{request_hash[:16]}",
+                    notes=payload["reason"],
+                )
+            except DjangoValidationError as exc:
+                raise ValidationError({"inventory": exc.messages})
+
+            supplier_return = SupplierReturn.objects.using("purchases").create(
+                company_id=company_id,
+                order=order,
+                warehouse_id=payload["warehouse_id"],
+                return_number=payload["return_number"],
+                reason=payload["reason"],
+                idempotency_key=payload["idempotency_key"],
+                request_hash=request_hash,
+                created_by=request.user.id,
+            )
+            SupplierReturnItem.objects.using("purchases").bulk_create([
+                SupplierReturnItem(
+                    supplier_return=supplier_return,
+                    goods_receipt_item_id=item.pk,
+                    product_id=item.product_id,
+                    product_name=item.product_name,
+                    quantity=quantity,
+                )
+                for item, quantity in return_lines
+            ])
+
+        supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+        return Response(self._return_data(supplier_return), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _return_data(supplier_return):
+        return {
+            "id": supplier_return.pk,
+            "order_id": supplier_return.order_id,
+            "return_number": supplier_return.return_number,
+            "warehouse_id": supplier_return.warehouse_id,
+            "reason": supplier_return.reason,
+            "status": supplier_return.status,
+            "idempotency_key": supplier_return.idempotency_key,
+            "created_by": supplier_return.created_by,
+            "created_at": supplier_return.created_at,
+            "items": [
+                {
+                    "goods_receipt_item_id": item.goods_receipt_item_id,
+                    "product_id": item.product_id,
+                    "product_name": item.product_name,
+                    "quantity": item.quantity,
+                }
+                for item in supplier_return.items.all()
             ],
         }
