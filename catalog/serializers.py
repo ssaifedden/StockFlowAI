@@ -67,9 +67,14 @@ class ProductSerializer(serializers.ModelSerializer):
         company_id = self.context['request'].user.company_id
 
         if value.company_id != company_id:
-             raise serializers.ValidationError(
-              "You cannot use a category from another company."
-        )
+            raise serializers.ValidationError(
+                "You cannot use a category from another company."
+            )
+
+        if not value.is_active:
+            raise serializers.ValidationError(
+                "You cannot assign a product to an inactive category."
+            )
 
         return value
 
