@@ -13,7 +13,8 @@ from .views import (
 )
 
 
-urlpatterns = [\n    path('transfers/', StockTransferListCreateAPIView.as_view(), name='stock-transfer-list-create'),
+urlpatterns = [
+    path('transfers/', StockTransferListCreateAPIView.as_view(), name='stock-transfer-list-create'),
     # Warehouses
     path(
         'warehouses/',
