@@ -126,33 +126,20 @@ The following items were verified in the `feat/sales-inventory-integration` bran
 
 This section records code presence, not a claim that every feature has passed its tests.
 
-## 6. Current test status — needs fixing
+## 6. Current test status — full suite passing
 
-The latest test output supplied during the project discussion reported:
+Latest local test output supplied by the project owner:
 
-- 61 tests executed.
-- 27 errors.
-- The run ended with `FAILED (errors=27)`.
+- `Found 94 test(s)`.
+- `Ran 94 tests in 4.891s`.
+- Result: `OK`.
+- Django system check: no issues.
+- Test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
 
-Two recurring error groups were identified from that output:
+The earlier Inventory product-ID fixture issue and DRF throttling test-user fixtures were corrected in test code. Production validation and throttling were not weakened. This confirms the current 94-test suite passes locally; it does not by itself prove untested failure-recovery, concurrency, deployment, or frontend workflows are production-ready.
 
-### A. Inventory product fixtures / validation
-Several Inventory tests fail in `validate_product_belongs_to_company()` with:
-
-`Product not found, inactive, or does not belong to this company.`
-
-The validator queries `Product` on the `catalog` database and checks product ID, company ID, and active state. The Inventory test setup creates catalogue products, but the failing calls use product ID 1. The exact fixture/ID/DB setup mismatch must be diagnosed before changing production validation logic.
-
-### B. Sales API test user and DRF throttling
-Several Sales API tests fail because DRF throttling accesses `request.user.pk`, while the test user is a `types.SimpleNamespace` without a `pk` attribute.
-
-Sales API test user setup now includes `pk=1` on its `SimpleNamespace`, satisfying DRF throttling's authenticated-user lookup. Production throttling was left unchanged. This change is committed but still needs local test execution.
-
-### Recommended debugging order
-1. Pull the latest integration branch and run Inventory tests independently; fix any remaining failures based on the actual traceback.
-2. Run Sales tests independently; fix any remaining failures based on the actual traceback.
-3. Run both test modules together.
-4. Only then run the full project test suite.
+### Verified test result
+All 94 tests passed in the latest user-provided full-suite run. Do not retain the earlier 61-test/27-error or 94-test/2-error results as the current status.
 
 Useful local commands (PowerShell):
 
@@ -231,7 +218,7 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current next step
 
-Start by diagnosing the Inventory test fixture mismatch. Review the Inventory test `setUp()` and `create_catalog_products()` alongside `validate_product_belongs_to_company()`. Make the smallest justified correction, run `python manage.py test inventory.tests`, and update the test-status section with the real result.
+With the existing 94-test suite passing, the next priority is to harden Sales ↔ Inventory integration: add tests for retry after Inventory failures, repeated confirmation/cancellation requests, mismatched idempotency payloads, missing default warehouse, insufficient stock, and recovery of the original warehouse. Then review concurrent confirm/cancel behavior and immutable order items after confirmation. Update this reference with verified results after each step.
 
 
 ### Additional test-fixture fixes (2026-12-02)
@@ -242,3 +229,9 @@ Start by diagnosing the Inventory test fixture mismatch. Review the Inventory te
 - These are test-only fixture corrections. They have been committed but are pending local test verification; do not consider the suite passing until the user runs it against the pulled branch.
 
 - Latest full-suite run: 94 tests, 92 passed and 2 errored. Both remaining errors were in `crm/test_tenant_ownership.py`: its authenticated `SimpleNamespace` lacked `pk`, triggering DRF `UserRateThrottle`. Added `pk=10` to that fixture in commit `e58f65c`; rerun full suite after pulling to verify.
+
+
+### Test status update (2026-12-02)
+- Project owner ran `python manage.py test` locally after pulling the CRM test fixture correction.
+- Result: **94 tests passed, 0 failures, 0 errors** (`Ran 94 tests in 4.891s`, `OK`).
+- The next work is no longer fixing the existing suite; it is adding coverage and hardening cross-database saga recovery, idempotency, and concurrency.
