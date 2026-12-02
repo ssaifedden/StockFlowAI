@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from accounts.models import Company
+from auditlog.models import AuditEvent
 from catalog.models import Category, Product
 from crm.models import Customer, Supplier
 from inventory.models import (
@@ -66,6 +67,7 @@ class Command(BaseCommand):
     )
 
     COMPANY_SCOPED_MODELS = (
+        (AuditEvent, "default"),
         (Category, "catalog"),
         (Product, "catalog"),
         (Warehouse, "inventory"),
