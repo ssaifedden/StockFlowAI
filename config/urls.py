@@ -25,4 +25,7 @@ urlpatterns = [
 
     # Reporting and analytics
     path('api/reports/', include('reports.urls')),
+
+    # Audit trail
+    path('api/audit/', include('auditlog.urls')),
 ]
