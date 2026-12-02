@@ -1300,9 +1300,9 @@ class SalesOrderListFilterTests(APITestCase):
     def test_customer_filter_returns_matching_orders(self):
         response = self.client.get("/api/sales/orders/?customer_id=20")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data), 1)
         self.assertEqual(
-            response.data["results"][0]["order_number"],
+            response.data[0]["order_number"],
             "SO-FILTER-CANCELLED",
         )
 
