@@ -483,3 +483,19 @@ Metric definitions and limitations:
 - Dashboard access is intentionally stricter than individual reports and requires all three domain read permissions.
 
 **Verification pending:** pull the branch and run `python manage.py check`, `python manage.py test reports.tests`, and the full test suite. No schema migration is required for this reporting-only app.
+
+### PDF invoice and Excel report exports (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration`:
+
+- Added `GET /api/sales/invoices/<id>/pdf/`, protected by `VIEW_INVOICES`. It returns a formatted PDF built only from the issued invoice and immutable invoice-item snapshots. Draft and void invoices cannot be exported, and invoice lookup is company-scoped.
+- Added Excel workbook exports:
+  - `GET /api/reports/exports/sales.xlsx?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD` — non-void invoice headers, totals, paid amounts, and outstanding balances; requires `VIEW_INVOICES`.
+  - `GET /api/reports/exports/inventory.xlsx` — active-warehouse stock balances, product snapshots from Catalogue, reorder thresholds, and low-stock flags; requires `VIEW_STOCK`.
+  - `GET /api/reports/exports/purchases.xlsx?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD` — non-cancelled purchase orders; requires `VIEW_PURCHASES`.
+- Every export is tenant-scoped and capped at 5,000 rows. Date-filtered exports use the reporting API's validated date-range rules.
+- Spreadsheet text beginning with formula-triggering characters is escaped to reduce Excel formula-injection risk.
+- Added `openpyxl==3.1.5` and `reportlab==4.4.4` to `requirements.txt`.
+- Added tests for PDF output, invoice tenant isolation, void-invoice rejection, valid XLSX output, formula escaping, and date validation.
+
+**Local verification required:** run `pip install -r requirements.txt`, then `python manage.py check`, `python manage.py test reports.tests_exports`, `python manage.py test sales.tests_invoice_pdf`, and the full `python manage.py test`. No database migration is required.
