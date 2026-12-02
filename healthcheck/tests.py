@@ -1,7 +1,6 @@
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
-from django.urls import reverse
 
 
 class HealthCheckTests(SimpleTestCase):
@@ -29,12 +28,19 @@ class HealthCheckTests(SimpleTestCase):
 
     @patch("healthcheck.views.connections")
     def test_readiness_returns_503_when_a_database_is_unavailable(self, connections):
-        connection = MagicMock()
-        connection.cursor.side_effect = [Exception("offline"), MagicMock()]
-        connections.__getitem__.return_value = connection
+        healthy_connection = MagicMock()
+        healthy_connection.cursor.return_value.__enter__.return_value.fetchone.return_value = (1,)
+
+        def get_connection(alias):
+            if alias == "inventory":
+                raise Exception("database unavailable")
+            return healthy_connection
+
+        connections.__getitem__.side_effect = get_connection
 
         response = self.client.get("/api/health/ready/")
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["status"], "degraded")
-        self.assertIn("unavailable", response.json()["databases"].values())
+        self.assertEqual(response.json()["databases"]["inventory"], "unavailable")
+        self.assertEqual(len(response.json()["databases"]), 6)
