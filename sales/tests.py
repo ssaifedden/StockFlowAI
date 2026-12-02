@@ -10,6 +10,7 @@ from rest_framework import status
 from .models import SalesOrder, SalesOrderItem
 from catalog.models import Category, Product
 from crm.models import Customer
+from inventory.models import StockMovement
 from .serializers import SalesOrderSerializer
 from .services import (
     calculate_order_totals,
