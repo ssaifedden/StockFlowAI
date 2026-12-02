@@ -78,6 +78,7 @@ INSTALLED_APPS = [
     'crm',
     'sales',
     'purchases',
+    'reports',
 ]
 
 
