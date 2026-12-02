@@ -143,13 +143,14 @@ This section records code presence, not a claim that every feature has passed it
 
 ## 6. Current test status — verified locally
 
-Latest project-owner test run on 2026-12-02:
+Latest project-owner test run before the Procurement app was added (2026-12-02):
 
-- Accounts suite: **9 tests passed**.
-- Full backend suite: **126 tests passed** (`Ran 126 tests in 11.935s`).
+- Sales suite: **46 tests passed**.
+- Full backend suite: **135 tests passed** (`Ran 135 tests in 6.150s`).
 - Result: **0 failures, 0 errors**.
 - Django system check: no issues.
 - PostgreSQL test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
+- Procurement was added after this verified run and is not included in the 135-test result; its migration and tests must be run locally.
 
 The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock. Catalogue tests cover cross-company product/category visibility and mutation attempts. Inventory API tests cover warehouse isolation and reject stock operations against another company's warehouse.
 
@@ -161,7 +162,8 @@ Useful local commands (PowerShell):
 cd C:\Users\user\StockFlowAI
 .\.venv\Scripts\Activate.ps1
 
-python manage.py test catalog.tests
+python manage.py migrate --database=purchases
+python manage.py test purchases.tests
 python manage.py test
 ```
 
@@ -223,7 +225,7 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current review checkpoint
 
-The Sales ↔ Inventory integration and backend regression suite are verified locally at **126/126 passing tests** as of 2026-12-02. The latest run also passed Inventory 41/41 and Sales 42/42.
+The Sales ↔ Inventory integration and backend regression suite were verified locally at **135/135 passing tests** on 2026-12-02, before Procurement was added. Procurement is a new, unverified addition until its migrations and tests pass locally.
 
 A first-pass code review has inspected:
 - Sales order list/detail/status endpoints and lifecycle coordination.
