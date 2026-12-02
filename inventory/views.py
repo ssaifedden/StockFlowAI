@@ -26,6 +26,11 @@ class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreat
         "write": "MANAGE_WAREHOUSES",
     }
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
     def get_queryset(self):
         return Warehouse.objects.using("inventory").filter(
             company_id=self.request.user.company_id,
@@ -42,6 +47,11 @@ class WarehouseDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdat
         "read": "VIEW_STOCK",
         "write": "MANAGE_WAREHOUSES",
     }
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
 
     def get_queryset(self):
         return Warehouse.objects.using("inventory").filter(
