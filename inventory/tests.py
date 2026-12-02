@@ -1055,7 +1055,7 @@ from unittest.mock import patch
 
 
 class InventoryTenantIsolationAPITests(CatalogProductFixtureMixin, APITestCase):
-    databases = {"inventory", "catalog"}
+    databases = {"default", "inventory", "catalog"}
 
     def setUp(self):
         self.create_catalog_products()
@@ -1153,7 +1153,7 @@ class InventoryTenantIsolationAPITests(CatalogProductFixtureMixin, APITestCase):
 # =====================================================
 
 class WarehouseDefaultSelectionAPITests(APITestCase):
-    databases = {"inventory"}
+    databases = {"default", "inventory"}
 
     def setUp(self):
         from types import SimpleNamespace
