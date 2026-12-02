@@ -119,8 +119,10 @@ The following items were verified in the `feat/sales-inventory-integration` bran
 - Sales service defines allowed status transitions.
 - Sales API views scope order queries by the authenticated user's company.
 - Sales status endpoint coordinates order confirmation/cancellation with Inventory.
-- Inventory service validates product existence, active state, and company ownership against the `catalog` database.
-- Inventory includes a multi-item stock-in service with operation idempotency and stock movement creation.
+- Inventory service validates product existence, active state, and company ownership against the `catalog` database for ordinary stock operations.
+- The multi-item stock-in service supports an explicit `allow_inactive_products` option for trusted reversals. This skips only the active-state requirement; product existence and company ownership remain mandatory.
+- Sales cancellation uses that reversal-only option so a product deactivated after a successful sale confirmation does not prevent stock restoration.
+- Tests cover inactive-product restoration and ensure cross-company products remain rejected.
 - Inventory includes multi-item stock-out integration used by Sales.
 - Tests exist for Inventory and Sales service/API behavior.
 
@@ -218,7 +220,7 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current next step
 
-With the existing 94-test suite passing, the next priority is to harden Sales ↔ Inventory integration: add tests for retry after Inventory failures, repeated confirmation/cancellation requests, mismatched idempotency payloads, missing default warehouse, insufficient stock, and recovery of the original warehouse. Then review concurrent confirm/cancel behavior and immutable order items after confirmation. Update this reference with verified results after each step.
+With the existing 94-test suite passing, the next priority is to harden Sales ↔ Inventory integration. Implemented in the current branch: cancellation can restore stock for a product deactivated after confirmation, while retaining product existence and company-ownership checks. Added Inventory service tests and a Sales API integration test for this case; these new tests are pending local execution. Next: test retry after Inventory failures, repeated confirmation/cancellation requests, mismatched idempotency payloads, missing default warehouse, insufficient stock, and recovery of the original warehouse. Then review concurrent confirm/cancel behavior and immutable order items after confirmation.
 
 
 ### Additional test-fixture fixes (2026-12-02)
@@ -235,3 +237,11 @@ With the existing 94-test suite passing, the next priority is to harden Sales �
 - Project owner ran `python manage.py test` locally after pulling the CRM test fixture correction.
 - Result: **94 tests passed, 0 failures, 0 errors** (`Ran 94 tests in 4.891s`, `OK`).
 - The next work is no longer fixing the existing suite; it is adding coverage and hardening cross-database saga recovery, idempotency, and concurrency.
+
+
+### Sales cancellation recovery hardening (2026-12-02)
+- Added `require_active` to catalog product validation; it defaults to `True`, preserving normal stock-operation behavior.
+- Added `allow_inactive_products=False` to `stock_in_many`. When enabled, the service still verifies that each product exists and belongs to the same company; it only permits the inactive state.
+- Sales order cancellation enables this option because it reverses a previously successful stock deduction rather than initiating a new sale.
+- Added tests for restoring stock to an inactive product, rejecting inactive products through the default stock-in path, rejecting cross-company products even in reversal mode, and cancelling a confirmed order after product deactivation.
+- These changes have been committed to `feat/sales-inventory-integration`; local tests have not yet been run against these commits.
