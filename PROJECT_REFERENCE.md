@@ -592,3 +592,13 @@ If the audit migration is already applied, Django will report no pending migrati
 - Token deletion and creation explicitly target the `default` database and remain inside one database transaction.
 
 **Regression coverage added:** focused tests verify the account-row lock is acquired before token rotation and that a disabled account receives no token. **Local verification pending:** run `python manage.py test accounts.tests` and the full `python manage.py test` suite after pulling these commits.
+
+
+### Invoice payment idempotency payload validation (2026-12-02)
+
+- Reusing a company-scoped payment idempotency key now requires the full meaningful request payload to match: invoice, amount, method, reference, and (when explicitly supplied) received timestamp.
+- The reference is normalized once using the same 100-character limit before both comparison and persistence.
+- A generated default `received_at` is deliberately not compared on retries when the client omitted that field; otherwise a legitimate retry would conflict with its newly generated timestamp.
+- Added regression tests proving changed references and changed explicitly supplied timestamps are rejected without duplicating or altering the recorded payment.
+
+**Local verification pending:** run `python manage.py test sales.tests` and then `python manage.py test`.
