@@ -265,7 +265,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                     items=stock_items,
                     idempotency_key=inventory_key,
                     created_by=request.user.id,
-                    reference=f"PURCHASE:{order.order_number}",
+                    reference=f"PURCHASE:{order.order_number}:{request_hash[:16]}",
                     notes=f"Goods receipt for purchase order {order.order_number}",
                 )
             except DjangoValidationError as exc:
