@@ -1048,3 +1048,100 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
         self.assertEqual(
             StockMovement.objects.using('inventory').count(), 0
         )
+
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+
+class InventoryTenantIsolationAPITests(CatalogProductFixtureMixin, APITestCase):
+    databases = {"inventory", "catalog"}
+
+    def setUp(self):
+        self.create_catalog_products()
+        self.user = SimpleNamespace(
+            id=201,
+            pk=201,
+            company_id=1,
+            is_authenticated=True,
+        )
+        self.client.force_authenticate(user=self.user)
+        permission_patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        permission_patcher.start()
+        self.addCleanup(permission_patcher.stop)
+
+        self.own_warehouse = Warehouse.objects.using("inventory").create(
+            company_id=1,
+            name="Company One Warehouse",
+        )
+        self.other_warehouse = Warehouse.objects.using("inventory").create(
+            company_id=2,
+            name="Company Two Warehouse",
+        )
+
+    def test_warehouse_list_only_returns_current_company_warehouses(self):
+        response = self.client.get("/api/inventory/warehouses/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["id"] for item in response.data],
+            [self.own_warehouse.id],
+        )
+
+    def test_other_company_warehouse_detail_is_hidden(self):
+        response = self.client.get(
+            f"/api/inventory/warehouses/{self.other_warehouse.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_other_company_warehouse_cannot_be_updated_or_deleted(self):
+        patch_response = self.client.patch(
+            f"/api/inventory/warehouses/{self.other_warehouse.id}/",
+            {"name": "Tampered Warehouse"},
+            format="json",
+        )
+        delete_response = self.client.delete(
+            f"/api/inventory/warehouses/{self.other_warehouse.id}/"
+        )
+
+        self.assertEqual(
+            patch_response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            delete_response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.other_warehouse.refresh_from_db(using="inventory")
+        self.assertEqual(
+            self.other_warehouse.name,
+            "Company Two Warehouse",
+        )
+        self.assertTrue(self.other_warehouse.is_active)
+
+    def test_stock_in_cannot_target_another_company_warehouse(self):
+        response = self.client.post(
+            "/api/inventory/stock-in/",
+            {
+                "warehouse_id": self.other_warehouse.id,
+                "product_id": self.product_1.id,
+                "quantity": "3.000",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            StockMovement.objects.using("inventory").count(),
+            0,
+        )
+        self.assertFalse(
+            StockBalance.objects.using("inventory").filter(
+                warehouse=self.other_warehouse,
+                product_id=self.product_1.id,
+            ).exists()
+        )
