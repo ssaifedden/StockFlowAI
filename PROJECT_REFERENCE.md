@@ -128,20 +128,19 @@ The following items were verified in the `feat/sales-inventory-integration` bran
 
 This section records code presence, not a claim that every feature has passed its tests.
 
-## 6. Current test status — full suite passing
+## 6. Current test status — verified locally
 
-Latest local test output supplied by the project owner:
+Latest project-owner test run on 2026-12-02:
 
-- `Found 94 test(s)`.
-- `Ran 94 tests in 4.891s`.
-- Result: `OK`.
+- Targeted Sales suite: **42 tests passed** (`Ran 42 tests in 6.802s`).
+- Full backend suite: **109 tests passed** (`Ran 109 tests in 10.337s`).
+- Result: **0 failures, 0 errors**.
 - Django system check: no issues.
-- Test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
+- PostgreSQL test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
 
-The earlier Inventory product-ID fixture issue and DRF throttling test-user fixtures were corrected in test code. Production validation and throttling were not weakened. This confirms the current 94-test suite passes locally; it does not by itself prove untested failure-recovery, concurrency, deployment, or frontend workflows are production-ready.
+The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock.
 
-### Verified test result
-All 94 tests passed in the latest user-provided full-suite run. Do not retain the earlier 61-test/27-error or 94-test/2-error results as the current status.
+These results verify the current automated test suite in the owner's local environment. They do not replace a production deployment review, API documentation, frontend workflow testing, or operational checks such as backups and monitoring.
 
 Useful local commands (PowerShell):
 
@@ -149,55 +148,45 @@ Useful local commands (PowerShell):
 cd C:\Users\user\StockFlowAI
 .\.venv\Scripts\Activate.ps1
 
-python manage.py test inventory.tests
 python manage.py test sales.tests
-python manage.py test inventory.tests sales.tests
 python manage.py test
 ```
 
-Do not record tests as passing until the actual command output confirms it.
-
 ## 7. Remaining work and suggested roadmap
 
-### Priority 1 — Stabilize the current integration
-- [ ] Resolve Inventory test fixture/product-ID validation errors.
-- [ ] Resolve Sales test user/throttle errors without weakening production security.
-- [ ] Verify all existing Inventory and Sales tests pass.
-- [ ] Add tests for retrying confirmation after an Inventory failure.
-- [ ] Add tests for retrying cancellation after an Inventory failure.
-- [ ] Add tests for repeated requests and idempotency (no duplicate stock movements).
-- [ ] Add tests for missing default warehouse, insufficient stock, inactive products, and cross-company product references.
-- [ ] Review concurrency/race conditions around simultaneous confirm/cancel requests.
-- [ ] Run the complete backend test suite.
-
-### Priority 2 — Complete backend functionality
-- [ ] Review all API endpoints, serializers, permissions, validation, and database routing.
-- [ ] Ensure every company-scoped endpoint prevents cross-company access.
-- [ ] Verify database migrations and constraints across all database aliases.
-- [ ] Add consistent API error responses and useful validation messages.
-- [ ] Add API documentation and representative request/response examples.
+### Priority 1 — Backend API and security review
+- [ ] Finish endpoint-by-endpoint review of tenant isolation, permissions, serializers, validation, and error responses.
+- [ ] Review warehouse default-selection behavior and lifecycle edge cases.
+- [ ] Review account administration, role assignment, and user lifecycle.
+- [ ] Verify migrations and constraints on every database alias from a clean database.
+- [ ] Add API documentation (OpenAPI/Swagger) and representative request/response examples.
 - [ ] Review audit/history requirements for important business operations.
 
+### Priority 2 — Backend completeness
+- [ ] Confirm required business scope with the PFA specification (for example, suppliers, purchase flows, and invoicing).
+- [ ] Add any missing required endpoints, pagination, filtering, and export.
+- [ ] Add integration tests for complete user journeys across Accounts, Catalogue, Inventory, CRM, and Sales.
+- [ ] Review configuration, secrets, logging, error reporting, and production security settings.
+
 ### Priority 3 — Frontend
-- [ ] Define the user journeys and dashboard layout.
+- [ ] Define user journeys and dashboard layout.
 - [ ] Build authentication and company-aware navigation.
 - [ ] Build catalogue, inventory, CRM, and sales screens.
 - [ ] Connect the frontend to the REST API.
-- [ ] Test workflows from the perspective of a real user, including permissions and validation errors.
+- [ ] Test workflows from the perspective of real users, including permissions and validation errors.
 
-### Priority 4 — Business features and delivery
-- [ ] Complete invoicing and sales-document workflows.
-- [ ] Add dashboards and operational reports.
-- [ ] Add search, filtering, pagination, and export where needed.
-- [ ] Add deployment configuration, environment-variable handling, logging, backups, and production security review.
-- [ ] Prepare user documentation and the academic PFA report/UML diagrams.
+### Priority 4 — Delivery and PFA documentation
+- [ ] Add dashboards and operational reports if required by the project scope.
+- [ ] Prepare deployment configuration, environment-variable handling, backups, and monitoring.
+- [ ] Prepare UML diagrams (use cases, class/domain model, sequence diagrams, and deployment architecture).
+- [ ] Prepare the final PFA report and presentation.
 
-These are roadmap items, not claims that the features are already implemented. Prioritize them with the supervisor's requirements and the actual project scope.
+These are roadmap items, not claims that the features are already implemented. Prioritize them against the supervisor's requirements and the approved project scope.
 
 ## 8. Development workflow and collaboration rules
 
-- Work incrementally: one feature or one clearly defined bug at a time.
-- Explain the purpose and design decision before asking for implementation.
+- Work incrementally: one feature or one clearly defined issue at a time.
+- Explain the purpose and design decision before implementation.
 - The project owner applies and runs local code changes; review the resulting code/output together.
 - Do not claim local tests were run unless their output is available.
 - Do not merge or overwrite branches without explicit approval.
@@ -216,78 +205,17 @@ Previously reported development environment:
 
 Re-check installed versions in the active environment if dependency or compatibility issues arise.
 
----
+## 10. Current review checkpoint
 
-## 10. Current next step
+The Sales ↔ Inventory integration and its current automated regression/concurrency suite are verified locally at **109/109 passing tests** as of 2026-12-02.
 
-The project owner has now confirmed **103/103 tests passing locally** on 2026-12-02 (`python manage.py test`, 5.789s, no Django system-check issues).
+A first-pass code review has inspected:
+- Sales order list/detail/status endpoints and lifecycle coordination.
+- Sales serializers, monetary calculations, and order-item persistence.
+- Inventory models and stock operation services.
+- Inventory endpoint routing and serializers.
+- Accounts authentication, role permissions, and user creation.
+- Catalogue and CRM tenant-scoped endpoints.
+- Database router and settings.
 
-Concurrency review identified a stale-instance deletion race: DRF could load a draft order, then a concurrent request could move the database row into confirmation while the delete handler still checked the stale in-memory status. The delete path now opens a Sales transaction, re-reads the order with `select_for_update()`, verifies that the current database status is still DRAFT, and only then deletes it. A regression test simulates the stale-instance scenario and verifies the pending order remains in the database.
-
-The new deletion-lock fix and regression test have been committed to `feat/sales-inventory-integration` and are **pending local test execution**. Next, pull and run the Sales tests and full suite. After that, add true concurrent-request tests (separate DB connections/threads against PostgreSQL) for simultaneous confirmation, simultaneous cancellation, and confirm-versus-cancel; also review order-item immutability and stale updates. Existing idempotency tests verify sequential retries, not every real concurrent interleaving.
-
-
-### Additional test-fixture fixes (2026-12-02)
-- CRM API test user now includes `pk` so DRF `UserRateThrottle` can identify authenticated test users.
-- Inventory tenant-isolation and warehouse-detail API test users now include `pk` for the same reason.
-- Accounts logout test user now includes `pk`.
-- CreateUserSerializer password-policy test now initializes the serializer with input data, ensuring `initial_data` exists before directly invoking `validate_password()`.
-- These are test-only fixture corrections. They have been committed but are pending local test verification; do not consider the suite passing until the user runs it against the pulled branch.
-
-- Latest full-suite run: 94 tests, 92 passed and 2 errored. Both remaining errors were in `crm/test_tenant_ownership.py`: its authenticated `SimpleNamespace` lacked `pk`, triggering DRF `UserRateThrottle`. Added `pk=10` to that fixture in commit `e58f65c`; rerun full suite after pulling to verify.
-
-
-### Test status update (2026-12-02)
-- Project owner ran `python manage.py test` locally after pulling the CRM test fixture correction.
-- Result: **94 tests passed, 0 failures, 0 errors** (`Ran 94 tests in 4.891s`, `OK`).
-- The next work is no longer fixing the existing suite; it is adding coverage and hardening cross-database saga recovery, idempotency, and concurrency.
-
-
-### Sales cancellation recovery hardening (2026-12-02)
-- Added `require_active` to catalog product validation; it defaults to `True`, preserving normal stock-operation behavior.
-- Added `allow_inactive_products=False` to `stock_in_many`. When enabled, the service still verifies that each product exists and belongs to the same company; it only permits the inactive state.
-- Sales order cancellation enables this option because it reverses a previously successful stock deduction rather than initiating a new sale.
-- Added tests for restoring stock to an inactive product, rejecting inactive products through the default stock-in path, rejecting cross-company products even in reversal mode, and cancelling a confirmed order after product deactivation.
-- These changes have been committed to `feat/sales-inventory-integration`; local tests have not yet been run against these commits.
-
-
-### Saga retry and recovery test coverage (2026-12-02)
-- Added Sales API tests proving a confirmation can be retried from `CONFIRMATION_PENDING` after a temporary Inventory service failure.
-- Added Sales API tests proving cancellation can be retried from `CANCELLATION_PENDING` after a temporary Inventory service failure.
-- Added recovery coverage for a missing active default warehouse: the order remains pending and succeeds after the warehouse is restored.
-- Added recovery coverage for insufficient stock: no partial deduction occurs, the order remains pending, and retry succeeds after stock is replenished.
-- These are newly committed tests and must be run locally before marking them verified. Expected targeted suite count has increased by four from the last reported 64 tests.
-
-
-### Retry-test correction (2026-12-02)
-- The first local run of the 68 targeted tests exposed two incorrect test expectations, not a production regression: the retry mocks returned `None` instead of executing the real Inventory service, so no stock movement occurred on retry.
-- Updated both retry tests so the first attempt raises a temporary validation error and the second attempt calls the real `stock_out_many` / `stock_in_many` service. This now verifies the actual stock mutation and retry behavior.
-- The corrected tests are committed but require another local run before verification.
-
-
-### Inventory-success / Sales-finalization retry coverage (2026-12-02)
-- Added a confirmation recovery test that simulates the saga gap where Inventory has already committed the stock deduction but the Sales order is still `CONFIRMATION_PENDING`. Retrying confirmation must finalize the order without a second deduction.
-- Added the equivalent cancellation recovery test: Inventory stock restoration already exists while the Sales order remains `CANCELLATION_PENDING`; retry must finalize cancellation without restoring stock twice.
-- These tests exercise the stable per-order idempotency keys through the Sales API. They are committed but pending local execution.
-
-
-### Idempotency-test import fix (2026-12-02)
-- The first local run of the 70 targeted tests exposed two test-only `NameError` errors: `StockMovement` was referenced by the new Sales API tests but not imported in `sales/tests.py`.
-- Added the missing import. No production behavior was changed. The corrected suite is pending local rerun.
-
-
-### Sales update concurrency regression coverage (2026-12-02)
-- Reviewed the Sales order update path alongside confirmation and deletion locking.
-- The serializer already re-reads and locks the current SalesOrder row inside the Sales transaction before modifying it, then rejects updates unless the persisted status is still DRAFT.
-- Added a deterministic regression test for the stale-instance race: the API loads a DRAFT instance, confirmation moves the database row to CONFIRMATION_PENDING, and the stale serializer update must be rejected without overwriting the order notes.
-- Test is committed to `feat/sales-inventory-integration`; local execution is pending.
-- The confirmation/cancellation lifecycle currently serializes status transitions with a Sales row lock. Inventory multi-item operations use idempotency records and lock the warehouse/balances within the Inventory transaction. These code paths have been reviewed, but real multi-connection PostgreSQL stress tests for concurrent confirm/cancel and competing orders remain outstanding.
-- Do not describe the concurrency review as complete until those PostgreSQL tests have been implemented and run.
-
-
-### PostgreSQL concurrency test suite added (2026-12-02)
-- Added a `TransactionTestCase` suite using independent worker-thread database connections for the Sales ↔ Inventory lifecycle.
-- Coverage includes duplicate concurrent confirmations, duplicate concurrent cancellations, confirmation racing cancellation, and two orders competing for insufficient shared stock.
-- Assertions focus on business invariants: a single idempotent operation per order/action, no duplicate movements, no overselling, and a consistent final Sales status/Inventory balance across valid request interleavings.
-- Added a stale serializer-instance regression test proving an order update loaded while DRAFT cannot overwrite the row after confirmation has moved it to CONFIRMATION_PENDING.
-- All new tests are committed but **not yet executed locally**. Run the targeted Sales suite first, then the complete suite. If the threaded tests expose backend-specific behavior or timing issues, fix those before treating concurrency as verified.
+The next review should focus on endpoint-specific tenant-isolation and validation tests, warehouse default invariants, and account/role lifecycle. No production-readiness claim is made yet. The frontend has not started.
