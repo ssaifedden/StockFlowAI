@@ -342,3 +342,17 @@ Recommended dependency order; deliver each phase with migrations, API endpoints,
 - Do not add speculative complexity (for example, multi-currency accounting, payroll, manufacturing, or lot tracking) without a real requirement.
 - Treat this roadmap as the approved direction, while confirming legally sensitive invoice/tax rules with the project owner and a qualified accountant.
 
+
+
+### API filtering and production security configuration (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration`:
+
+- Inventory stock-balance filters now validate `warehouse_id` and `product_id` as positive integers and return DRF 400 validation errors for malformed values rather than allowing database conversion errors to surface.
+- Inventory stock-movement filters now support `warehouse_id`, `product_id`, `date_from`, and `date_to`; dates use `YYYY-MM-DD`, and reversed date ranges are rejected.
+- Sales order list now supports exact filters for `status`, `customer_id`, `date_from`, and `date_to`, while retaining tenant-scoped querysets and existing search behavior.
+- Sales and inventory filter inputs are validated and malformed filters return clear 400 responses.
+- Production HTTPS/security headers are now environment-configurable through `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SESSION_COOKIE_SECURE`, `DJANGO_CSRF_COOKIE_SECURE`, `DJANGO_SECURE_HSTS_SECONDS`, `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS`, and `DJANGO_SECURE_HSTS_PRELOAD`. Secure defaults remain compatible with local HTTP development; enable HTTPS flags only when the deployment's TLS/proxy setup is correct. Content-type sniffing protection, same-origin referrer policy, and DENY framing are enabled.
+- Added seven API regression tests: three inventory filter-validation tests and four sales list-filter/tenant-isolation tests.
+
+**Verification pending:** These changes have been committed, but the project owner must pull and run the suites locally. The previously verified baseline was 126/126. Together with the two pending CRM tenant-spoof tests and these seven new tests, the expected full-suite count is 135, subject to the actual test discovery count.
