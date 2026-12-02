@@ -92,6 +92,20 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
             0
         )
 
+    def test_stock_in_rejects_nonexistent_product(self):
+        with self.assertRaises(ValidationError):
+            stock_in(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                product_id=987654321,
+                quantity=Decimal("1.000"),
+            )
+
+        self.assertEqual(
+            StockMovement.objects.using("inventory").count(),
+            0,
+        )
+
     def test_stock_in_updates_balance_and_creates_movement(self):
         movement = stock_in(
             company_id=1,
