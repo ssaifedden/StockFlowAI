@@ -57,9 +57,17 @@ class SalesOrderDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpda
         ).prefetch_related("items")
 
     def perform_destroy(self, instance):
-        if instance.status != SalesOrder.Status.DRAFT:
-            raise ValidationError("Only draft orders can be deleted.")
-        instance.delete(using="sales")
+        # Re-read and lock the order inside the Sales transaction. The
+        # instance passed by DRF may be stale if confirmation started after
+        # get_object() but before deletion.
+        with transaction.atomic(using="sales"):
+            locked = SalesOrder.objects.using("sales").select_for_update().get(
+                pk=instance.pk,
+                company_id=self.request.user.company_id,
+            )
+            if locked.status != SalesOrder.Status.DRAFT:
+                raise ValidationError("Only draft orders can be deleted.")
+            locked.delete(using="sales")
 
 
 class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIView):
