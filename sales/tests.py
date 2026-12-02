@@ -635,6 +635,153 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         self.balance_1.refresh_from_db(using="inventory")
         self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
 
+    def test_confirmation_recovers_after_inventory_service_failure(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        with patch(
+            "sales.views.stock_out_many",
+            side_effect=[
+                DjangoValidationError("Temporary inventory failure"),
+                None,
+            ],
+        ) as stock_out_mock:
+            first_request = self.factory.post(
+                f'/api/sales/orders/{self.order.id}/confirm/'
+            )
+            force_authenticate(first_request, user=self.user)
+            first_response = SalesOrderConfirmAPIView.as_view()(
+                first_request, pk=self.order.id
+            )
+
+            self.assertEqual(first_response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.order.refresh_from_db(using="sales")
+            self.assertEqual(
+                self.order.status, SalesOrder.Status.CONFIRMATION_PENDING
+            )
+
+            retry_request = self.factory.post(
+                f'/api/sales/orders/{self.order.id}/confirm/'
+            )
+            force_authenticate(retry_request, user=self.user)
+            retry_response = SalesOrderConfirmAPIView.as_view()(
+                retry_request, pk=self.order.id
+            )
+
+        self.assertEqual(retry_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry_response.data["status"], SalesOrder.Status.CONFIRMED)
+        self.assertEqual(stock_out_mock.call_count, 2)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("18.000"))
+
+    def test_cancellation_recovers_after_inventory_service_failure(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        confirm_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(confirm_request, user=self.user)
+        confirm_response = SalesOrderConfirmAPIView.as_view()(
+            confirm_request, pk=self.order.id
+        )
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
+
+        with patch(
+            "sales.views.stock_in_many",
+            side_effect=[
+                DjangoValidationError("Temporary inventory failure"),
+                None,
+            ],
+        ) as stock_in_mock:
+            first_request = self.factory.post(
+                f'/api/sales/orders/{self.order.id}/cancel/'
+            )
+            force_authenticate(first_request, user=self.user)
+            first_response = SalesOrderCancelAPIView.as_view()(
+                first_request, pk=self.order.id
+            )
+
+            self.assertEqual(first_response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.order.refresh_from_db(using="sales")
+            self.assertEqual(
+                self.order.status, SalesOrder.Status.CANCELLATION_PENDING
+            )
+
+            retry_request = self.factory.post(
+                f'/api/sales/orders/{self.order.id}/cancel/'
+            )
+            force_authenticate(retry_request, user=self.user)
+            retry_response = SalesOrderCancelAPIView.as_view()(
+                retry_request, pk=self.order.id
+            )
+
+        self.assertEqual(retry_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry_response.data["status"], SalesOrder.Status.CANCELLED)
+        self.assertEqual(stock_in_mock.call_count, 2)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
+
+    def test_confirmation_remains_pending_without_default_warehouse_then_recovers(self):
+        self.warehouse.is_default = False
+        self.warehouse.save(using="inventory", update_fields=["is_default"])
+
+        first_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(first_request, user=self.user)
+        first_response = SalesOrderConfirmAPIView.as_view()(
+            first_request, pk=self.order.id
+        )
+        self.assertEqual(first_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db(using="sales")
+        self.assertEqual(self.order.status, SalesOrder.Status.CONFIRMATION_PENDING)
+
+        self.warehouse.is_default = True
+        self.warehouse.save(using="inventory", update_fields=["is_default"])
+
+        retry_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(retry_request, user=self.user)
+        retry_response = SalesOrderConfirmAPIView.as_view()(
+            retry_request, pk=self.order.id
+        )
+        self.assertEqual(retry_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry_response.data["status"], SalesOrder.Status.CONFIRMED)
+
+    def test_confirmation_remains_pending_after_insufficient_stock_then_recovers(self):
+        self.balance_1.quantity = Decimal("1.000")
+        self.balance_1.save(using="inventory", update_fields=["quantity"])
+
+        first_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(first_request, user=self.user)
+        first_response = SalesOrderConfirmAPIView.as_view()(
+            first_request, pk=self.order.id
+        )
+        self.assertEqual(first_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db(using="sales")
+        self.assertEqual(self.order.status, SalesOrder.Status.CONFIRMATION_PENDING)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("1.000"))
+
+        self.balance_1.quantity = Decimal("20.000")
+        self.balance_1.save(using="inventory", update_fields=["quantity"])
+
+        retry_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(retry_request, user=self.user)
+        retry_response = SalesOrderConfirmAPIView.as_view()(
+            retry_request, pk=self.order.id
+        )
+        self.assertEqual(retry_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry_response.data["status"], SalesOrder.Status.CONFIRMED)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("18.000"))
+
     def test_cancelled_order_cannot_be_cancelled_again(self):
         self.order.status = SalesOrder.Status.CANCELLED
         self.order.save(using='sales')
