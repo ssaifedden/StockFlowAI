@@ -1,7 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Sum, F
+from django.db.models import Count, Sum, F, Q
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -56,7 +56,7 @@ def _inventory_metrics(company_id):
     )
     aggregate = balances.aggregate(
         total_units=Sum("quantity"),
-        low_stock_lines=Count("id", filter=(F("minimum_stock") > 0) & (F("quantity") <= F("minimum_stock"))),
+        low_stock_lines=Count("id", filter=Q(minimum_stock__gt=0, quantity__lte=F("minimum_stock"))),
         tracked_products=Count("product_id", distinct=True),
     )
     product_ids = list(balances.values_list("product_id", flat=True).distinct())
