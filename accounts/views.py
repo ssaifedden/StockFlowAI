@@ -24,20 +24,40 @@ class LoginView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
 
-        # Keep one active token per user; rotate it atomically on login.
+        # Lock the account row so concurrent logins cannot race while
+        # deleting/creating the user's single active token.
         with transaction.atomic(using="default"):
-            Token.objects.filter(user=user).delete()
-            token = Token.objects.create(user=user)
+            try:
+                locked_user = (
+                    User.objects.using("default")
+                    .select_for_update()
+                    .get(pk=user.pk)
+                )
+            except User.DoesNotExist:
+                return Response(
+                    {"detail": "Invalid email or password."},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
+            # The account may have been disabled after credential validation.
+            if not locked_user.is_active:
+                return Response(
+                    {"detail": "Invalid email or password."},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
+            Token.objects.using("default").filter(user=locked_user).delete()
+            token = Token.objects.using("default").create(user=locked_user)
 
         return Response(
             {
                 "message": "Login successful",
                 "token": token.key,
                 "user": {
-                    "id": user.id,
-                    "email": user.email,
-                    "full_name": user.full_name,
-                    "company_id": user.company_id,
+                    "id": locked_user.id,
+                    "email": locked_user.email,
+                    "full_name": locked_user.full_name,
+                    "company_id": locked_user.company_id,
                 },
             },
             status=status.HTTP_200_OK,
