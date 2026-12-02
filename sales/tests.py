@@ -1408,6 +1408,62 @@ class SalesInvoiceAndPaymentAPITests(SalesReferenceFixtureMixin, APITestCase):
         self.assertEqual(invoice.status, SalesInvoice.Status.PAID)
         self.assertEqual(invoice.amount_paid, Decimal("200.00"))
 
+    def test_payment_idempotency_rejects_changed_reference(self):
+        invoice_response = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
+        )
+        invoice_id = invoice_response.data["id"]
+        payload = {
+            "amount": "25.00",
+            "method": "BANK_TRANSFER",
+            "reference": "BANK-REF-ORIGINAL",
+            "idempotency_key": "payment-reference-conflict",
+        }
+        first = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/", payload, format="json"
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+
+        changed_payload = {**payload, "reference": "BANK-REF-CHANGED"}
+        retry = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/",
+            changed_payload,
+            format="json",
+        )
+        self.assertEqual(retry.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("idempotency_key", retry.data)
+        invoice = SalesInvoice.objects.using("sales").get(pk=invoice_id)
+        self.assertEqual(invoice.amount_paid, Decimal("25.00"))
+        self.assertEqual(InvoicePayment.objects.using("sales").filter(invoice=invoice).count(), 1)
+
+    def test_payment_idempotency_rejects_changed_explicit_received_at(self):
+        invoice_response = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
+        )
+        invoice_id = invoice_response.data["id"]
+        payload = {
+            "amount": "30.00",
+            "method": "CASH",
+            "idempotency_key": "payment-time-conflict",
+            "received_at": "2026-12-02T10:00:00+00:00",
+        }
+        first = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/", payload, format="json"
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+
+        changed_payload = {**payload, "received_at": "2026-12-02T11:00:00+00:00"}
+        retry = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/",
+            changed_payload,
+            format="json",
+        )
+        self.assertEqual(retry.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("idempotency_key", retry.data)
+        invoice = SalesInvoice.objects.using("sales").get(pk=invoice_id)
+        self.assertEqual(invoice.amount_paid, Decimal("30.00"))
+        self.assertEqual(InvoicePayment.objects.using("sales").filter(invoice=invoice).count(), 1)
+
     def test_payment_cannot_exceed_outstanding_balance(self):
         invoice_response = self.client.post(
             f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
