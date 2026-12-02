@@ -219,3 +219,11 @@ A first-pass code review has inspected:
 - Database router and settings.
 
 The next review should focus on endpoint-specific tenant-isolation and validation tests, warehouse default invariants, and account/role lifecycle. No production-readiness claim is made yet. The frontend has not started.
+
+### Product lifecycle hardening (2026-12-02)
+
+The review identified that Product records were physically deleted by the generic DRF detail endpoint, while Inventory and Sales store product references as scalar IDs in separate databases. A physical deletion could therefore orphan historical stock movements/order items and prevent a later confirmed-order cancellation from restoring stock because reversal validation requires the product record to exist.
+
+- Product detail deletion now deactivates the product (`is_active=False`) and preserves the catalogue row.
+- Added a regression test proving the record remains present and inactive after the delete handler runs.
+- This is a new change and is **pending local test execution**. Expected full-suite count: 110 tests.
