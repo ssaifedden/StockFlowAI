@@ -293,6 +293,8 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
             due_date = parse_date(str(due_date_raw))
             if due_date is None:
                 raise ValidationError({"due_date": "Use YYYY-MM-DD."})
+            if due_date < timezone.localdate():
+                raise ValidationError({"due_date": "Due date cannot be before the issue date."})
         with transaction.atomic(using="sales"):
             try:
                 order = SalesOrder.objects.using("sales").select_for_update().get(
