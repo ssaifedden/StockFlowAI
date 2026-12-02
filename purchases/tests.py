@@ -74,7 +74,7 @@ class PurchaseOrderSerializerTests(TestCase):
 
 
 class PurchaseOrderAPITests(APITestCase):
-    databases = {"purchases", "catalog", "crm", "inventory"}
+    databases = {"default", "purchases", "catalog", "crm", "inventory"}
 
     def setUp(self):
         self.user = SimpleNamespace(id=7, pk=7, company_id=1, is_authenticated=True)
