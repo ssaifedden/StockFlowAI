@@ -770,3 +770,154 @@ def stock_in_many(
             movements.append(movement)
 
         return operation, movements, True
+
+
+
+def transfer_stock(
+    *,
+    company_id,
+    source_warehouse_id,
+    destination_warehouse_id,
+    items,
+    idempotency_key,
+    created_by=None,
+    reference="",
+    notes="",
+):
+    """Move multiple products between warehouses in one inventory transaction."""
+    import hashlib
+    import json
+    from .models import StockTransfer, StockTransferItem
+
+    if source_warehouse_id == destination_warehouse_id:
+        raise ValidationError("Source and destination warehouses must be different.")
+    if not isinstance(idempotency_key, str):
+        raise ValidationError("Invalid idempotency key.")
+    idempotency_key = idempotency_key.strip()
+    if not idempotency_key or len(idempotency_key) > 100:
+        raise ValidationError("Invalid idempotency key.")
+    if not isinstance(items, list) or not items:
+        raise ValidationError("At least one transfer item is required.")
+
+    normalized = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValidationError("Each item must be an object.")
+        product_id = item.get("product_id")
+        if isinstance(product_id, bool) or not isinstance(product_id, int) or product_id <= 0:
+            raise ValidationError("Invalid product ID.")
+        if product_id in seen:
+            raise ValidationError(f"Duplicate product ID: {product_id}.")
+        seen.add(product_id)
+        quantity = validate_stock_quantity(item.get("quantity"))
+        normalized.append({"product_id": product_id, "quantity": quantity})
+    normalized.sort(key=lambda row: row["product_id"])
+
+    payload = {
+        "company_id": company_id,
+        "source_warehouse_id": source_warehouse_id,
+        "destination_warehouse_id": destination_warehouse_id,
+        "reference": reference,
+        "notes": notes,
+        "items": [
+            {"product_id": row["product_id"], "quantity": format(row["quantity"], ".3f")}
+            for row in normalized
+        ],
+    }
+    request_hash = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    with transaction.atomic(using="inventory"):
+        existing = StockTransfer.objects.using("inventory").filter(
+            company_id=company_id, idempotency_key=idempotency_key
+        ).first()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different data.")
+            return existing, False
+
+        for row in normalized:
+            validate_product_belongs_to_company(
+                company_id=company_id, product_id=row["product_id"]
+            )
+
+        warehouse_ids = sorted([source_warehouse_id, destination_warehouse_id])
+        warehouses = list(
+            Warehouse.objects.using("inventory").select_for_update().filter(
+                id__in=warehouse_ids, company_id=company_id, is_active=True
+            ).order_by("id")
+        )
+        if len(warehouses) != 2:
+            raise ValidationError("Source or destination warehouse not found or inactive.")
+        warehouse_by_id = {warehouse.id: warehouse for warehouse in warehouses}
+        source = warehouse_by_id[source_warehouse_id]
+        destination = warehouse_by_id[destination_warehouse_id]
+
+        product_ids = [row["product_id"] for row in normalized]
+        for product_id in product_ids:
+            StockBalance.objects.using("inventory").get_or_create(
+                company_id=company_id,
+                warehouse=destination,
+                product_id=product_id,
+                defaults={"quantity": Decimal("0.000"), "minimum_stock": Decimal("0.000")},
+            )
+
+        balances = list(
+            StockBalance.objects.using("inventory").select_for_update().filter(
+                company_id=company_id,
+                warehouse_id__in=warehouse_ids,
+                product_id__in=product_ids,
+            ).order_by("warehouse_id", "product_id")
+        )
+        balance_map = {(b.warehouse_id, b.product_id): b for b in balances}
+
+        for row in normalized:
+            source_balance = balance_map.get((source.id, row["product_id"]))
+            if source_balance is None or source_balance.quantity < row["quantity"]:
+                available = source_balance.quantity if source_balance else Decimal("0.000")
+                raise ValidationError(
+                    f"Insufficient stock for product {row['product_id']}. Available: {available}."
+                )
+
+        transfer = StockTransfer.objects.using("inventory").create(
+            company_id=company_id,
+            source_warehouse=source,
+            destination_warehouse=destination,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+            reference=reference,
+            notes=notes,
+            created_by=created_by,
+        )
+        for row in normalized:
+            product_id, quantity = row["product_id"], row["quantity"]
+            source_balance = balance_map[(source.id, product_id)]
+            destination_balance = balance_map[(destination.id, product_id)]
+
+            source_before = source_balance.quantity
+            destination_before = destination_balance.quantity
+            source_balance.quantity -= quantity
+            destination_balance.quantity += quantity
+            source_balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+            destination_balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+
+            StockTransferItem.objects.using("inventory").create(
+                transfer=transfer, product_id=product_id, quantity=quantity
+            )
+            StockMovement.objects.using("inventory").create(
+                company_id=company_id, warehouse=source, product_id=product_id,
+                movement_type=StockMovement.MovementType.OUT, quantity=quantity,
+                quantity_before=source_before, quantity_after=source_balance.quantity,
+                created_by=created_by, reference=f"TRANSFER-{transfer.id}-OUT",
+                notes=notes or f"Transfer to warehouse {destination.id}",
+            )
+            StockMovement.objects.using("inventory").create(
+                company_id=company_id, warehouse=destination, product_id=product_id,
+                movement_type=StockMovement.MovementType.IN, quantity=quantity,
+                quantity_before=destination_before, quantity_after=destination_balance.quantity,
+                created_by=created_by, reference=f"TRANSFER-{transfer.id}-IN",
+                notes=notes or f"Transfer from warehouse {source.id}",
+            )
+        return transfer, True
