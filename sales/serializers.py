@@ -182,8 +182,10 @@ class SalesOrderSerializer(serializers.ModelSerializer):
         with transaction.atomic(using='sales'):
             # Lock and re-read the order so a concurrent confirmation cannot
             # be bypassed by a stale serializer instance.
+            company_id = self.context.get("company_id", instance.company_id)
             order = SalesOrder.objects.using('sales').select_for_update().get(
-                pk=instance.pk
+                pk=instance.pk,
+                company_id=company_id,
             )
             if order.status != SalesOrder.Status.DRAFT:
                 raise serializers.ValidationError(
