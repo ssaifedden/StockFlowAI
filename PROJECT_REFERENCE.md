@@ -132,13 +132,13 @@ This section records code presence, not a claim that every feature has passed it
 
 Latest project-owner test run on 2026-12-02:
 
-- Targeted Sales suite: **42 tests passed** (`Ran 42 tests in 6.802s`).
-- Full backend suite: **109 tests passed** (`Ran 109 tests in 10.337s`).
+- Targeted Catalogue suite: **7 tests passed**.
+- Full backend suite: **116 tests passed** (`Ran 116 tests in 10.667s`).
 - Result: **0 failures, 0 errors**.
 - Django system check: no issues.
 - PostgreSQL test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
 
-The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock.
+The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock. Catalogue tests now also cover cross-company product/category visibility and mutation attempts.
 
 These results verify the current automated test suite in the owner's local environment. They do not replace a production deployment review, API documentation, frontend workflow testing, or operational checks such as backups and monitoring.
 
@@ -148,7 +148,7 @@ Useful local commands (PowerShell):
 cd C:\Users\user\StockFlowAI
 .\.venv\Scripts\Activate.ps1
 
-python manage.py test sales.tests
+python manage.py test catalog.tests
 python manage.py test
 ```
 
@@ -207,7 +207,7 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current review checkpoint
 
-The Sales ↔ Inventory integration and its current automated regression/concurrency suite are verified locally at **109/109 passing tests** as of 2026-12-02.
+The Sales ↔ Inventory integration and backend regression suite are verified locally at **116/116 passing tests** as of 2026-12-02.
 
 A first-pass code review has inspected:
 - Sales order list/detail/status endpoints and lifecycle coordination.
@@ -226,7 +226,7 @@ The review identified that Product records were physically deleted by the generi
 
 - Product detail deletion now deactivates the product (`is_active=False`) and preserves the catalogue row.
 - Added a regression test proving the record remains present and inactive after the delete handler runs.
-- This is a new change and is **pending local test execution**. Expected full-suite count: 110 tests.
+- This change was verified locally as part of the 116-test full suite on 2026-12-02.
 ### Catalogue tenant-isolation regression coverage (2026-12-02)
 
 Added API-level tests using two companies to verify:
@@ -236,4 +236,7 @@ Added API-level tests using two companies to verify:
 - Product creation cannot reference another company's category.
 - Category list and detail are company-scoped.
 
-These tests are committed but **pending local execution**. Expected full-suite count: 116 tests (previously verified 110 + 6 new tests).
+These six API regression tests passed locally on 2026-12-02: Catalogue suite 7/7 and full backend suite 116/116.
+### Inventory tenant-isolation regression coverage (2026-12-02)
+
+Added four API tests using two companies to verify warehouse list scoping, foreign-company warehouse detail isolation, rejection of foreign-company warehouse updates/deletes, and rejection of stock-in attempts targeting another company's warehouse. These tests are committed and **pending local execution**. Expected full-suite count: 120 tests (116 previously verified + 4 new tests).
