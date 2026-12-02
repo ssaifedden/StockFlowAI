@@ -387,4 +387,21 @@ Added a dedicated procurement domain on the working branch:
 - Purchase totals use Decimal arithmetic and two-decimal line rounding; discount cannot exceed subtotal.
 - Added serializer/API regression tests for calculations, tenant isolation, spoofed company IDs, and submit/approve workflow.
 
-Not yet implemented: goods receipts, partial receipt execution, Inventory stock-in integration, purchase returns, and permission-data seeding. No local test or migration result has yet been reported for this new app. Add `DB_NAME_PURCHASES=stockflow_purchases` to the local `.env`, create the database, then run migrations and tests.
+Implemented after the purchase-order foundation: goods receipt posting for approved orders, partial receipts, receipt audit snapshots, warehouse/company validation, and idempotent Inventory stock-in. The receipt API requires the `RECEIVE_PURCHASES` permission code; permission records still need to be assigned to the intended roles. The new receipt migration and tests are committed but pending local execution. Purchase returns and automated permission-data seeding remain future work.
+
+
+### Goods receipt and Inventory integration (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration` (local verification pending):
+
+- Added `GoodsReceipt` and `GoodsReceiptItem` audit records in the Purchases database.
+- Added `POST /api/purchases/orders/<id>/receive/` for approved and partially received purchase orders.
+- Validates warehouse ownership and active state through the Inventory stock-in service, validates every purchase-order line belongs to the selected order, and rejects quantities above the outstanding amount.
+- Supports partial deliveries. Each received quantity updates the purchase-order line; the order becomes `PARTIALLY_RECEIVED` until all lines are fully received, then `RECEIVED`.
+- Inventory updates use `stock_in_many` with a deterministic idempotency key. The inventory request reference includes a digest of the receipt request so a retry cannot silently reuse a key for a different purchase-line allocation.
+- Multiple purchase-order lines for the same product are aggregated for the Inventory operation while preserving individual receipt line snapshots.
+- Added tests for partial/final receipts, idempotent retries, over-receipt rejection, and foreign-company warehouse rejection.
+
+Permission required: `RECEIVE_PURCHASES`. Assign it to the appropriate role before using the endpoint. The purchase database migration `0002_goods_receipts` must be applied.
+
+**Verification pending:** The last user-confirmed full suite was 145/145 before this goods-receipt batch. Run `python manage.py migrate --database=purchases`, `python manage.py makemigrations --check --dry-run purchases`, `python manage.py test purchases.tests`, and `python manage.py test` locally before treating this feature as verified.
