@@ -1238,3 +1238,80 @@ class SalesOrderConcurrencyTests(SalesReferenceFixtureMixin, TransactionTestCase
             ).count(),
             1,
         )
+
+
+class SalesOrderListFilterTests(APITestCase):
+    databases = {"sales"}
+
+    def setUp(self):
+        from unittest.mock import patch
+
+        self.user = SimpleNamespace(
+            id=1, pk=1, company_id=1, is_authenticated=True
+        )
+        self.client.force_authenticate(user=self.user)
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        SalesOrder.objects.using("sales").create(
+            company_id=1,
+            customer_id=10,
+            order_number="SO-FILTER-DRAFT",
+            status=SalesOrder.Status.DRAFT,
+            subtotal=Decimal("100.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("100.00"),
+            created_by=1,
+        )
+        SalesOrder.objects.using("sales").create(
+            company_id=1,
+            customer_id=20,
+            order_number="SO-FILTER-CANCELLED",
+            status=SalesOrder.Status.CANCELLED,
+            subtotal=Decimal("50.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("50.00"),
+            created_by=1,
+        )
+        SalesOrder.objects.using("sales").create(
+            company_id=2,
+            customer_id=10,
+            order_number="SO-FILTER-OTHER-TENANT",
+            status=SalesOrder.Status.DRAFT,
+            subtotal=Decimal("10.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("10.00"),
+            created_by=2,
+        )
+
+    def test_status_filter_returns_only_matching_company_orders(self):
+        response = self.client.get("/api/sales/orders/?status=DRAFT")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["order_number"],
+            "SO-FILTER-DRAFT",
+        )
+
+    def test_customer_filter_returns_matching_orders(self):
+        response = self.client.get("/api/sales/orders/?customer_id=20")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["order_number"],
+            "SO-FILTER-CANCELLED",
+        )
+
+    def test_invalid_status_is_rejected(self):
+        response = self.client.get("/api/sales/orders/?status=UNKNOWN")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("status", response.data)
+
+    def test_invalid_customer_id_is_rejected(self):
+        response = self.client.get("/api/sales/orders/?customer_id=abc")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("customer_id", response.data)
