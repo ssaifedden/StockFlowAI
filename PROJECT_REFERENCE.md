@@ -274,3 +274,12 @@ The new deletion-lock fix and regression test have been committed to `feat/sales
 ### Idempotency-test import fix (2026-12-02)
 - The first local run of the 70 targeted tests exposed two test-only `NameError` errors: `StockMovement` was referenced by the new Sales API tests but not imported in `sales/tests.py`.
 - Added the missing import. No production behavior was changed. The corrected suite is pending local rerun.
+
+
+### Sales update concurrency regression coverage (2026-12-02)
+- Reviewed the Sales order update path alongside confirmation and deletion locking.
+- The serializer already re-reads and locks the current SalesOrder row inside the Sales transaction before modifying it, then rejects updates unless the persisted status is still DRAFT.
+- Added a deterministic regression test for the stale-instance race: the API loads a DRAFT instance, confirmation moves the database row to CONFIRMATION_PENDING, and the stale serializer update must be rejected without overwriting the order notes.
+- Test is committed to `feat/sales-inventory-integration`; local execution is pending.
+- The confirmation/cancellation lifecycle currently serializes status transitions with a Sales row lock. Inventory multi-item operations use idempotency records and lock the warehouse/balances within the Inventory transaction. These code paths have been reviewed, but real multi-connection PostgreSQL stress tests for concurrent confirm/cancel and competing orders remain outstanding.
+- Do not describe the concurrency review as complete until those PostgreSQL tests have been implemented and run.
