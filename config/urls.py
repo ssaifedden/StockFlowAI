@@ -19,4 +19,7 @@ urlpatterns = [
 
     # Sales Service
     path('api/sales/', include('sales.urls')),
+
+    # Procurement Service
+    path('api/purchases/', include('purchases.urls')),
 ]
