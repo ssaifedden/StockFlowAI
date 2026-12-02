@@ -7,6 +7,7 @@ from .views import (
     PurchaseOrderCancelAPIView,
     PurchaseOrderReceiveAPIView,
     PurchaseOrderSupplierReturnAPIView,
+    SupplierReturnApproveAPIView,
 )
 
 urlpatterns = [
@@ -17,4 +18,5 @@ urlpatterns = [
     path("orders/<int:pk>/cancel/", PurchaseOrderCancelAPIView.as_view(), name="purchase-order-cancel"),
     path("orders/<int:pk>/receive/", PurchaseOrderReceiveAPIView.as_view(), name="purchase-order-receive"),
     path("orders/<int:pk>/returns/", PurchaseOrderSupplierReturnAPIView.as_view(), name="purchase-order-supplier-return"),
+    path("orders/<int:pk>/returns/<int:return_id>/approve/", SupplierReturnApproveAPIView.as_view(), name="supplier-return-approve"),
 ]
