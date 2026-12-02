@@ -72,6 +72,19 @@ class PurchaseOrderSerializerTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("discount", serializer.errors)
 
+    def test_create_rolls_back_order_header_if_line_insert_fails(self):
+        serializer = PurchaseOrderSerializer(
+            data=self.payload(), context={"company_id": 1}
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with patch.object(PurchaseOrderItem.objects, "using") as item_using:
+            item_using.return_value.bulk_create.side_effect = RuntimeError("simulated line insert failure")
+            with self.assertRaises(RuntimeError):
+                serializer.save(company_id=1, created_by=7)
+
+        self.assertFalse(PurchaseOrder.objects.using("purchases").exists())
+
 
 class PurchaseOrderAPITests(APITestCase):
     databases = {"default", "purchases", "catalog", "crm", "inventory"}
@@ -283,6 +296,67 @@ class PurchaseOrderAPITests(APITestCase):
         self.assertEqual(retry.status_code, status.HTTP_200_OK, retry.data)
         balance.refresh_from_db(using="inventory")
         self.assertEqual(balance.quantity, Decimal("1.000"))
+
+
+    def test_pending_supplier_return_can_be_cancelled_and_releases_reserved_quantity(self):
+        order_id, line_id = self.approved_order()
+        received = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": self.warehouse.pk,
+                "idempotency_key": "cancel-return-receipt",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "2.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(received.status_code, status.HTTP_201_CREATED, received.data)
+
+        from .models import GoodsReceiptItem
+        receipt_item = GoodsReceiptItem.objects.using("purchases").get(
+            receipt_id=received.data["id"]
+        )
+        first = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/",
+            {
+                "return_number": "PR-CANCEL-001",
+                "warehouse_id": self.warehouse.pk,
+                "reason": "Incorrect item",
+                "idempotency_key": "supplier-return-cancel-001",
+                "items": [{"goods_receipt_item_id": receipt_item.pk, "quantity": "1.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+
+        cancelled = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/{first.data['id']}/cancel/"
+        )
+        self.assertEqual(cancelled.status_code, status.HTTP_200_OK, cancelled.data)
+        self.assertEqual(cancelled.data["status"], "CANCELLED")
+
+        second = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/",
+            {
+                "return_number": "PR-CANCEL-002",
+                "warehouse_id": self.warehouse.pk,
+                "reason": "Corrected return request",
+                "idempotency_key": "supplier-return-cancel-002",
+                "items": [{"goods_receipt_item_id": receipt_item.pk, "quantity": "2.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED, second.data)
+
+        approved = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/{second.data['id']}/approve/"
+        )
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.data)
+        self.assertEqual(approved.data["status"], "COMPLETED")
+
+        balance = StockBalance.objects.using("inventory").get(
+            company_id=1, warehouse=self.warehouse, product_id=self.product.pk
+        )
+        self.assertEqual(balance.quantity, Decimal("0.000"))
 
     def test_supplier_return_cannot_exceed_unreturned_received_quantity(self):
         order_id, line_id = self.approved_order()
