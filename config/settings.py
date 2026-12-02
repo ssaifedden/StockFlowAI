@@ -69,6 +69,7 @@ INSTALLED_APPS = [
 
     # Third-party apps
     'rest_framework',
+    'drf_spectacular',
     'rest_framework.authtoken',
 
     # StockFlowAI apps
@@ -232,6 +233,7 @@ AUTH_USER_MODEL = 'accounts.User'
 # =========================================================
 
 REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',
     ],
@@ -250,4 +252,15 @@ REST_FRAMEWORK = {
         'user': '1000/hour',
         'login': '5/minute',
     },
+}
+
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "StockFlowAI API",
+    "DESCRIPTION": (
+        "Multi-company business management API for catalogue, inventory, "
+        "CRM, sales, procurement, reporting, and audit operations."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
