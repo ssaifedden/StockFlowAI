@@ -1,8 +1,11 @@
 
 from decimal import Decimal
 from types import SimpleNamespace
+from threading import Barrier
+from concurrent.futures import ThreadPoolExecutor
 
-from django.test import TestCase, SimpleTestCase
+from django.test import TestCase, TransactionTestCase, SimpleTestCase
+from django.db import close_old_connections
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework import status
@@ -10,7 +13,8 @@ from rest_framework import status
 from .models import SalesOrder, SalesOrderItem
 from catalog.models import Category, Product
 from crm.models import Customer
-from inventory.models import StockMovement
+from inventory.models import StockMovement, StockOperation, StockBalance, Warehouse
+from inventory.services import stock_out_many
 from .serializers import SalesOrderSerializer
 from .services import (
     calculate_order_totals,
@@ -1005,4 +1009,234 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
             SalesOrder.objects.using('sales').filter(
                 id=self.order.id
             ).exists()
+        )
+
+
+
+# ==========================================
+# POSTGRESQL CONCURRENCY REGRESSION TESTS
+# ==========================================
+
+class SalesOrderConcurrencyTests(SalesReferenceFixtureMixin, TransactionTestCase):
+    """Exercise order lifecycle requests on independent database connections."""
+
+    databases = {'sales', 'catalog', 'crm', 'inventory'}
+
+    def setUp(self):
+        self.create_reference_fixtures()
+        from unittest.mock import patch
+
+        permission_patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        permission_patcher.start()
+        self.addCleanup(permission_patcher.stop)
+
+        self.user = SimpleNamespace(
+            id=1,
+            pk=1,
+            company_id=1,
+            is_authenticated=True,
+        )
+        self.factory = APIRequestFactory()
+        self.warehouse = Warehouse.objects.using("inventory").create(
+            company_id=1,
+            name="Concurrency Test Warehouse",
+            is_default=True,
+            is_active=True,
+        )
+        self.balance = StockBalance.objects.using("inventory").create(
+            company_id=1,
+            warehouse=self.warehouse,
+            product_id=self.product_1.id,
+            quantity=Decimal("20.000"),
+            minimum_stock=Decimal("0.000"),
+        )
+        self.order = self._create_order("SO-CONCURRENT-001", "2.000")
+
+    def _create_order(self, order_number, quantity):
+        order = SalesOrder.objects.using("sales").create(
+            company_id=1,
+            customer_id=self.customer.id,
+            order_number=order_number,
+            status=SalesOrder.Status.DRAFT,
+            subtotal=Decimal("200.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("200.00"),
+            created_by=1,
+        )
+        SalesOrderItem.objects.using("sales").create(
+            order=order,
+            product_id=self.product_1.id,
+            quantity=Decimal(quantity),
+            unit_price=Decimal("100.00"),
+            subtotal=Decimal("200.00"),
+        )
+        return order
+
+    def _run_two_requests(self, view_class, action, order_ids):
+        barrier = Barrier(2)
+
+        def send(order_id):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                request = self.factory.post(
+                    f"/api/sales/orders/{order_id}/{action}/"
+                )
+                force_authenticate(request, user=self.user)
+                response = view_class.as_view()(request, pk=order_id)
+                return response.status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(send, order_id) for order_id in order_ids]
+            return [future.result(timeout=30) for future in futures]
+
+    def test_two_concurrent_confirmations_deduct_stock_only_once(self):
+        results = self._run_two_requests(
+            SalesOrderConfirmAPIView,
+            "confirm",
+            [self.order.pk, self.order.pk],
+        )
+
+        self.assertIn(status.HTTP_200_OK, results)
+        self.assertTrue(
+            all(code in (status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST) for code in results)
+        )
+        current = SalesOrder.objects.using("sales").get(pk=self.order.pk)
+        self.assertEqual(current.status, SalesOrder.Status.CONFIRMED)
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("18.000"))
+        self.assertEqual(
+            StockOperation.objects.using("inventory").filter(
+                company_id=1,
+                idempotency_key=f"sales-order-{self.order.pk}-confirm-v1",
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                reference=f"SO-{self.order.pk}-CONFIRM"
+            ).count(),
+            1,
+        )
+
+    def test_two_concurrent_cancellations_restore_stock_only_once(self):
+        stock_out_many(
+            company_id=1,
+            warehouse_id=self.warehouse.pk,
+            items=[{"product_id": self.product_1.id, "quantity": "2.000"}],
+            idempotency_key=f"sales-order-{self.order.pk}-confirm-v1",
+            created_by=1,
+            reference=f"SO-{self.order.pk}-CONFIRM",
+            notes="Seed confirmed order for concurrent cancellation test",
+        )
+        self.order.status = SalesOrder.Status.CONFIRMED
+        self.order.save(using="sales", update_fields=["status", "updated_at"])
+
+        results = self._run_two_requests(
+            SalesOrderCancelAPIView,
+            "cancel",
+            [self.order.pk, self.order.pk],
+        )
+
+        self.assertIn(status.HTTP_200_OK, results)
+        self.assertTrue(
+            all(code in (status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST) for code in results)
+        )
+        current = SalesOrder.objects.using("sales").get(pk=self.order.pk)
+        self.assertEqual(current.status, SalesOrder.Status.CANCELLED)
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("20.000"))
+        self.assertEqual(
+            StockOperation.objects.using("inventory").filter(
+                company_id=1,
+                idempotency_key=f"sales-order-{self.order.pk}-cancel-v1",
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                reference=f"SO-{self.order.pk}-CANCEL"
+            ).count(),
+            1,
+        )
+
+    def test_concurrent_confirmation_and_cancellation_leave_consistent_state(self):
+        results = self._run_two_requests(
+            SalesOrderConfirmAPIView,
+            "confirm",
+            [self.order.pk, self.order.pk],
+        ) if False else None
+        barrier = Barrier(2)
+
+        def send(view_class, action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                request = self.factory.post(
+                    f"/api/sales/orders/{self.order.pk}/{action}/"
+                )
+                force_authenticate(request, user=self.user)
+                response = view_class.as_view()(request, pk=self.order.pk)
+                return response.status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            confirm_future = executor.submit(
+                send, SalesOrderConfirmAPIView, "confirm"
+            )
+            cancel_future = executor.submit(
+                send, SalesOrderCancelAPIView, "cancel"
+            )
+            results = [
+                confirm_future.result(timeout=30),
+                cancel_future.result(timeout=30),
+            ]
+
+        self.assertEqual(sorted(results), [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST])
+        current = SalesOrder.objects.using("sales").get(pk=self.order.pk)
+        self.balance.refresh_from_db(using="inventory")
+        movement_count = StockMovement.objects.using("inventory").count()
+        if current.status == SalesOrder.Status.CANCELLED:
+            self.assertEqual(self.balance.quantity, Decimal("20.000"))
+            self.assertEqual(movement_count, 0)
+        else:
+            self.assertEqual(current.status, SalesOrder.Status.CONFIRMED)
+            self.assertEqual(self.balance.quantity, Decimal("18.000"))
+            self.assertEqual(movement_count, 1)
+
+    def test_two_orders_competing_for_stock_cannot_oversell(self):
+        self.balance.quantity = Decimal("3.000")
+        self.balance.save(using="inventory", update_fields=["quantity"])
+        second_order = self._create_order("SO-CONCURRENT-002", "2.000")
+
+        results = self._run_two_requests(
+            SalesOrderConfirmAPIView,
+            "confirm",
+            [self.order.pk, second_order.pk],
+        )
+
+        self.assertEqual(
+            sorted(results),
+            [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST],
+        )
+        statuses = list(
+            SalesOrder.objects.using("sales")
+            .filter(pk__in=[self.order.pk, second_order.pk])
+            .values_list("status", flat=True)
+        )
+        self.assertEqual(statuses.count(SalesOrder.Status.CONFIRMED), 1)
+        self.assertEqual(statuses.count(SalesOrder.Status.CONFIRMATION_PENDING), 1)
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("1.000"))
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                movement_type=StockMovement.MovementType.OUT
+            ).count(),
+            1,
         )
