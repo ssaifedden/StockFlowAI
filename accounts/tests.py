@@ -43,7 +43,14 @@ class CreateUserSerializerTests(SimpleTestCase):
     def test_password_policy_errors_are_returned_as_serializer_errors(
         self, validate_password
     ):
-        serializer = CreateUserSerializer()
+        serializer = CreateUserSerializer(
+            data={
+                "email": "member@example.com",
+                "full_name": "Test Member",
+                "password": "password123",
+                "role": "EMPLOYEE",
+            }
+        )
 
         with self.assertRaises(serializers.ValidationError) as error:
             serializer.validate_password("password123")
@@ -55,7 +62,12 @@ class CreateUserSerializerTests(SimpleTestCase):
 class LogoutViewTests(SimpleTestCase):
     def test_logout_deletes_the_current_authentication_token(self):
         token = Mock()
-        user = SimpleNamespace(is_authenticated=True, email="member@example.com")
+        user = SimpleNamespace(
+            id=1,
+            pk=1,
+            is_authenticated=True,
+            email="member@example.com",
+        )
         request = APIRequestFactory().post("/api/auth/logout/")
         force_authenticate(request, user=user, token=token)
 
