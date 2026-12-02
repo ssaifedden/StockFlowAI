@@ -1145,3 +1145,98 @@ class InventoryTenantIsolationAPITests(CatalogProductFixtureMixin, APITestCase):
                 product_id=self.product_1.id,
             ).exists()
         )
+
+
+
+# =====================================================
+# WAREHOUSE DEFAULT SELECTION API REGRESSION TESTS
+# =====================================================
+
+class WarehouseDefaultSelectionAPITests(APITestCase):
+    databases = {"inventory"}
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        self.user = SimpleNamespace(
+            id=1,
+            pk=1,
+            company_id=1,
+            is_authenticated=True,
+        )
+        self.client.force_authenticate(user=self.user)
+        permission_patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        permission_patcher.start()
+        self.addCleanup(permission_patcher.stop)
+
+    def test_company_cannot_create_a_second_active_default_warehouse(self):
+        Warehouse.objects.using("inventory").create(
+            company_id=1,
+            name="Main Warehouse",
+            is_default=True,
+            is_active=True,
+        )
+
+        response = self.client.post(
+            "/api/inventory/warehouses/",
+            {
+                "name": "Second Default",
+                "is_default": True,
+                "is_active": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            Warehouse.objects.using("inventory").filter(
+                company_id=1,
+                is_default=True,
+                is_active=True,
+            ).count(),
+            1,
+        )
+
+    def test_company_cannot_promote_another_active_warehouse_to_default(self):
+        Warehouse.objects.using("inventory").create(
+            company_id=1,
+            name="Main Warehouse",
+            is_default=True,
+            is_active=True,
+        )
+        secondary = Warehouse.objects.using("inventory").create(
+            company_id=1,
+            name="Secondary Warehouse",
+            is_default=False,
+            is_active=True,
+        )
+
+        response = self.client.patch(
+            f"/api/inventory/warehouses/{secondary.pk}/",
+            {"is_default": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        secondary.refresh_from_db(using="inventory")
+        self.assertFalse(secondary.is_default)
+
+    def test_different_companies_can_each_have_an_active_default(self):
+        first = Warehouse.objects.using("inventory").create(
+            company_id=1,
+            name="Company One Warehouse",
+            is_default=True,
+            is_active=True,
+        )
+        second = Warehouse.objects.using("inventory").create(
+            company_id=2,
+            name="Company Two Warehouse",
+            is_default=True,
+            is_active=True,
+        )
+
+        self.assertNotEqual(first.company_id, second.company_id)
