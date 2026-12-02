@@ -1166,11 +1166,6 @@ class SalesOrderConcurrencyTests(SalesReferenceFixtureMixin, TransactionTestCase
         )
 
     def test_concurrent_confirmation_and_cancellation_leave_consistent_state(self):
-        results = self._run_two_requests(
-            SalesOrderConfirmAPIView,
-            "confirm",
-            [self.order.pk, self.order.pk],
-        ) if False else None
         barrier = Barrier(2)
 
         def send(view_class, action):
