@@ -65,6 +65,18 @@ class PurchaseOrderSerializerTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("items", serializer.errors)
 
+    def test_nonexistent_product_is_rejected(self):
+        payload = self.payload()
+        payload["items"][0]["product_id"] = 987654321
+
+        serializer = PurchaseOrderSerializer(
+            data=payload,
+            context={"company_id": 1},
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("items", serializer.errors)
+
     def test_discount_cannot_exceed_subtotal(self):
         payload = self.payload()
         payload["discount"] = "31.00"
