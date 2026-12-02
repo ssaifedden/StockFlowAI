@@ -28,6 +28,38 @@ class WarehouseSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
 
+    def validate(self, attrs):
+        company_id = self.context.get("company_id")
+        if company_id is None:
+            request = self.context.get("request")
+            company_id = getattr(getattr(request, "user", None), "company_id", None)
+        if company_id is None:
+            raise serializers.ValidationError(
+                {"detail": "Company context is required to validate a warehouse."}
+            )
+
+        is_default = attrs.get(
+            "is_default",
+            getattr(self.instance, "is_default", False),
+        )
+        is_active = attrs.get(
+            "is_active",
+            getattr(self.instance, "is_active", True),
+        )
+        if is_default and is_active:
+            existing = Warehouse.objects.using("inventory").filter(
+                company_id=company_id,
+                is_default=True,
+                is_active=True,
+            )
+            if self.instance is not None:
+                existing = existing.exclude(pk=self.instance.pk)
+            if existing.exists():
+                raise serializers.ValidationError({
+                    "is_default": "This company already has an active default warehouse."
+                })
+        return attrs
+
 
 class StockBalanceSerializer(serializers.ModelSerializer):
 
