@@ -244,3 +244,11 @@ Added four API tests using two companies to verify warehouse list scoping, forei
 ### Inventory tenant-isolation verification (2026-12-02)
 
 The project owner ran `python manage.py test inventory.tests` (38/38 passed) and `python manage.py test` (120/120 passed). Django system checks reported no issues. This confirms the newly added warehouse and stock-in cross-company API regression tests in the local PostgreSQL environment.
+### Account administration security tests (2026-12-02)
+
+Added three focused view tests (committed; **pending local execution**) covering:
+- Non-admin users cannot assign the MANAGER role even when they have the general user-management permission.
+- An ADMIN can assign MANAGER, and the created account is forcibly associated with the administrator's company rather than any client-supplied company value.
+- User listing explicitly filters by the authenticated user's company.
+
+Expected full-suite count: 123 tests (120 previously verified + 3 new tests).
