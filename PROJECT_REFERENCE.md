@@ -620,3 +620,14 @@ If the audit migration is already applied, Django will report no pending migrati
 - These tests exercise the key cross-database saga guarantee: a retry after an Inventory commit must reconcile the Purchases state without duplicating stock movements.
 
 **Local verification pending:** run `python manage.py test purchases.tests` and then `python manage.py test`.
+
+
+### Multi-database sales lifecycle crash-window recovery tests (2026-12-02)
+
+- Added confirmation recovery coverage for the exact cross-database crash window: Inventory commits the stock deduction, then Sales fails before changing the order from `CONFIRMATION_PENDING` to `CONFIRMED`. A retry must reconcile the Sales status while preserving one Inventory operation, one stock movement, and one stock deduction.
+- Added cancellation recovery coverage for the equivalent restore path: Inventory commits the stock-in, Sales remains `CANCELLATION_PENDING`, and retry completes cancellation without restoring stock twice.
+- Together with the procurement recovery tests above, this covers all currently identified business workflows that coordinate a committed Inventory operation with a separate Purchases or Sales state update.
+- Inventory warehouse transfers, stock counts, adjustments, and low-stock calculations are Inventory-owned operations; their business writes are confined to the Inventory database. Cross-domain product validation reads Catalog by scalar product ID and does not create cross-database foreign keys or transactions.
+- The implementation intentionally uses a retryable saga pattern, not a distributed transaction. A pending Sales/Purchases state after a failed request is recoverable by retrying the same action; operational monitoring/reconciliation of abandoned pending records remains a production operations consideration.
+
+**Local verification required:** run `python manage.py test sales.tests`, `python manage.py test purchases.tests`, and then `python manage.py test`. The previous locally reported baseline was 193 passing tests; do not count these two new regression tests as verified until they pass locally.
