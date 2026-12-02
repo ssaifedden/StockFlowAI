@@ -10,7 +10,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase, APIRequestFactory, force_authenticate
 from rest_framework import status
 
-from .models import SalesOrder, SalesOrderItem
+from .models import SalesOrder, SalesOrderItem, SalesInvoice, InvoicePayment
 from catalog.models import Category, Product
 from crm.models import Customer
 from inventory.models import StockMovement, StockOperation, StockBalance, Warehouse
