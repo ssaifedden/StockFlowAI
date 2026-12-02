@@ -118,3 +118,47 @@ class GoodsReceiptItem(models.Model):
 
     def __str__(self):
         return f"{self.product_name} - {self.quantity}"
+
+
+class SupplierReturn(models.Model):
+    class Status(models.TextChoices):
+        COMPLETED = "COMPLETED", "Completed"
+
+    company_id = models.BigIntegerField(db_index=True)
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="supplier_returns")
+    warehouse_id = models.BigIntegerField()
+    return_number = models.CharField(max_length=50)
+    reason = models.CharField(max_length=500)
+    idempotency_key = models.CharField(max_length=100)
+    request_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.COMPLETED)
+    created_by = models.BigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "supplier_returns"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["company_id", "return_number"], name="unique_supplier_return_number"),
+            models.UniqueConstraint(fields=["company_id", "idempotency_key"], name="unique_supplier_return_key"),
+        ]
+        indexes = [models.Index(fields=["company_id", "order"], name="supplier_return_order_idx")]
+
+    def __str__(self):
+        return self.return_number
+
+
+class SupplierReturnItem(models.Model):
+    supplier_return = models.ForeignKey(SupplierReturn, on_delete=models.CASCADE, related_name="items")
+    goods_receipt_item_id = models.BigIntegerField()
+    product_id = models.BigIntegerField()
+    product_name = models.CharField(max_length=200)
+    quantity = models.DecimalField(max_digits=14, decimal_places=3)
+
+    class Meta:
+        db_table = "supplier_return_items"
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="supplier_return_quantity_positive"),
+            models.UniqueConstraint(fields=["supplier_return", "goods_receipt_item_id"], name="unique_return_receipt_line"),
+        ]
+        indexes = [models.Index(fields=["product_id"], name="supplier_return_product_idx")]
