@@ -123,6 +123,7 @@ class GoodsReceiptItem(models.Model):
 
 class SupplierReturn(models.Model):
     class Status(models.TextChoices):
+        PENDING_APPROVAL = "PENDING_APPROVAL", "Pending approval"
         COMPLETED = "COMPLETED", "Completed"
 
     company_id = models.BigIntegerField(db_index=True)
