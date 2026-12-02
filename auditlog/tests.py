@@ -34,6 +34,17 @@ class AuditLogMiddlewareTests(TestCase):
         self.assertEqual(event.request_id, "req-test-123")
         self.assertNotIn("secret", event.metadata)
 
+    def test_untrusted_forwarded_ip_is_not_used_and_invalid_remote_ip_is_ignored(self):
+        request = RequestFactory().post(
+            "/api/inventory/stock-in/",
+            HTTP_X_FORWARDED_FOR="203.0.113.9",
+            REMOTE_ADDR="not-an-ip",
+        )
+        request.user = SimpleNamespace(is_authenticated=True, company_id=7, pk=42)
+        AuditLogMiddleware(lambda req: HttpResponse(status=201))(request)
+        event = AuditEvent.objects.get()
+        self.assertIsNone(event.ip_address)
+
     def test_read_and_unauthenticated_requests_are_not_recorded(self):
         request = RequestFactory().get("/api/inventory/stock-balances/")
         request.user = SimpleNamespace(is_authenticated=True, company_id=7, pk=42)
