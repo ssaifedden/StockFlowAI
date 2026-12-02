@@ -245,3 +245,11 @@ With the existing 94-test suite passing, the next priority is to harden Sales â†
 - Sales order cancellation enables this option because it reverses a previously successful stock deduction rather than initiating a new sale.
 - Added tests for restoring stock to an inactive product, rejecting inactive products through the default stock-in path, rejecting cross-company products even in reversal mode, and cancelling a confirmed order after product deactivation.
 - These changes have been committed to `feat/sales-inventory-integration`; local tests have not yet been run against these commits.
+
+
+### Saga retry and recovery test coverage (2026-12-02)
+- Added Sales API tests proving a confirmation can be retried from `CONFIRMATION_PENDING` after a temporary Inventory service failure.
+- Added Sales API tests proving cancellation can be retried from `CANCELLATION_PENDING` after a temporary Inventory service failure.
+- Added recovery coverage for a missing active default warehouse: the order remains pending and succeeds after the warehouse is restored.
+- Added recovery coverage for insufficient stock: no partial deduction occurs, the order remains pending, and retry succeeds after stock is replenished.
+- These are newly committed tests and must be run locally before marking them verified. Expected targeted suite count has increased by four from the last reported 64 tests.
