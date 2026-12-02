@@ -165,10 +165,24 @@ class GoodsReceiptInputSerializer(serializers.Serializer):
 
 class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
     """
-    Post a supplier delivery. Inventory is updated through its idempotent
-    stock-in service; the purchase DB records the receipt and line quantities.
+    List or post supplier deliveries. Inventory is updated through its
+    idempotent stock-in service; Purchases records the receipt and line quantities.
     """
-    permission_map = {"write": "RECEIVE_PURCHASES"}
+    permission_map = {"read": "VIEW_PURCHASES", "write": "RECEIVE_PURCHASES"}
+
+    def get(self, request, pk):
+        company_id = request.user.company_id
+        if not PurchaseOrder.objects.using("purchases").filter(
+            pk=pk, company_id=company_id
+        ).exists():
+            from rest_framework.exceptions import NotFound
+            raise NotFound("Purchase order not found.")
+        receipts = GoodsReceipt.objects.using("purchases").filter(
+            order_id=pk, company_id=company_id
+        ).prefetch_related("items").order_by("-received_at")
+        return Response([
+            self._receipt_data(receipt) for receipt in receipts
+        ], status=status.HTTP_200_OK)
 
     def post(self, request, pk):
         input_serializer = GoodsReceiptInputSerializer(data=request.data)
@@ -346,8 +360,22 @@ class SupplierReturnInputSerializer(serializers.Serializer):
 
 
 class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
-    """Create a supplier return request; inventory changes only after approval."""
-    permission_map = {"write": "RETURN_PURCHASES"}
+    """List or create supplier return requests; stock changes only on approval."""
+    permission_map = {"read": "VIEW_PURCHASES", "write": "RETURN_PURCHASES"}
+
+    def get(self, request, pk):
+        company_id = request.user.company_id
+        if not PurchaseOrder.objects.using("purchases").filter(
+            pk=pk, company_id=company_id
+        ).exists():
+            from rest_framework.exceptions import NotFound
+            raise NotFound("Purchase order not found.")
+        returns = SupplierReturn.objects.using("purchases").filter(
+            order_id=pk, company_id=company_id
+        ).prefetch_related("items").order_by("-created_at")
+        return Response([
+            self._return_data(supplier_return) for supplier_return in returns
+        ], status=status.HTTP_200_OK)
 
     def post(self, request, pk):
         input_serializer = SupplierReturnInputSerializer(data=request.data)
