@@ -76,6 +76,7 @@ class GoodsReceipt(models.Model):
     """A posted supplier delivery, linked to one approved purchase order."""
 
     class Status(models.TextChoices):
+        PENDING_APPROVAL = "PENDING_APPROVAL", "Pending approval"
         COMPLETED = "COMPLETED", "Completed"
 
     company_id = models.BigIntegerField(db_index=True)
@@ -131,8 +132,10 @@ class SupplierReturn(models.Model):
     reason = models.CharField(max_length=500)
     idempotency_key = models.CharField(max_length=100)
     request_hash = models.CharField(max_length=64)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.COMPLETED)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.PENDING_APPROVAL)
     created_by = models.BigIntegerField(null=True, blank=True)
+    approved_by = models.BigIntegerField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
