@@ -45,7 +45,7 @@ from rest_framework.test import APITestCase
 
 
 class CatalogTenantIsolationAPITests(APITestCase):
-    databases = {"catalog"}
+    databases = {"default", "catalog"}
 
     def setUp(self):
         self.user = SimpleNamespace(
