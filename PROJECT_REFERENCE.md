@@ -227,3 +227,13 @@ The review identified that Product records were physically deleted by the generi
 - Product detail deletion now deactivates the product (`is_active=False`) and preserves the catalogue row.
 - Added a regression test proving the record remains present and inactive after the delete handler runs.
 - This is a new change and is **pending local test execution**. Expected full-suite count: 110 tests.
+### Catalogue tenant-isolation regression coverage (2026-12-02)
+
+Added API-level tests using two companies to verify:
+- Product list returns only the authenticated company's products.
+- Another company's product detail is hidden (404).
+- Another company's product cannot be patched or deleted.
+- Product creation cannot reference another company's category.
+- Category list and detail are company-scoped.
+
+These tests are committed but **pending local execution**. Expected full-suite count: 116 tests (previously verified 110 + 6 new tests).
