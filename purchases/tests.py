@@ -189,6 +189,9 @@ class PurchaseOrderAPITests(APITestCase):
             f"/api/purchases/orders/{order_id}/receive/", first_payload, format="json"
         )
         self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+        receipt_listing = self.client.get(f"/api/purchases/orders/{order_id}/receive/")
+        self.assertEqual(receipt_listing.status_code, status.HTTP_200_OK, receipt_listing.data)
+        self.assertEqual(len(receipt_listing.data), 1)
         order = PurchaseOrder.objects.using("purchases").get(pk=order_id)
         self.assertEqual(order.status, PurchaseOrder.Status.PARTIALLY_RECEIVED)
         balance = StockBalance.objects.using("inventory").get(
@@ -276,6 +279,9 @@ class PurchaseOrderAPITests(APITestCase):
         )
         self.assertEqual(returned.status_code, status.HTTP_201_CREATED, returned.data)
         self.assertEqual(returned.data["status"], "PENDING_APPROVAL")
+        return_listing = self.client.get(f"/api/purchases/orders/{order_id}/returns/")
+        self.assertEqual(return_listing.status_code, status.HTTP_200_OK, return_listing.data)
+        self.assertEqual(len(return_listing.data), 1)
         balance = StockBalance.objects.using("inventory").get(
             company_id=1, warehouse=self.warehouse, product_id=self.product.pk
         )
