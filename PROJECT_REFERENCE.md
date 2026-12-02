@@ -499,3 +499,19 @@ Implemented on `feat/sales-inventory-integration`:
 - Added tests for PDF output, invoice tenant isolation, void-invoice rejection, valid XLSX output, formula escaping, and date validation.
 
 **Local verification required:** run `pip install -r requirements.txt`, then `python manage.py check`, `python manage.py test reports.tests_exports`, `python manage.py test sales.tests_invoice_pdf`, and the full `python manage.py test`. No database migration is required.
+
+
+### Centralized audit logging (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration`:
+
+- Added an append-only `auditlog` domain stored in the core/default database; it does not create cross-database foreign keys or change the database-per-domain ownership of business records.
+- Added middleware that records authenticated API mutations (POST, PUT, PATCH, DELETE), including company ID, actor ID, method, resource/path, response status, request ID, IP address, user agent, and timestamp.
+- Request and response bodies are intentionally excluded so passwords, tokens, and personal/financial payloads are not copied into the audit trail.
+- Audit persistence errors are logged and do not convert an already completed business response into an HTTP 500.
+- Added read-only admin registration and `GET /api/audit/events/`, protected by `VIEW_AUDIT_LOGS`, with company isolation and bounded filters for action, actor, date range, and limit (1–200).
+- Added middleware and API tests for mutation capture, body exclusion, company isolation, and invalid filters.
+- Migration: `auditlog/0001_initial.py`; apply with `python manage.py migrate --database=default`.
+- Permission code: `VIEW_AUDIT_LOGS`; it must be assigned to the intended administrator role before the endpoint can be used.
+
+**Verification pending:** run `python manage.py check`, `python manage.py migrate --database=default`, `python manage.py test auditlog.tests`, then the full `python manage.py test` suite. Audit events are operational API activity records; they do not yet provide field-by-field before/after diffs for every business service operation.
