@@ -133,12 +133,12 @@ This section records code presence, not a claim that every feature has passed it
 Latest project-owner test run on 2026-12-02:
 
 - Targeted Catalogue suite: **7 tests passed**.
-- Full backend suite: **116 tests passed** (`Ran 116 tests in 10.667s`).
+- Full backend suite: **120 tests passed** (`Ran 120 tests in 11.460s`).
 - Result: **0 failures, 0 errors**.
 - Django system check: no issues.
 - PostgreSQL test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
 
-The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock. Catalogue tests now also cover cross-company product/category visibility and mutation attempts.
+The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock. Catalogue tests cover cross-company product/category visibility and mutation attempts. Inventory API tests cover warehouse isolation and reject stock operations against another company's warehouse.
 
 These results verify the current automated test suite in the owner's local environment. They do not replace a production deployment review, API documentation, frontend workflow testing, or operational checks such as backups and monitoring.
 
@@ -207,7 +207,7 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current review checkpoint
 
-The Sales ↔ Inventory integration and backend regression suite are verified locally at **116/116 passing tests** as of 2026-12-02.
+The Sales ↔ Inventory integration and backend regression suite are verified locally at **120/120 passing tests** as of 2026-12-02.
 
 A first-pass code review has inspected:
 - Sales order list/detail/status endpoints and lifecycle coordination.
@@ -239,4 +239,8 @@ Added API-level tests using two companies to verify:
 These six API regression tests passed locally on 2026-12-02: Catalogue suite 7/7 and full backend suite 116/116.
 ### Inventory tenant-isolation regression coverage (2026-12-02)
 
-Added four API tests using two companies to verify warehouse list scoping, foreign-company warehouse detail isolation, rejection of foreign-company warehouse updates/deletes, and rejection of stock-in attempts targeting another company's warehouse. These tests are committed and **pending local execution**. Expected full-suite count: 120 tests (116 previously verified + 4 new tests).
+Added four API tests using two companies to verify warehouse list scoping, foreign-company warehouse detail isolation, rejection of foreign-company warehouse updates/deletes, and rejection of stock-in attempts targeting another company's warehouse. These four API regression tests passed locally on 2026-12-02: Inventory suite 38/38 and full backend suite 120/120.
+
+### Inventory tenant-isolation verification (2026-12-02)
+
+The project owner ran `python manage.py test inventory.tests` (38/38 passed) and `python manage.py test` (120/120 passed). Django system checks reported no issues. This confirms the newly added warehouse and stock-in cross-company API regression tests in the local PostgreSQL environment.
