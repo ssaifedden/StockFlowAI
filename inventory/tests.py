@@ -21,15 +21,22 @@ class CatalogProductFixtureMixin:
             company_id=1,
             name='Inventory Test Category'
         )
-        for index in (1, 2):
-            Product.objects.using('catalog').create(
-                company_id=1,
-                category=category,
-                name=f'Inventory Test Product {index}',
-                sku=f'INV-TEST-{index}',
-                purchase_price=Decimal('1.00'),
-                selling_price=Decimal('2.00')
-            )
+        self.product_1 = Product.objects.using('catalog').create(
+            company_id=1,
+            category=category,
+            name='Inventory Test Product 1',
+            sku='INV-TEST-1',
+            purchase_price=Decimal('1.00'),
+            selling_price=Decimal('2.00')
+        )
+        self.product_2 = Product.objects.using('catalog').create(
+            company_id=1,
+            category=category,
+            name='Inventory Test Product 2',
+            sku='INV-TEST-2',
+            purchase_price=Decimal('1.00'),
+            selling_price=Decimal('2.00')
+        )
 
 
 # =====================================================
@@ -53,7 +60,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
         self.balance = StockBalance.objects.using('inventory').create(
             company_id=1,
             warehouse=self.warehouse,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('50.000'),
             minimum_stock=Decimal('10.000')
         )
@@ -89,7 +96,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
         movement = stock_in(
             company_id=1,
             warehouse_id=self.warehouse.id,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('20.000')
         )
 
@@ -110,7 +117,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
         movement = stock_out(
             company_id=1,
             warehouse_id=self.warehouse.id,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('15.000')
         )
 
@@ -131,7 +138,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
         movement = stock_adjustment(
             company_id=1,
             warehouse_id=self.warehouse.id,
-            product_id=1,
+            product_id=self.product_1.id,
             new_quantity=Decimal('40.000')
         )
 
@@ -153,7 +160,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
             stock_out(
                 company_id=1,
                 warehouse_id=self.warehouse.id,
-                product_id=1,
+                product_id=self.product_1.id,
                 quantity=Decimal('100.000')
             )
 
@@ -176,7 +183,7 @@ class StockInServiceTest(CatalogProductFixtureMixin, TestCase):
             stock_adjustment(
                 company_id=1,
                 warehouse_id=self.warehouse.id,
-                product_id=1,
+                product_id=self.product_1.id,
                 new_quantity=Decimal('50.000')
             )
 
@@ -228,7 +235,7 @@ class StockInAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
             {
                 'company_id': 1,
                 'warehouse_id': 1,
-                'product_id': 1,
+                'product_id': self.product_1.id,
                 'quantity': '0.000',
                 'reference': 'TEST-API-001',
                 'notes': 'Zero quantity validation test'
@@ -280,7 +287,7 @@ class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
         self.balance = StockBalance.objects.using('inventory').create(
             company_id=1,
             warehouse=self.warehouse,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('10.000'),
             minimum_stock=Decimal('2.000')
         )
@@ -292,7 +299,7 @@ class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
             {
                 'company_id': 1,
                 'warehouse_id': self.warehouse.id,
-                'product_id': 1,
+                'product_id': self.product_1.id,
                 'quantity': '0.000',
                 'reference': 'TEST-API-OUT-001',
                 'notes': 'Zero quantity validation test'
@@ -312,7 +319,7 @@ class StockOutAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
             {
                 'company_id': 1,
                 'warehouse_id': self.warehouse.id,
-                'product_id': 1,
+                'product_id': self.product_1.id,
                 'quantity': '100.000',
                 'reference': 'TEST-OUT-INSUFFICIENT',
                 'notes': 'Insufficient stock API test'
@@ -376,7 +383,7 @@ class StockAdjustmentAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
         self.balance = StockBalance.objects.using('inventory').create(
             company_id=1,
             warehouse=self.warehouse,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('50.000'),
             minimum_stock=Decimal('10.000')
         )
@@ -388,7 +395,7 @@ class StockAdjustmentAPIValidationTest(CatalogProductFixtureMixin, APITestCase):
             {
                 'company_id': 1,
                 'warehouse_id': self.warehouse.id,
-                'product_id': 1,
+                'product_id': self.product_1.id,
                 'new_quantity': '50.000',
                 'reference': 'TEST-ADJ-001',
                 'notes': 'Unchanged quantity validation test'
@@ -437,7 +444,7 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
         self.balance_1 = StockBalance.objects.using('inventory').create(
             company_id=1,
             warehouse=self.warehouse,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('50.000'),
             minimum_stock=Decimal('5.000')
         )
@@ -445,7 +452,7 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
         self.balance_2 = StockBalance.objects.using('inventory').create(
             company_id=1,
             warehouse=self.warehouse,
-            product_id=2,
+            product_id=self.product_2.id,
             quantity=Decimal('30.000'),
             minimum_stock=Decimal('5.000')
         )
@@ -456,8 +463,8 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=1,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '10.000'},
-                {'product_id': 2, 'quantity': '5.000'}
+                {'product_id': self.product_1.id, 'quantity': '10.000'},
+                {'product_id': self.product_2.id, 'quantity': '5.000'}
             ],
             idempotency_key='TEST-BULK-001'
         )
@@ -481,8 +488,8 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
     def test_stock_out_many_is_idempotent(self):
 
         items = [
-            {'product_id': 1, 'quantity': '10.000'},
-            {'product_id': 2, 'quantity': '5.000'}
+            {'product_id': self.product_1.id, 'quantity': '10.000'},
+            {'product_id': self.product_2.id, 'quantity': '5.000'}
         ]
 
         first_operation, first_movements, first_created = (
@@ -528,7 +535,7 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=1,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '10.000'}
+                {'product_id': self.product_1.id, 'quantity': '10.000'}
             ],
             idempotency_key='TEST-BULK-003'
         )
@@ -539,7 +546,7 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=1,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '20.000'}
+                    {'product_id': self.product_1.id, 'quantity': '20.000'}
                 ],
                 idempotency_key='TEST-BULK-003'
             )
@@ -564,8 +571,8 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=1,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '10.000'},
-                    {'product_id': 2, 'quantity': '100.000'}
+                    {'product_id': self.product_1.id, 'quantity': '10.000'},
+                    {'product_id': self.product_2.id, 'quantity': '100.000'}
                 ],
                 idempotency_key='TEST-BULK-004'
             )
@@ -589,8 +596,8 @@ class StockOutManyBulkServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=1,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '5.000'},
-                    {'product_id': 1, 'quantity': '3.000'}
+                    {'product_id': self.product_1.id, 'quantity': '5.000'},
+                    {'product_id': self.product_1.id, 'quantity': '3.000'}
                 ],
                 idempotency_key='TEST-BULK-005'
             )
@@ -631,7 +638,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
         self.balance_1 = StockBalance.objects.using('inventory').create(
             company_id=self.company_id,
             warehouse=self.warehouse,
-            product_id=1,
+            product_id=self.product_1.id,
             quantity=Decimal('50.000'),
             minimum_stock=Decimal('5.000')
         )
@@ -639,7 +646,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
         self.balance_2 = StockBalance.objects.using('inventory').create(
             company_id=self.company_id,
             warehouse=self.warehouse,
-            product_id=2,
+            product_id=self.product_2.id,
             quantity=Decimal('30.000'),
             minimum_stock=Decimal('5.000')
         )
@@ -649,8 +656,8 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=self.company_id,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '5'},
-                {'product_id': 2, 'quantity': '10'},
+                {'product_id': self.product_1.id, 'quantity': '5'},
+                {'product_id': self.product_2.id, 'quantity': '10'},
             ],
             idempotency_key='test-success-001',
             reference='ORDER-001',
@@ -668,8 +675,8 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
 
     def test_stock_out_many_same_key_same_data_returns_existing_operation(self):
         items = [
-            {'product_id': 1, 'quantity': '5'},
-            {'product_id': 2, 'quantity': '10'},
+            {'product_id': self.product_1.id, 'quantity': '5'},
+            {'product_id': self.product_2.id, 'quantity': '10'},
         ]
 
         first_operation, first_movements, first_created = stock_out_many(
@@ -704,7 +711,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
         self.assertEqual(self.balance_2.quantity, Decimal('20.000'))
 
     def test_idempotent_retry_survives_product_deactivation(self):
-        items = [{"product_id": 1, "quantity": "5.000"}]
+        items = [{"product_id": self.product_1.id, "quantity": "5.000"}]
         first_operation, first_movements, created = stock_out_many(
             company_id=self.company_id,
             warehouse_id=self.warehouse.id,
@@ -713,7 +720,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
         )
         self.assertTrue(created)
 
-        Product.objects.using("catalog").filter(pk=1).update(is_active=False)
+        Product.objects.using("catalog").filter(pk=self.product_1.id).update(is_active=False)
 
         retry_operation, retry_movements, retry_created = stock_out_many(
             company_id=self.company_id,
@@ -733,7 +740,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=self.company_id,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '5'},
+                {'product_id': self.product_1.id, 'quantity': '5'},
             ],
             idempotency_key='test-conflict-001'
         )
@@ -743,7 +750,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '10'},
+                    {'product_id': self.product_1.id, 'quantity': '10'},
                 ],
                 idempotency_key='test-conflict-001'
             )
@@ -753,7 +760,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=self.company_id,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '5'},
+                {'product_id': self.product_1.id, 'quantity': '5'},
             ],
             idempotency_key='test-reference-001',
             reference='ORDER-001',
@@ -765,7 +772,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '5'},
+                    {'product_id': self.product_1.id, 'quantity': '5'},
                 ],
                 idempotency_key='test-reference-001',
                 reference='ORDER-002',
@@ -777,7 +784,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=self.company_id,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '5'},
+                {'product_id': self.product_1.id, 'quantity': '5'},
             ],
             idempotency_key='test-notes-001',
             reference='ORDER-001',
@@ -789,7 +796,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '5'},
+                    {'product_id': self.product_1.id, 'quantity': '5'},
                 ],
                 idempotency_key='test-notes-001',
                 reference='ORDER-001',
@@ -802,8 +809,8 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '5'},
-                    {'product_id': 2, 'quantity': '100'},
+                    {'product_id': self.product_1.id, 'quantity': '5'},
+                    {'product_id': self.product_2.id, 'quantity': '100'},
                 ],
                 idempotency_key='test-insufficient-001'
             )
@@ -830,8 +837,8 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '5'},
-                    {'product_id': 1, 'quantity': '10'},
+                    {'product_id': self.product_1.id, 'quantity': '5'},
+                    {'product_id': self.product_1.id, 'quantity': '10'},
                 ],
                 idempotency_key='test-duplicate-001'
             )
@@ -842,7 +849,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '0'},
+                    {'product_id': self.product_1.id, 'quantity': '0'},
                 ],
                 idempotency_key='test-zero-001'
             )
@@ -853,7 +860,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '-5'},
+                    {'product_id': self.product_1.id, 'quantity': '-5'},
                 ],
                 idempotency_key='test-negative-001'
             )
@@ -875,7 +882,7 @@ class StockOutManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 company_id=self.company_id,
                 warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '5'},
+                    {'product_id': self.product_1.id, 'quantity': '5'},
                 ],
                 idempotency_key=''
             )
@@ -903,8 +910,8 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
             company_id=1,
             warehouse_id=self.warehouse.id,
             items=[
-                {'product_id': 1, 'quantity': '7.000'},
-                {'product_id': 2, 'quantity': '4.000'},
+                {'product_id': self.product_1.id, 'quantity': '7.000'},
+                {'product_id': self.product_2.id, 'quantity': '4.000'},
             ],
             idempotency_key='TEST-STOCK-IN-MANY-001',
         )
@@ -919,15 +926,15 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
                 warehouse=self.warehouse
             )
         }
-        self.assertEqual(balances[1], Decimal('7.000'))
-        self.assertEqual(balances[2], Decimal('4.000'))
+        self.assertEqual(balances[self.product_1.id], Decimal('7.000'))
+        self.assertEqual(balances[self.product_2.id], Decimal('4.000'))
 
     def test_stock_in_many_is_idempotent(self):
         from .services import stock_in_many
 
         items = [
-            {'product_id': 1, 'quantity': '7.000'},
-            {'product_id': 2, 'quantity': '4.000'},
+            {'product_id': self.product_1.id, 'quantity': '7.000'},
+            {'product_id': self.product_2.id, 'quantity': '4.000'},
         ]
         first = stock_in_many(
             company_id=1, warehouse_id=self.warehouse.id,
@@ -946,7 +953,7 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
             StockMovement.objects.using('inventory').count(), 2
         )
         balance = StockBalance.objects.using('inventory').get(
-            warehouse=self.warehouse, product_id=1
+            warehouse=self.warehouse, product_id=self.product_1.id
         )
         self.assertEqual(balance.quantity, Decimal('7.000'))
 
@@ -955,18 +962,18 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
 
         stock_in_many(
             company_id=1, warehouse_id=self.warehouse.id,
-            items=[{'product_id': 1, 'quantity': '7.000'}],
+            items=[{'product_id': self.product_1.id, 'quantity': '7.000'}],
             idempotency_key='TEST-STOCK-IN-MANY-003',
         )
         with self.assertRaises(ValidationError):
             stock_in_many(
                 company_id=1, warehouse_id=self.warehouse.id,
-                items=[{'product_id': 1, 'quantity': '8.000'}],
+                items=[{'product_id': self.product_1.id, 'quantity': '8.000'}],
                 idempotency_key='TEST-STOCK-IN-MANY-003',
             )
 
         balance = StockBalance.objects.using('inventory').get(
-            warehouse=self.warehouse, product_id=1
+            warehouse=self.warehouse, product_id=self.product_1.id
         )
         self.assertEqual(balance.quantity, Decimal('7.000'))
         self.assertEqual(StockMovement.objects.using('inventory').count(), 1)
@@ -978,8 +985,8 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
             stock_in_many(
                 company_id=1, warehouse_id=self.warehouse.id,
                 items=[
-                    {'product_id': 1, 'quantity': '2.000'},
-                    {'product_id': 1, 'quantity': '3.000'},
+                    {'product_id': self.product_1.id, 'quantity': '2.000'},
+                    {'product_id': self.product_1.id, 'quantity': '3.000'},
                 ],
                 idempotency_key='TEST-STOCK-IN-MANY-004',
             )
