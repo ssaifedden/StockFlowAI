@@ -262,9 +262,19 @@ class PurchaseOrderAPITests(APITestCase):
             f"/api/purchases/orders/{order_id}/returns/", payload, format="json"
         )
         self.assertEqual(returned.status_code, status.HTTP_201_CREATED, returned.data)
+        self.assertEqual(returned.data["status"], "PENDING_APPROVAL")
         balance = StockBalance.objects.using("inventory").get(
             company_id=1, warehouse=self.warehouse, product_id=self.product.pk
         )
+        self.assertEqual(balance.quantity, Decimal("2.000"))
+
+        approved = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/{returned.data['id']}/approve/"
+        )
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.data)
+        self.assertEqual(approved.data["status"], "COMPLETED")
+        self.assertEqual(approved.data["approved_by"], 7)
+        balance.refresh_from_db(using="inventory")
         self.assertEqual(balance.quantity, Decimal("1.000"))
 
         retry = self.client.post(
