@@ -46,6 +46,10 @@ class Migration(migrations.Migration):
                 'managed': False,
             },
         ),
+        migrations.RunPython(
+            create_test_company_table,
+            reverse_code=migrations.RunPython.noop,
+        ),
         migrations.CreateModel(
             name='User',
             fields=[
