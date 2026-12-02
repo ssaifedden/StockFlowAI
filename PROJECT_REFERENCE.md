@@ -12,6 +12,7 @@ StockFlowAI is a web-based business management platform for small and medium-siz
 - Track warehouse stock, stock balances, and stock movements.
 - Manage customers and customer-related information.
 - Create and manage sales orders, calculate totals, and coordinate sales with inventory.
+- Manage supplier purchase orders, approval, and planned goods receipts.
 - Provide a foundation for future invoicing, reporting, and business analytics.
 
 The intended result is a secure, multi-company application in which each company can manage its own data and authorized users can perform only the operations allowed by their roles.
@@ -36,8 +37,9 @@ The project has used these Django database aliases:
 | `inventory` | Warehouses, stock balances, stock movements, stock operations |
 | `crm` | Customer records |
 | `sales` | Sales orders and order items |
+| `purchases` | Purchase orders and purchase order items |
 
-The domains are separated across databases. Cross-database references are represented by scalar IDs (for example, `product_id`, `customer_id`, and `company_id`) rather than ordinary cross-database foreign keys. Services must validate those references against the owning database.
+The domains are separated across databases. Cross-database references are represented by scalar IDs (for example, `product_id`, `customer_id`, `supplier_id`, and `company_id`) rather than ordinary cross-database foreign keys. Services must validate those references against the owning database.
 
 ## 3. Main business domains
 
@@ -62,8 +64,19 @@ The domains are separated across databases. Cross-database references are repres
 - Multi-item stock operations use idempotency keys to avoid applying the same logical operation more than once.
 
 ### CRM
-- Customer records are company-scoped.
+- Customer and supplier records are company-scoped.
 - Sales validates customer references against the CRM database.
+- Procurement validates supplier references against the CRM database.
+
+### Procurement (initial foundation)
+- Dedicated `purchases` database alias and Django app.
+- Purchase orders preserve supplier, product/SKU snapshots, quantities, unit costs, totals, expected delivery date, and approval metadata.
+- Lifecycle: `DRAFT`, `SUBMITTED`, `APPROVED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED`.
+- API supports company-scoped create/list/detail/update/delete for drafts, submit, and approve.
+- Supplier and product references are validated against CRM and Catalogue, including company ownership and active status.
+- Creating or approving an order does not change stock. Goods receipt and idempotent Inventory stock-in are the next stage.
+- Permission codes: `VIEW_PURCHASES`, `MANAGE_PURCHASES`, `APPROVE_PURCHASES`; assign these to intended roles in permission data.
+- Configure `DB_NAME_PURCHASES` and create the dedicated database locally.
 
 ### Sales
 - `SalesOrder` stores company, customer, order number, status, subtotal, discount, total, notes, creator, and timestamps.
@@ -165,6 +178,8 @@ python manage.py test
 
 ### Priority 2 — Backend completeness
 - [ ] Confirm required business scope with the PFA specification (for example, suppliers, purchase flows, and invoicing).
+- [ ] Run procurement migrations and the new procurement test suite locally; implementation is committed but not yet locally verified.
+- [ ] Implement goods receipts with partial receipt tracking and idempotent Inventory stock-in; only confirmed receipt quantities may increase stock.
 - [ ] Add any missing required endpoints, pagination, filtering, and export.
 - [ ] Add integration tests for complete user journeys across Accounts, Catalogue, Inventory, CRM, and Sales.
 - [ ] Review configuration, secrets, logging, error reporting, and production security settings.
@@ -358,3 +373,16 @@ Implemented on `feat/sales-inventory-integration`:
 **Verification pending:** These changes have been committed, but the project owner must pull and run the suites locally. The previously verified baseline was 126/126. Together with the two pending CRM tenant-spoof tests and these seven new tests, the expected full-suite count is 135, subject to the actual test discovery count.
 
 Verification: locally confirmed by the user on 2026-12-02: `python manage.py test sales.tests` passed 46/46 tests; full `python manage.py test` passed 135/135 tests. Django system check reported no issues.
+
+
+### Procurement foundation (2026-12-02)
+
+Added a dedicated procurement domain on the working branch:
+- New `purchases` Django app and PostgreSQL database alias (`DB_NAME_PURCHASES`).
+- Purchase order and line models with company-scoped order numbering, monetary/quantity constraints, expected delivery date, currency, approval metadata, and product identity snapshots.
+- Company-scoped REST endpoints to create/list/detail/update/delete draft purchase orders, submit them, and approve submitted orders.
+- Supplier ownership/active-state validation against CRM and product ownership/active-state validation against Catalogue.
+- Purchase totals use Decimal arithmetic and two-decimal line rounding; discount cannot exceed subtotal.
+- Added serializer/API regression tests for calculations, tenant isolation, spoofed company IDs, and submit/approve workflow.
+
+Not yet implemented: goods receipts, partial receipt execution, Inventory stock-in integration, purchase returns, and permission-data seeding. No local test or migration result has yet been reported for this new app. Add `DB_NAME_PURCHASES=stockflow_purchases` to the local `.env`, create the database, then run migrations and tests.
