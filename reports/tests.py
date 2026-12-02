@@ -85,7 +85,7 @@ class ReportsAPITests(APITestCase):
         category = Category.objects.using("catalog").create(
             company_id=1, name="Report category"
         )
-        Product.objects.using("catalog").create(
+        product = Product.objects.using("catalog").create(
             company_id=1, category=category, name="Valued product",
             sku="REPORT-VALUE-1", purchase_price=Decimal("4.25"),
             selling_price=Decimal("8.00"),
@@ -94,11 +94,11 @@ class ReportsAPITests(APITestCase):
             company_id=1, name="Secondary"
         )
         StockBalance.objects.using("inventory").create(
-            company_id=1, warehouse=self.warehouse, product_id=1,
+            company_id=1, warehouse=self.warehouse, product_id=product.pk,
             quantity=Decimal("2.000"),
         )
         StockBalance.objects.using("inventory").create(
-            company_id=1, warehouse=second_warehouse, product_id=1,
+            company_id=1, warehouse=second_warehouse, product_id=product.pk,
             quantity=Decimal("3.000"),
         )
 
