@@ -228,3 +228,76 @@ class AccountAdministrationViewTests(SimpleTestCase):
         user_filter.assert_called_once_with(company_id=7)
         self.assertEqual(len(response.data["users"]), 1)
         self.assertEqual(response.data["users"][0]["company_id"], 7)
+
+
+class LoginTokenRotationLockTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+
+    @patch("accounts.views.transaction.atomic")
+    @patch("accounts.views.Token.objects.using")
+    @patch("accounts.views.User.objects.using")
+    @patch("accounts.views.LoginSerializer")
+    def test_login_locks_account_before_rotating_token(
+        self, serializer_class, user_using, token_using, atomic
+    ):
+        from contextlib import nullcontext
+        from .views import LoginView
+
+        serializer = serializer_class.return_value
+        serializer.is_valid.return_value = None
+        authenticated_user = SimpleNamespace(pk=42)
+        serializer.validated_data = {"user": authenticated_user}
+        locked_user = SimpleNamespace(
+            pk=42, id=42, email="member@example.com", full_name="Member",
+            company_id=7, is_active=True,
+        )
+        user_queryset = user_using.return_value
+        user_queryset.select_for_update.return_value.get.return_value = locked_user
+        token = SimpleNamespace(key="rotated-token")
+        token_manager = token_using.return_value
+        token_manager.create.return_value = token
+        atomic.return_value = nullcontext()
+
+        request = self.factory.post(
+            "/api/auth/login/",
+            {"email": "member@example.com", "password": "StrongPassword123!"},
+            format="json",
+        )
+        response = LoginView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["token"], "rotated-token")
+        user_using.assert_called_once_with("default")
+        user_queryset.select_for_update.return_value.get.assert_called_once_with(pk=42)
+        token_manager.filter.assert_called_once_with(user=locked_user)
+        token_manager.create.assert_called_once_with(user=locked_user)
+
+    @patch("accounts.views.transaction.atomic")
+    @patch("accounts.views.Token.objects.using")
+    @patch("accounts.views.User.objects.using")
+    @patch("accounts.views.LoginSerializer")
+    def test_login_does_not_issue_token_if_account_was_disabled(
+        self, serializer_class, user_using, token_using, atomic
+    ):
+        from contextlib import nullcontext
+        from .views import LoginView
+
+        serializer = serializer_class.return_value
+        serializer.is_valid.return_value = None
+        serializer.validated_data = {"user": SimpleNamespace(pk=42)}
+        user_queryset = user_using.return_value
+        user_queryset.select_for_update.return_value.get.return_value = SimpleNamespace(
+            pk=42, is_active=False,
+        )
+        atomic.return_value = nullcontext()
+
+        request = self.factory.post(
+            "/api/auth/login/",
+            {"email": "member@example.com", "password": "StrongPassword123!"},
+            format="json",
+        )
+        response = LoginView.as_view()(request)
+
+        self.assertEqual(response.status_code, 401)
+        token_using.assert_not_called()
