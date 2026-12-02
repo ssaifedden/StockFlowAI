@@ -9,11 +9,15 @@ from .views import (
     StockOutAPIView,
     StockAdjustmentAPIView,
     StockOutManyAPIView,
-    StockTransferListCreateAPIView
+    StockTransferListCreateAPIView,
+    LowStockListAPIView,
+    StockCountListCreateAPIView
 )
 
 
 urlpatterns = [
+    path('low-stock/', LowStockListAPIView.as_view(), name='low-stock-list'),
+    path('stock-counts/', StockCountListCreateAPIView.as_view(), name='stock-count-list-create'),
     path('transfers/', StockTransferListCreateAPIView.as_view(), name='stock-transfer-list-create'),
     # Warehouses
     path(
