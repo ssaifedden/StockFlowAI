@@ -147,6 +147,35 @@ class CatalogTenantIsolationAPITests(APITestCase):
             ).exists()
         )
 
+
+    def test_product_cannot_be_created_with_an_inactive_category(self):
+        inactive_category = Category.objects.using("catalog").create(
+            company_id=1,
+            name="Archived Category",
+            is_active=False,
+        )
+
+        response = self.client.post(
+            "/api/catalog/products/",
+            {
+                "category": inactive_category.id,
+                "name": "Product In Archived Category",
+                "sku": "INACTIVE-CAT-001",
+                "purchase_price": "5.00",
+                "selling_price": "8.00",
+                "unit": "unit",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(
+            Product.objects.using("catalog").filter(
+                company_id=1,
+                sku="INACTIVE-CAT-001",
+            ).exists()
+        )
+
     def test_category_list_only_returns_current_company_categories(self):
         response = self.client.get("/api/catalog/categories/")
 
