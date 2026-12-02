@@ -1,5 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.db import transaction
+
 from rest_framework import serializers
 
 from catalog.models import Product
@@ -141,8 +143,13 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
         items = validated_data.pop("items")
         discount = validated_data.pop("discount", Decimal("0.00"))
         totals = self._totals(items, discount)
-        order = PurchaseOrder.objects.using("purchases").create(**validated_data, **totals)
-        PurchaseOrderItem.objects.using("purchases").bulk_create(self._line_instances(order, items))
+        # Keep the order header and all order lines in one Purchases transaction.
+        # A failed bulk insert must not leave an empty draft order behind.
+        with transaction.atomic(using="purchases"):
+            order = PurchaseOrder.objects.using("purchases").create(**validated_data, **totals)
+            PurchaseOrderItem.objects.using("purchases").bulk_create(
+                self._line_instances(order, items)
+            )
         return order
 
     def update(self, instance, validated_data):
