@@ -10,6 +10,7 @@ from rest_framework import status
 from sales.models import SalesOrder, SalesInvoice, SalesInvoiceItem
 from inventory.models import Warehouse, StockBalance
 from purchases.models import PurchaseOrder
+from catalog.models import Category, Product
 
 
 class ReportsAPITests(APITestCase):
@@ -79,6 +80,34 @@ class ReportsAPITests(APITestCase):
         self.assertEqual(response.data["total_units"], Decimal("5.000"))
         self.assertEqual(response.data["low_stock_lines"], 1)
         self.assertEqual(response.data["active_warehouses"], 1)
+
+    def test_inventory_value_aggregates_product_quantities_across_warehouses(self):
+        category = Category.objects.using("catalog").create(
+            company_id=1, name="Report category"
+        )
+        Product.objects.using("catalog").create(
+            company_id=1, category=category, name="Valued product",
+            sku="REPORT-VALUE-1", purchase_price=Decimal("4.25"),
+            selling_price=Decimal("8.00"),
+        )
+        second_warehouse = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Secondary"
+        )
+        StockBalance.objects.using("inventory").create(
+            company_id=1, warehouse=self.warehouse, product_id=1,
+            quantity=Decimal("2.000"),
+        )
+        StockBalance.objects.using("inventory").create(
+            company_id=1, warehouse=second_warehouse, product_id=1,
+            quantity=Decimal("3.000"),
+        )
+
+        response = self.client.get("/api/reports/inventory/summary/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["estimated_purchase_cost_value"],
+            Decimal("21.25"),
+        )
 
     def test_purchase_summary_is_tenant_scoped(self):
         response = self.client.get("/api/reports/purchases/summary/?date_from=2026-12-01&date_to=2026-12-03")
