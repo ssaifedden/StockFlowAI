@@ -422,3 +422,24 @@ Implemented on `feat/sales-inventory-integration` (local verification pending):
 Assign `RETURN_PURCHASES` and `APPROVE_PURCHASE_RETURNS` to the appropriate roles. Apply migrations `0003_supplier_returns` and `0004_supplier_return_approval` after `0002_goods_receipts`.
 
 **Verification:** User confirmed the complete local verification sequence passed after this batch (expected full suite: 151 tests).
+
+
+### Sales invoicing and payments (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration`; local verification is pending.
+
+- Added `InvoiceSequence` with a company-scoped counter and row locking for invoice number allocation.
+- Added `SalesInvoice` and `SalesInvoiceItem` with customer/product/price/quantity snapshots. Issued invoice lines do not depend on later edits to CRM or Catalog records.
+- Added `InvoicePayment` with positive-amount constraints, company-scoped idempotency keys, method, reference, received timestamp, and actor.
+- Added `POST /api/sales/orders/<id>/invoice/` to issue one invoice from a CONFIRMED sales order. Repeated requests return the existing invoice.
+- Added `GET /api/sales/invoices/` (company-scoped, optional status filter, capped at 200).
+- Added `POST /api/sales/invoices/<id>/payments/` to record partial/full payments, reject overpayments, and update invoice status/balance.
+- Added migration `sales/0002_invoicing_payments.py` and tests for immutable snapshots, invoice idempotency, partial/full payments, payment idempotency, and overpayment rejection.
+- Permission codes required: `MANAGE_INVOICES`, `VIEW_INVOICES`, `RECORD_INVOICE_PAYMENTS`. Assign them to intended roles before enabling the APIs.
+- Tax is explicitly stored as zero for now; tax rates, Moroccan tax compliance, credit notes, PDF rendering, and customer statements are not implemented in this batch and must be designed with accountant-approved rules.
+
+Local verification required:
+`python manage.py makemigrations --check --dry-run sales`
+`python manage.py migrate --database=sales`
+`python manage.py test sales.tests`
+`python manage.py test`
