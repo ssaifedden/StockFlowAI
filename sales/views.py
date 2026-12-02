@@ -159,6 +159,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 created_by=user_id,
                 reference=f"SO-{order.pk}-CANCEL",
                 notes=f"Stock restoration for cancelled sales order {order.order_number}",
+                allow_inactive_products=True,
             )
         except DjangoValidationError as exc:
             raise ValidationError({"inventory": exc.messages})
