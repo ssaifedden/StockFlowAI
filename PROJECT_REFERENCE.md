@@ -631,3 +631,16 @@ If the audit migration is already applied, Django will report no pending migrati
 - The implementation intentionally uses a retryable saga pattern, not a distributed transaction. A pending Sales/Purchases state after a failed request is recoverable by retrying the same action; operational monitoring/reconciliation of abandoned pending records remains a production operations consideration.
 
 **Local verification required:** run `python manage.py test sales.tests`, `python manage.py test purchases.tests`, and then `python manage.py test`. The previous locally reported baseline was 193 passing tests; do not count these two new regression tests as verified until they pass locally.
+
+
+### Backend reliability follow-up (2026-12-02)
+
+- The permission synchronization catalogue now includes every permission code referenced by the implemented invoice, procurement, reporting, and audit endpoints. It still creates permission definitions only; role grants remain an explicit administrator decision.
+- Purchase-order creation now persists the order header and all order lines in one transaction, preventing an empty draft order if line insertion fails.
+- Goods receipts and supplier returns can now be listed through tenant-scoped GET requests on their existing order action routes:
+  - `GET /api/purchases/orders/{id}/receive/`
+  - `GET /api/purchases/orders/{id}/returns/`
+- Pending supplier returns can be cancelled through `POST /api/purchases/orders/{id}/returns/{return_id}/cancel/`. Cancellation releases the reserved return quantity; completed returns cannot be cancelled. The new `CANCELLED` state is represented by Purchases migration `0006_alter_supplierreturn_status`.
+- Regression tests were added for permission-catalogue completeness, atomic purchase-order creation, supplier-return cancellation/reservation release, and receipt/return listing.
+
+**Verification pending:** apply the new Purchases migration, run the focused tests, then run the complete multi-database test suite. Existing local data-integrity findings (orphan product references and missing company ID 2 in the auth database) are not automatically repaired by application migrations.
