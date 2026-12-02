@@ -180,6 +180,41 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         self.assertEqual(updated.items.count(), 1)
         self.assertEqual(updated.items.first().product_id, self.product_2.id)
 
+    def test_stale_draft_instance_cannot_update_order_after_confirmation_started(self):
+        order = SalesOrder.objects.using('sales').create(
+            company_id=1,
+            customer_id=self.customer.id,
+            order_number='SO-STALE-UPDATE-001',
+            status=SalesOrder.Status.DRAFT,
+            subtotal=Decimal('100.00'),
+            discount=Decimal('0.00'),
+            total=Decimal('100.00'),
+            notes='Original notes',
+            created_by=1,
+        )
+        stale_instance = SalesOrder.objects.using('sales').get(pk=order.pk)
+
+        # Simulate confirmation winning the race after the API loaded the
+        # draft instance but before the serializer performs its update.
+        SalesOrder.objects.using('sales').filter(pk=order.pk).update(
+            status=SalesOrder.Status.CONFIRMATION_PENDING
+        )
+
+        serializer = SalesOrderSerializer(
+            stale_instance,
+            data={'notes': 'Must not overwrite pending order'},
+            partial=True,
+            context={'company_id': 1},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        current = SalesOrder.objects.using('sales').get(pk=order.pk)
+        self.assertEqual(current.status, SalesOrder.Status.CONFIRMATION_PENDING)
+        self.assertEqual(current.notes, 'Original notes')
+
     def test_patch_discount_recalculates_totals_using_existing_items(self):
         order = SalesOrder.objects.using('sales').create(
             company_id=1,
