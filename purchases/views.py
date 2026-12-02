@@ -105,3 +105,31 @@ class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
             order.approved_at = timezone.now()
             order.save(using="purchases", update_fields=["status", "approved_by", "approved_at", "updated_at"])
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+
+class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_PURCHASES"}
+
+    def post(self, request, pk):
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=request.user.company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+
+            cancellable = {
+                PurchaseOrder.Status.DRAFT,
+                PurchaseOrder.Status.SUBMITTED,
+                PurchaseOrder.Status.APPROVED,
+            }
+            if order.status not in cancellable:
+                raise ValidationError({
+                    "status": "Only draft, submitted, or approved orders with no receipts can be cancelled."
+                })
+            order.status = PurchaseOrder.Status.CANCELLED
+            order.save(using="purchases", update_fields=["status", "updated_at"])
+        return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
