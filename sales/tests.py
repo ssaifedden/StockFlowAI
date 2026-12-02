@@ -794,6 +794,99 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         self.balance_1.refresh_from_db(using="inventory")
         self.assertEqual(self.balance_1.quantity, Decimal("18.000"))
 
+    def test_confirmation_retry_after_inventory_success_does_not_deduct_twice(self):
+        from inventory.services import stock_out_many
+
+        operation, movements, created = stock_out_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[{
+                "product_id": self.product_1.id,
+                "quantity": "2.000",
+            }],
+            idempotency_key=f"sales-order-{self.order.pk}-confirm-v1",
+            created_by=self.user.id,
+            reference=f"SO-{self.order.pk}-CONFIRM",
+            notes=f"Stock deduction for sales order {self.order.order_number}",
+        )
+        self.assertTrue(created)
+        self.assertEqual(len(movements), 1)
+        self.order.status = SalesOrder.Status.CONFIRMATION_PENDING
+        self.order.save(using="sales", update_fields=["status", "updated_at"])
+
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(request, user=self.user)
+        response = SalesOrderConfirmAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], SalesOrder.Status.CONFIRMED)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("18.000"))
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                operation=operation
+            ).count(),
+            1,
+        )
+
+    def test_cancellation_retry_after_inventory_success_does_not_restore_twice(self):
+        from inventory.services import stock_out_many, stock_in_many
+
+        confirm_key = f"sales-order-{self.order.pk}-confirm-v1"
+        cancel_key = f"sales-order-{self.order.pk}-cancel-v1"
+        stock_out_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[{
+                "product_id": self.product_1.id,
+                "quantity": "2.000",
+            }],
+            idempotency_key=confirm_key,
+            created_by=self.user.id,
+            reference=f"SO-{self.order.pk}-CONFIRM",
+            notes=f"Stock deduction for sales order {self.order.order_number}",
+        )
+        operation, movements, created = stock_in_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[{
+                "product_id": self.product_1.id,
+                "quantity": "2.000",
+            }],
+            idempotency_key=cancel_key,
+            created_by=self.user.id,
+            reference=f"SO-{self.order.pk}-CANCEL",
+            notes=f"Stock restoration for cancelled sales order {self.order.order_number}",
+            allow_inactive_products=True,
+        )
+        self.assertTrue(created)
+        self.assertEqual(len(movements), 1)
+        self.order.status = SalesOrder.Status.CANCELLATION_PENDING
+        self.order.save(using="sales", update_fields=["status", "updated_at"])
+
+        request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(request, user=self.user)
+        response = SalesOrderCancelAPIView.as_view()(
+            request, pk=self.order.id
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], SalesOrder.Status.CANCELLED)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                operation=operation
+            ).count(),
+            1,
+        )
+
     def test_cancelled_order_cannot_be_cancelled_again(self):
         self.order.status = SalesOrder.Status.CANCELLED
         self.order.save(using='sales')
