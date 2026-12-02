@@ -146,15 +146,13 @@ The validator queries `Product` on the `catalog` database and checks product ID,
 ### B. Sales API test user and DRF throttling
 Several Sales API tests fail because DRF throttling accesses `request.user.pk`, while the test user is a `types.SimpleNamespace` without a `pk` attribute.
 
-Inspect the Sales test authentication helper/setup and throttle configuration. Prefer a realistic authenticated test user or a test-only throttle override where appropriate. Do not weaken production throttling just to make tests pass.
+Sales API test user setup now includes `pk=1` on its `SimpleNamespace`, satisfying DRF throttling's authenticated-user lookup. Production throttling was left unchanged. This change is committed but still needs local test execution.
 
 ### Recommended debugging order
-1. Inspect Inventory test fixtures and the catalogue product validator together.
-2. Fix and run Inventory tests independently.
-3. Inspect Sales API test user setup and DRF throttle behavior.
-4. Fix and run Sales tests independently.
-5. Run both test modules together.
-6. Only then run the full project test suite.
+1. Pull the latest integration branch and run Inventory tests independently; fix any remaining failures based on the actual traceback.
+2. Run Sales tests independently; fix any remaining failures based on the actual traceback.
+3. Run both test modules together.
+4. Only then run the full project test suite.
 
 Useful local commands (PowerShell):
 
