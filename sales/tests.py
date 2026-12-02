@@ -608,6 +608,33 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         self.balance_1.refresh_from_db(using='inventory')
         self.assertEqual(self.balance_1.quantity, Decimal('20.000'))
 
+    def test_confirmed_order_can_be_cancelled_after_product_deactivation(self):
+        confirm_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(confirm_request, user=self.user)
+        confirm_response = SalesOrderConfirmAPIView.as_view()(
+            confirm_request, pk=self.order.id
+        )
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
+
+        Product.objects.using("catalog").filter(
+            pk=self.product_1.id
+        ).update(is_active=False)
+
+        cancel_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(cancel_request, user=self.user)
+        cancel_response = SalesOrderCancelAPIView.as_view()(
+            cancel_request, pk=self.order.id
+        )
+
+        self.assertEqual(cancel_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancel_response.data["status"], SalesOrder.Status.CANCELLED)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
+
     def test_cancelled_order_cannot_be_cancelled_again(self):
         self.order.status = SalesOrder.Status.CANCELLED
         self.order.save(using='sales')
