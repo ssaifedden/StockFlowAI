@@ -1,12 +1,15 @@
 from django.db import transaction
+from decimal import Decimal
+import hashlib
+import json
 from django.utils import timezone
-from rest_framework import generics, status
+from rest_framework import generics, serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import RolePermissionRequiredMixin
-from .models import PurchaseOrder
+from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem
 from .serializers import PurchaseOrderSerializer
 
 
@@ -140,3 +143,178 @@ class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
             order.status = PurchaseOrder.Status.CANCELLED
             order.save(using="purchases", update_fields=["status", "updated_at"])
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+class GoodsReceiptLineInputSerializer(serializers.Serializer):
+    purchase_order_item_id = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+
+
+class GoodsReceiptInputSerializer(serializers.Serializer):
+    warehouse_id = serializers.IntegerField(min_value=1)
+    idempotency_key = serializers.CharField(max_length=70, allow_blank=False, trim_whitespace=True)
+    items = GoodsReceiptLineInputSerializer(many=True, allow_empty=False)
+
+    def validate_items(self, items):
+        ids = [item["purchase_order_item_id"] for item in items]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError("A purchase order line may appear only once per receipt.")
+        return items
+
+
+class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
+    """
+    Post a supplier delivery. Inventory is updated through its idempotent
+    stock-in service; the purchase DB records the receipt and line quantities.
+    """
+    permission_map = {"write": "RECEIVE_PURCHASES"}
+
+    def post(self, request, pk):
+        input_serializer = GoodsReceiptInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        payload = input_serializer.validated_data
+        company_id = request.user.company_id
+        key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
+        inventory_key = f"purchase-receipt-{company_id}-{key_digest[:40]}"
+
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+
+            request_lines = sorted(
+                payload["items"], key=lambda row: row["purchase_order_item_id"]
+            )
+            hash_payload = {
+                "company_id": company_id,
+                "order_id": order.pk,
+                "warehouse_id": payload["warehouse_id"],
+                "items": [
+                    {
+                        "purchase_order_item_id": row["purchase_order_item_id"],
+                        "quantity": format(row["quantity"], ".3f"),
+                    }
+                    for row in request_lines
+                ],
+            }
+            request_hash = hashlib.sha256(
+                json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+
+            previous = GoodsReceipt.objects.using("purchases").filter(
+                company_id=company_id, idempotency_key=payload["idempotency_key"]
+            ).prefetch_related("items").first()
+            if previous:
+                if previous.request_hash != request_hash or previous.order_id != order.pk:
+                    raise ValidationError({
+                        "idempotency_key": "This key was already used for a different receipt request."
+                    })
+                return Response(self._receipt_data(previous), status=status.HTTP_200_OK)
+
+            if order.status not in {
+                PurchaseOrder.Status.APPROVED,
+                PurchaseOrder.Status.PARTIALLY_RECEIVED,
+            }:
+                raise ValidationError({
+                    "status": "Only approved or partially received orders can receive goods."
+                })
+
+            order_items = {
+                line.pk: line
+                for line in PurchaseOrderItem.objects.using("purchases").select_for_update().filter(
+                    order_id=order.pk,
+                    id__in=[row["purchase_order_item_id"] for row in request_lines],
+                )
+            }
+            if len(order_items) != len(request_lines):
+                raise ValidationError({
+                    "items": "Every receipt line must belong to this purchase order."
+                })
+
+            stock_items = []
+            receipt_lines = []
+            for row in request_lines:
+                line = order_items[row["purchase_order_item_id"]]
+                outstanding = line.quantity - line.received_quantity
+                quantity = row["quantity"]
+                if quantity > outstanding:
+                    raise ValidationError({
+                        "items": f"Receipt quantity exceeds outstanding quantity for {line.product_name} ({outstanding} remaining)."
+                    })
+                stock_items.append({"product_id": line.product_id, "quantity": quantity})
+                receipt_lines.append((line, quantity))
+
+            # Inventory commits independently. Its idempotency key makes a retry
+            # safe if the purchase transaction fails after stock has been posted.
+            from inventory.services import stock_in_many
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                stock_in_many(
+                    company_id=company_id,
+                    warehouse_id=payload["warehouse_id"],
+                    items=stock_items,
+                    idempotency_key=inventory_key,
+                    created_by=request.user.id,
+                    reference=f"PURCHASE:{order.order_number}",
+                    notes=f"Goods receipt for purchase order {order.order_number}",
+                )
+            except DjangoValidationError as exc:
+                raise ValidationError({"inventory": exc.messages})
+
+            receipt = GoodsReceipt.objects.using("purchases").create(
+                company_id=company_id,
+                order=order,
+                warehouse_id=payload["warehouse_id"],
+                idempotency_key=payload["idempotency_key"],
+                request_hash=request_hash,
+                received_by=request.user.id,
+            )
+            GoodsReceiptItem.objects.using("purchases").bulk_create([
+                GoodsReceiptItem(
+                    receipt=receipt,
+                    purchase_order_item_id=line.pk,
+                    product_id=line.product_id,
+                    product_name=line.product_name,
+                    quantity=quantity,
+                )
+                for line, quantity in receipt_lines
+            ])
+
+            for line, quantity in receipt_lines:
+                line.received_quantity += quantity
+                line.save(using="purchases", update_fields=["received_quantity"])
+
+            all_lines = list(order.items.using("purchases").all())
+            if all(line.received_quantity == line.quantity for line in all_lines):
+                order.status = PurchaseOrder.Status.RECEIVED
+            else:
+                order.status = PurchaseOrder.Status.PARTIALLY_RECEIVED
+            order.save(using="purchases", update_fields=["status", "updated_at"])
+
+        receipt = GoodsReceipt.objects.using("purchases").prefetch_related("items").get(pk=receipt.pk)
+        return Response(self._receipt_data(receipt), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _receipt_data(receipt):
+        return {
+            "id": receipt.pk,
+            "order_id": receipt.order_id,
+            "warehouse_id": receipt.warehouse_id,
+            "status": receipt.status,
+            "idempotency_key": receipt.idempotency_key,
+            "received_by": receipt.received_by,
+            "received_at": receipt.received_at,
+            "items": [
+                {
+                    "purchase_order_item_id": item.purchase_order_item_id,
+                    "product_id": item.product_id,
+                    "product_name": item.product_name,
+                    "quantity": item.quantity,
+                }
+                for item in receipt.items.all()
+            ],
+        }
