@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils.dateparse import parse_date
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import generics, filters, status
 from rest_framework.exceptions import ValidationError
@@ -10,6 +11,30 @@ from inventory.services import stock_out_many, stock_in_many
 from .models import SalesOrder, SalesOrderItem
 from .serializers import SalesOrderSerializer
 from .services import validate_order_transition
+
+
+
+def _sales_positive_int_filter(query_params, name):
+    raw_value = query_params.get(name)
+    if raw_value in (None, ""):
+        return None
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError):
+        raise ValidationError({name: "A valid integer is required."})
+    if value < 1:
+        raise ValidationError({name: "Value must be greater than zero."})
+    return value
+
+
+def _sales_date_filter(query_params, name):
+    raw_value = query_params.get(name)
+    if raw_value in (None, ""):
+        return None
+    value = parse_date(raw_value)
+    if value is None:
+        raise ValidationError({name: "Use the YYYY-MM-DD date format."})
+    return value
 
 
 class SalesOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
@@ -28,9 +53,30 @@ class SalesOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCrea
     search_fields = ["order_number", "status"]
 
     def get_queryset(self):
-        return SalesOrder.objects.using("sales").filter(
+        queryset = SalesOrder.objects.using("sales").filter(
             company_id=self.request.user.company_id
         ).prefetch_related("items").order_by("-created_at")
+
+        params = self.request.query_params
+        status_value = params.get("status")
+        if status_value:
+            valid_statuses = {choice for choice, _label in SalesOrder.Status.choices}
+            if status_value not in valid_statuses:
+                raise ValidationError({"status": "Unsupported sales order status."})
+            queryset = queryset.filter(status=status_value)
+
+        customer_id = _sales_positive_int_filter(params, "customer_id")
+        date_from = _sales_date_filter(params, "date_from")
+        date_to = _sales_date_filter(params, "date_to")
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError({"date_to": "Must be on or after date_from."})
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        if date_from:
+            queryset = queryset.filter(created_at__date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(created_at__date__lte=date_to)
+        return queryset
 
     def perform_create(self, serializer):
         serializer.save(
