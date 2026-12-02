@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import (
+from .invoice_document_views import SalesInvoicePDFAPIView\n\nfrom .views import (
     SalesOrderListCreateAPIView,
     SalesOrderDetailAPIView,
     SalesOrderConfirmAPIView,
@@ -10,7 +10,7 @@ from .views import (
     InvoicePaymentCreateAPIView,
 )
 
-urlpatterns = [
+urlpatterns = [\n    path('invoices/<int:pk>/pdf/', SalesInvoicePDFAPIView.as_view(), name='sales-invoice-pdf'),
     path('invoices/', SalesInvoiceListAPIView.as_view(), name='sales-invoice-list'),
     path('orders/<int:pk>/invoice/', SalesInvoiceCreateAPIView.as_view(), name='sales-invoice-create'),
     path('invoices/<int:pk>/payments/', InvoicePaymentCreateAPIView.as_view(), name='sales-invoice-payment-create'),
