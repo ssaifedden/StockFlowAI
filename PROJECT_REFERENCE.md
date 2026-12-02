@@ -515,3 +515,28 @@ Implemented on `feat/sales-inventory-integration`:
 - Permission code: `VIEW_AUDIT_LOGS`; it must be assigned to the intended administrator role before the endpoint can be used.
 
 **Verification pending:** run `python manage.py check`, `python manage.py migrate --database=default`, `python manage.py test auditlog.tests`, then the full `python manage.py test` suite. Audit events are operational API activity records; they do not yet provide field-by-field before/after diffs for every business service operation.
+
+## 9. Audit trail
+
+The backend includes an append-only audit event store in the `default` database.
+
+- `GET /api/audit/events/` lists events for the authenticated user's company.
+- Permission required: `VIEW_AUDIT_LOGS`.
+- Filters: `action`, `actor_id`, `date_from`, `date_to`, and `limit` (1–200).
+- Authenticated API mutations (POST, PUT, PATCH, DELETE) are recorded after the response.
+- Request and response bodies are excluded to avoid storing passwords, tokens, personal data, or financial payloads.
+- Audit events are routed to the core `default` database only.
+- The admin view is read-only; application code should treat events as append-only.
+- Add `VIEW_AUDIT_LOGS` to the externally managed permission catalogue and grant it only to authorized roles.
+- IP attribution uses server-observed `REMOTE_ADDR`; configure trusted proxy handling before relying on client IPs behind a reverse proxy.
+
+Local verification:
+
+```powershell
+python manage.py check
+python manage.py migrate --database=default
+python manage.py test auditlog.tests
+python manage.py test
+```
+
+This feature is implemented but is not marked locally verified until these commands pass in the project owner's environment.
