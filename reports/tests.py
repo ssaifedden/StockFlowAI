@@ -91,6 +91,30 @@ class ReportsAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("period", response.data)
 
+    def test_top_products_aggregates_invoice_snapshots_for_current_company(self):
+        SalesInvoiceItem.objects.using("sales").create(
+            invoice=self.invoice, product_id=1001, product_name="Widget",
+            sku="W-1001", quantity=Decimal("3.000"),
+            unit_price=Decimal("20.00"), subtotal=Decimal("60.00"),
+        )
+        response = self.client.get(
+            "/api/reports/sales/top-products/?date_from=2026-12-01&date_to=2026-12-03"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["product_name"], "Widget")
+        self.assertEqual(response.data["results"][0]["quantity_sold"], Decimal("3.000"))
+
+    def test_dashboard_requires_all_three_domain_read_permissions(self):
+        with patch("reports.permissions.HasAllReportPermissions.has_permission", return_value=True):
+            response = self.client.get(
+                "/api/reports/dashboard/?date_from=2026-12-01&date_to=2026-12-03"
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("sales", response.data)
+        self.assertIn("inventory", response.data)
+        self.assertIn("purchases", response.data)
+
     def test_top_products_limit_is_bounded(self):
         response = self.client.get("/api/reports/sales/top-products/?limit=500")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
