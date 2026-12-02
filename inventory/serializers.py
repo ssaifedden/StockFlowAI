@@ -285,3 +285,43 @@ class StockTransferSerializer(serializers.ModelSerializer):
             "reference", "notes", "created_by", "created_at", "items",
         ]
         read_only_fields = fields
+
+
+class StockCountItemInputSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField(min_value=1)
+    counted_quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=0)
+
+
+class StockCountCreateSerializer(serializers.Serializer):
+    warehouse_id = serializers.IntegerField(min_value=1)
+    idempotency_key = serializers.CharField(max_length=100, trim_whitespace=True)
+    items = StockCountItemInputSerializer(many=True, allow_empty=False)
+    reference = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        ids = [item["product_id"] for item in attrs["items"]]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError({"items": "Duplicate product IDs are not allowed."})
+        if not attrs["idempotency_key"].strip():
+            raise serializers.ValidationError({"idempotency_key": "This field cannot be blank."})
+        return attrs
+
+
+class StockCountItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import StockCountItem
+        model = StockCountItem
+        fields = ["id", "product_id", "system_quantity", "counted_quantity", "variance"]
+        read_only_fields = fields
+
+
+class StockCountSerializer(serializers.ModelSerializer):
+    items = StockCountItemSerializer(many=True, read_only=True)
+    warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
+
+    class Meta:
+        from .models import StockCount
+        model = StockCount
+        fields = ["id", "company_id", "warehouse", "warehouse_name", "status", "reference", "notes", "created_by", "completed_at", "items"]
+        read_only_fields = fields
