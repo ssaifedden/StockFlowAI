@@ -234,3 +234,100 @@ class PurchaseOrderAPITests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(StockBalance.objects.using("inventory").exists())
+
+    def test_supplier_return_deducts_stock_and_is_idempotent(self):
+        order_id, line_id = self.approved_order()
+        received = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": self.warehouse.pk,
+                "idempotency_key": "return-test-receipt",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "2.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(received.status_code, status.HTTP_201_CREATED, received.data)
+        from .models import GoodsReceiptItem
+        receipt_item = GoodsReceiptItem.objects.using("purchases").get(
+            receipt_id=received.data["id"]
+        )
+        payload = {
+            "return_number": "PR-API-001",
+            "warehouse_id": self.warehouse.pk,
+            "reason": "Damaged packaging",
+            "idempotency_key": "supplier-return-001",
+            "items": [{"goods_receipt_item_id": receipt_item.pk, "quantity": "1.000"}],
+        }
+        returned = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/", payload, format="json"
+        )
+        self.assertEqual(returned.status_code, status.HTTP_201_CREATED, returned.data)
+        balance = StockBalance.objects.using("inventory").get(
+            company_id=1, warehouse=self.warehouse, product_id=self.product.pk
+        )
+        self.assertEqual(balance.quantity, Decimal("1.000"))
+
+        retry = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/", payload, format="json"
+        )
+        self.assertEqual(retry.status_code, status.HTTP_200_OK, retry.data)
+        balance.refresh_from_db(using="inventory")
+        self.assertEqual(balance.quantity, Decimal("1.000"))
+
+    def test_supplier_return_cannot_exceed_unreturned_received_quantity(self):
+        order_id, line_id = self.approved_order()
+        received = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": self.warehouse.pk,
+                "idempotency_key": "return-over-receipt",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "2.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(received.status_code, status.HTTP_201_CREATED, received.data)
+        from .models import GoodsReceiptItem
+        receipt_item = GoodsReceiptItem.objects.using("purchases").get(receipt_id=received.data["id"])
+        response = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/",
+            {
+                "return_number": "PR-OVER-001",
+                "warehouse_id": self.warehouse.pk,
+                "reason": "Return too much",
+                "idempotency_key": "supplier-return-over",
+                "items": [{"goods_receipt_item_id": receipt_item.pk, "quantity": "3.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        balance = StockBalance.objects.using("inventory").get(
+            company_id=1, warehouse=self.warehouse, product_id=self.product.pk
+        )
+        self.assertEqual(balance.quantity, Decimal("2.000"))
+
+    def test_supplier_return_requires_original_receipt_warehouse(self):
+        order_id, line_id = self.approved_order()
+        received = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": self.warehouse.pk,
+                "idempotency_key": "return-warehouse-receipt",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "2.000"}],
+            },
+            format="json",
+        )
+        from .models import GoodsReceiptItem
+        receipt_item = GoodsReceiptItem.objects.using("purchases").get(receipt_id=received.data["id"])
+        other_warehouse = Warehouse.objects.using("inventory").create(company_id=1, name="Second Warehouse")
+        response = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/",
+            {
+                "return_number": "PR-WH-001",
+                "warehouse_id": other_warehouse.pk,
+                "reason": "Wrong warehouse",
+                "idempotency_key": "supplier-return-warehouse",
+                "items": [{"goods_receipt_item_id": receipt_item.pk, "quantity": "1.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
