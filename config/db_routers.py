@@ -5,6 +5,7 @@ class StockFlowRouter:
         'inventory': 'inventory',
         'crm': 'crm',
         'sales': 'sales',
+        'purchases': 'purchases',
     }
 
     def db_for_read(self, model, **hints):
