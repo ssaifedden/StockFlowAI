@@ -591,4 +591,4 @@ If the audit migration is already applied, Django will report no pending migrati
 - The account's active state is rechecked after acquiring the row lock. If the account was disabled or removed between credential authentication and token creation, login returns the same generic 401 response used for invalid credentials and does not issue a token.
 - Token deletion and creation explicitly target the `default` database and remain inside one database transaction.
 
-**Local verification pending:** run `python manage.py test accounts.tests` and the full `python manage.py test` suite after pulling this commit.
+**Regression coverage added:** focused tests verify the account-row lock is acquired before token rotation and that a disabled account receives no token. **Local verification pending:** run `python manage.py test accounts.tests` and the full `python manage.py test` suite after pulling these commits.
