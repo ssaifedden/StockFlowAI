@@ -132,8 +132,8 @@ This section records code presence, not a claim that every feature has passed it
 
 Latest project-owner test run on 2026-12-02:
 
-- Targeted Catalogue suite: **7 tests passed**.
-- Full backend suite: **120 tests passed** (`Ran 120 tests in 11.460s`).
+- Accounts suite: **9 tests passed**.
+- Full backend suite: **123 tests passed** (`Ran 123 tests in 12.926s`).
 - Result: **0 failures, 0 errors**.
 - Django system check: no issues.
 - PostgreSQL test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
@@ -157,6 +157,7 @@ python manage.py test
 ### Priority 1 — Backend API and security review
 - [ ] Finish endpoint-by-endpoint review of tenant isolation, permissions, serializers, validation, and error responses.
 - [ ] Review warehouse default-selection behavior and lifecycle edge cases.
+- [ ] Run the new warehouse default-selection regression tests locally (pending).
 - [ ] Review account administration, role assignment, and user lifecycle.
 - [ ] Verify migrations and constraints on every database alias from a clean database.
 - [ ] Add API documentation (OpenAPI/Swagger) and representative request/response examples.
