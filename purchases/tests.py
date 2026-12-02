@@ -68,9 +68,8 @@ class PurchaseOrderSerializerTests(TestCase):
         payload = self.payload()
         payload["discount"] = "31.00"
         serializer = PurchaseOrderSerializer(data=payload, context={"company_id": 1})
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        with self.assertRaises(Exception):
-            serializer.save(company_id=1, created_by=7)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("discount", serializer.errors)
 
 
 class PurchaseOrderAPITests(APITestCase):
