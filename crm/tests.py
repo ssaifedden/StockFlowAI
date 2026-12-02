@@ -13,6 +13,8 @@ class CRMAPITests(APITestCase):
 
     def setUp(self):
         self.user = SimpleNamespace(
+            id=1,
+            pk=1,
             company_id=1,
             is_authenticated=True
         )
