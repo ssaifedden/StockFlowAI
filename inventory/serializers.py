@@ -229,3 +229,59 @@ class StockOutManySerializer(serializers.Serializer):
             )
 
         return items
+
+
+class StockTransferItemInputSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal("0.001")
+    )
+
+
+class StockTransferCreateSerializer(serializers.Serializer):
+    source_warehouse_id = serializers.IntegerField(min_value=1)
+    destination_warehouse_id = serializers.IntegerField(min_value=1)
+    idempotency_key = serializers.CharField(max_length=100, trim_whitespace=True)
+    items = StockTransferItemInputSerializer(many=True, allow_empty=False)
+    reference = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if attrs["source_warehouse_id"] == attrs["destination_warehouse_id"]:
+            raise serializers.ValidationError({
+                "destination_warehouse_id": "Must be different from the source warehouse."
+            })
+        ids = [item["product_id"] for item in attrs["items"]]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError({
+                "items": "Duplicate product IDs are not allowed."
+            })
+        if not attrs["idempotency_key"].strip():
+            raise serializers.ValidationError({
+                "idempotency_key": "This field cannot be blank."
+            })
+        return attrs
+
+
+class StockTransferItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import StockTransferItem
+        model = StockTransferItem
+        fields = ["id", "product_id", "quantity"]
+        read_only_fields = fields
+
+
+class StockTransferSerializer(serializers.ModelSerializer):
+    items = StockTransferItemSerializer(many=True, read_only=True)
+    source_warehouse_name = serializers.CharField(source="source_warehouse.name", read_only=True)
+    destination_warehouse_name = serializers.CharField(source="destination_warehouse.name", read_only=True)
+
+    class Meta:
+        from .models import StockTransfer
+        model = StockTransfer
+        fields = [
+            "id", "company_id", "source_warehouse", "source_warehouse_name",
+            "destination_warehouse", "destination_warehouse_name", "status",
+            "reference", "notes", "created_by", "created_at", "items",
+        ]
+        read_only_fields = fields
