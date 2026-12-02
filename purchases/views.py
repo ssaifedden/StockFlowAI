@@ -19,6 +19,13 @@ class PurchaseOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListC
         context["company_id"] = self.request.user.company_id
         return context
 
+    def perform_create(self, serializer):
+        # Tenant ownership must come from the authenticated user, never the request body.
+        serializer.save(
+            company_id=self.request.user.company_id,
+            created_by=self.request.user.id,
+        )
+
     def get_queryset(self):
         queryset = PurchaseOrder.objects.using("purchases").filter(
             company_id=self.request.user.company_id
