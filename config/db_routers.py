@@ -1,11 +1,5 @@
 class StockFlowRouter:
-    """Route each business app to its owning database.
-
-    Unmapped Django/core apps fall back to Django's normal default-database
-    behavior. Cross-database relations between persisted objects are rejected,
-    while relations involving an unsaved object are left to Django's normal
-    save-time routing and constraint checks.
-    """
+    """Route each business app to its owning database."""
 
     route_app_labels = {
         "catalog": "catalog",
@@ -22,16 +16,16 @@ class StockFlowRouter:
         return self.route_app_labels.get(model._meta.app_label)
 
     def allow_relation(self, obj1, obj2, **hints):
-        db1 = obj1._state.db
-        db2 = obj2._state.db
+        def database_for(obj):
+            database = obj._state.db
+            if database is not None:
+                return database
 
-        # Django checks relations when assigning an already-loaded object to
-        # a new, unsaved model instance. In that case one alias is None; do
-        # not reject the assignment before Django has a chance to route save().
-        if db1 is None or db2 is None:
-            return None
+            # Unsaved instances have no _state.db yet. Resolve their intended
+            # destination from the same app routing policy used by db_for_write.
+            return self.route_app_labels.get(obj._meta.app_label, "default")
 
-        return db1 == db2
+        return database_for(obj1) == database_for(obj2)
 
     def allow_migrate(self, db, app_label, model_name=None, **hints):
         routed_database = self.route_app_labels.get(app_label)
