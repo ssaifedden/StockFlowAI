@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     'inventory',
     'crm',
     'sales',
+    'purchases',
 ]
 
 
@@ -152,6 +153,9 @@ DATABASES = {
 
     # Sales service database
     'sales': get_database_config('DB_NAME_SALES'),
+
+    # Procurement service database
+    'purchases': get_database_config('DB_NAME_PURCHASES'),
 }
 
 
