@@ -90,6 +90,24 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                 product = product_map[row["product_id"]]
                 row["product_name"] = product.name
                 row["sku"] = product.sku
+
+        # Validate the document-level discount before persistence so clients
+        # receive a normal field validation response rather than a save error.
+        if items is not None:
+            subtotal = sum(
+                (
+                    (row["quantity"] * row["unit_cost"]).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                    for row in items
+                ),
+                Decimal("0.00"),
+            )
+            discount = attrs.get("discount", getattr(self.instance, "discount", Decimal("0.00")))
+            if discount > subtotal:
+                raise serializers.ValidationError({
+                    "discount": "Discount cannot exceed the subtotal."
+                })
         return attrs
 
     @staticmethod
