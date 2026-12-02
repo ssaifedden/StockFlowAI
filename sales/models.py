@@ -177,9 +177,9 @@ class SalesInvoice(models.Model):
             models.CheckConstraint(condition=Q(amount_paid__lte=models.F("total")), name="invoice_paid_lte_total"),
         ]
         indexes = [
-            models.Index(fields=["company_id", "status"]),
-            models.Index(fields=["company_id", "issue_date"]),
-            models.Index(fields=["company_id", "customer_id"]),
+            models.Index(fields=["company_id", "status"], name="sales_inv_company_status_idx"),
+            models.Index(fields=["company_id", "issue_date"], name="sales_inv_company_date_idx"),
+            models.Index(fields=["company_id", "customer_id"], name="sales_inv_company_customer_idx"),
         ]
 
 
@@ -225,4 +225,4 @@ class InvoicePayment(models.Model):
             models.UniqueConstraint(fields=["company_id", "idempotency_key"], name="unique_payment_idempotency_company"),
             models.CheckConstraint(condition=Q(amount__gt=0), name="invoice_payment_amount_positive"),
         ]
-        indexes = [models.Index(fields=["company_id", "received_at"])]
+        indexes = [models.Index(fields=["company_id", "received_at"], name="sales_pay_company_received_idx")]
