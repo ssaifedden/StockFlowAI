@@ -459,3 +459,27 @@ Implemented on `feat/sales-inventory-integration`; local verification pending:
 - Migration: `inventory/0006_stock_counts.py`.
 
 **Verification pending:** run migration checks and Inventory/full test suites locally. Low-stock thresholds currently use the existing `StockBalance.minimum_stock` field; a dedicated threshold-management endpoint can be added in a follow-up if needed.
+
+
+### Reporting and dashboard APIs (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration`:
+
+- Added a dedicated `reports` app with read-only, tenant-scoped reporting endpoints.
+- `GET /api/reports/dashboard/` combines Sales, Inventory, and Procurement KPIs. It requires all three read permissions: `VIEW_INVOICES`, `VIEW_STOCK`, and `VIEW_PURCHASES`.
+- `GET /api/reports/sales/overview/` reports issued invoice count, invoiced total, collected amount, outstanding balance, discounts, tax, and subtotal. VOID invoices are excluded. Requires `VIEW_INVOICES`.
+- `GET /api/reports/sales/trends/?period=day|month` groups invoice totals and collections by issue date. Requires `VIEW_INVOICES`.
+- `GET /api/reports/sales/top-products/` ranks immutable invoice product snapshots by sold quantity and sales subtotal. The `limit` is bounded to 1–50. Requires `VIEW_INVOICES`.
+- `GET /api/reports/inventory/summary/` reports units on hand, distinct tracked products, low-stock balance lines, active warehouses, and estimated stock purchase-cost value. Requires `VIEW_STOCK`.
+- `GET /api/reports/purchases/summary/` reports purchase-order totals, goods receipts, and supplier-return counts. Requires `VIEW_PURCHASES`.
+- Date-filtered reports accept `date_from` and `date_to` in `YYYY-MM-DD` format; defaults to the last 30 calendar days.
+- Aggregations query each domain's owning database independently. No cross-database joins are used, and every domain query is filtered by the authenticated company ID.
+
+Metric definitions and limitations:
+- Sales revenue is based on non-VOID issued invoices, not draft or unconfirmed sales orders. Invoiced and collected amounts are separate measures.
+- Tax remains whatever was stored on the invoice (currently zero under the existing invoice implementation).
+- Inventory value is an estimate using current catalogue purchase prices multiplied by on-hand quantities. It is not an accounting valuation method such as FIFO or weighted average cost.
+- Purchase ordered total is based on purchase order date and excludes cancelled orders; receipts and supplier returns are counted by their event timestamps.
+- Dashboard access is intentionally stricter than individual reports and requires all three domain read permissions.
+
+**Verification pending:** pull the branch and run `python manage.py check`, `python manage.py test reports.tests`, and the full test suite. No schema migration is required for this reporting-only app.
