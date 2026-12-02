@@ -232,3 +232,47 @@ class StockOutManyAPIView(RolePermissionRequiredMixin, APIView):
                 else status.HTTP_200_OK
             ),
         )
+
+
+
+class StockTransferListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
+    from .models import StockTransfer
+    from .serializers import StockTransferCreateSerializer, StockTransferSerializer
+    serializer_class = StockTransferSerializer
+    permission_map = {"read": "VIEW_STOCK", "write": "MANAGE_STOCK"}
+
+    def get_queryset(self):
+        return (
+            self.StockTransfer.objects.using("inventory")
+            .filter(
+                company_id=self.request.user.company_id,
+                source_warehouse__company_id=self.request.user.company_id,
+                destination_warehouse__company_id=self.request.user.company_id,
+            )
+            .select_related("source_warehouse", "destination_warehouse")
+            .prefetch_related("items")
+        )
+
+    def create(self, request, *args, **kwargs):
+        from .services import transfer_stock
+        serializer = self.StockTransferCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            transfer, created = transfer_stock(
+                company_id=request.user.company_id,
+                source_warehouse_id=data["source_warehouse_id"],
+                destination_warehouse_id=data["destination_warehouse_id"],
+                items=data["items"],
+                idempotency_key=data["idempotency_key"],
+                created_by=request.user.id,
+                reference=data.get("reference", ""),
+                notes=data.get("notes", ""),
+            )
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+        transfer = self.get_queryset().get(pk=transfer.pk)
+        return Response(
+            {"created": created, "transfer": self.StockTransferSerializer(transfer).data},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
