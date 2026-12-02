@@ -235,7 +235,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                     "items": "Every receipt line must belong to this purchase order."
                 })
 
-            stock_items = []
+            stock_quantities = {}
             receipt_lines = []
             for row in request_lines:
                 line = order_items[row["purchase_order_item_id"]]
@@ -245,8 +245,14 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                     raise ValidationError({
                         "items": f"Receipt quantity exceeds outstanding quantity for {line.product_name} ({outstanding} remaining)."
                     })
-                stock_items.append({"product_id": line.product_id, "quantity": quantity})
+                stock_quantities[line.product_id] = (
+                    stock_quantities.get(line.product_id, Decimal("0.000")) + quantity
+                )
                 receipt_lines.append((line, quantity))
+            stock_items = [
+                {"product_id": product_id, "quantity": quantity}
+                for product_id, quantity in sorted(stock_quantities.items())
+            ]
 
             # Inventory commits independently. Its idempotency key makes a retry
             # safe if the purchase transaction fails after stock has been posted.
