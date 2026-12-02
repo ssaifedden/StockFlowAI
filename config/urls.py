@@ -28,4 +28,7 @@ urlpatterns = [
 
     # Audit trail
     path('api/audit/', include('auditlog.urls')),
+
+    # Operational health checks
+    path('api/health/', include('healthcheck.urls')),
 ]
