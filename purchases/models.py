@@ -125,6 +125,7 @@ class SupplierReturn(models.Model):
     class Status(models.TextChoices):
         PENDING_APPROVAL = "PENDING_APPROVAL", "Pending approval"
         COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
 
     company_id = models.BigIntegerField(db_index=True)
     order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="supplier_returns")
