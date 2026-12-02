@@ -70,3 +70,51 @@ class PurchaseOrderItem(models.Model):
 
     def __str__(self):
         return f"{self.order.order_number} - {self.product_name}"
+
+
+class GoodsReceipt(models.Model):
+    """A posted supplier delivery, linked to one approved purchase order."""
+
+    class Status(models.TextChoices):
+        COMPLETED = "COMPLETED", "Completed"
+
+    company_id = models.BigIntegerField(db_index=True)
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="receipts")
+    warehouse_id = models.BigIntegerField()
+    idempotency_key = models.CharField(max_length=100)
+    request_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.COMPLETED)
+    received_by = models.BigIntegerField(null=True, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "goods_receipts"
+        ordering = ["-received_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["company_id", "idempotency_key"], name="unique_goods_receipt_key"),
+        ]
+        indexes = [
+            models.Index(fields=["company_id", "order"], name="receipt_company_order_idx"),
+        ]
+
+    def __str__(self):
+        return f"Receipt {self.pk} - {self.order.order_number}"
+
+
+class GoodsReceiptItem(models.Model):
+    receipt = models.ForeignKey(GoodsReceipt, on_delete=models.CASCADE, related_name="items")
+    purchase_order_item_id = models.BigIntegerField()
+    product_id = models.BigIntegerField()
+    product_name = models.CharField(max_length=200)
+    quantity = models.DecimalField(max_digits=14, decimal_places=3)
+
+    class Meta:
+        db_table = "goods_receipt_items"
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="goods_receipt_item_quantity_positive"),
+            models.UniqueConstraint(fields=["receipt", "purchase_order_item_id"], name="unique_receipt_order_line"),
+        ]
+        indexes = [models.Index(fields=["product_id"], name="receipt_item_product_idx")]
+
+    def __str__(self):
+        return f"{self.product_name} - {self.quantity}"
