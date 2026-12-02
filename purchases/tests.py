@@ -341,3 +341,121 @@ class PurchaseOrderAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+    def test_receipt_recovers_when_inventory_commits_before_purchase_transaction_fails(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from inventory.models import StockMovement, StockOperation
+        from inventory.services import stock_in_many as real_stock_in_many
+        from purchases.models import GoodsReceipt
+
+        order_id, line_id = self.approved_order()
+        payload = {
+            "warehouse_id": self.warehouse.pk,
+            "idempotency_key": "receipt-crash-window-001",
+            "items": [{"purchase_order_item_id": line_id, "quantity": "2.000"}],
+        }
+        attempts = {"count": 0}
+
+        def commit_inventory_then_fail(**kwargs):
+            result = real_stock_in_many(**kwargs)
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise DjangoValidationError("Simulated failure after inventory commit")
+            return result
+
+        with patch("inventory.services.stock_in_many", side_effect=commit_inventory_then_fail):
+            first = self.client.post(
+                f"/api/purchases/orders/{order_id}/receive/", payload, format="json"
+            )
+            self.assertEqual(first.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertFalse(GoodsReceipt.objects.using("purchases").exists())
+            self.assertEqual(
+                StockOperation.objects.using("inventory").filter(
+                    company_id=1, idempotency_key__startswith="purchase-receipt-"
+                ).count(),
+                1,
+            )
+            retry = self.client.post(
+                f"/api/purchases/orders/{order_id}/receive/", payload, format="json"
+            )
+
+        self.assertEqual(retry.status_code, status.HTTP_201_CREATED, retry.data)
+        self.assertEqual(GoodsReceipt.objects.using("purchases").count(), 1)
+        balance = StockBalance.objects.using("inventory").get(
+            company_id=1, warehouse=self.warehouse, product_id=self.product.pk
+        )
+        self.assertEqual(balance.quantity, Decimal("2.000"))
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                reference__startswith="PURCHASE:"
+            ).count(),
+            1,
+        )
+
+    def test_supplier_return_approval_recovers_after_inventory_commit(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from inventory.models import StockMovement
+        from inventory.services import stock_out_many as real_stock_out_many
+        from purchases.models import GoodsReceiptItem, SupplierReturn
+
+        order_id, line_id = self.approved_order()
+        received = self.client.post(
+            f"/api/purchases/orders/{order_id}/receive/",
+            {
+                "warehouse_id": self.warehouse.pk,
+                "idempotency_key": "return-crash-window-receipt",
+                "items": [{"purchase_order_item_id": line_id, "quantity": "2.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(received.status_code, status.HTTP_201_CREATED, received.data)
+        receipt_item = GoodsReceiptItem.objects.using("purchases").get(
+            receipt_id=received.data["id"]
+        )
+        created_return = self.client.post(
+            f"/api/purchases/orders/{order_id}/returns/",
+            {
+                "return_number": "PR-CRASH-001",
+                "warehouse_id": self.warehouse.pk,
+                "reason": "Damaged item",
+                "idempotency_key": "supplier-return-crash-001",
+                "items": [{"goods_receipt_item_id": receipt_item.pk, "quantity": "1.000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(created_return.status_code, status.HTTP_201_CREATED, created_return.data)
+        return_id = created_return.data["id"]
+        attempts = {"count": 0}
+
+        def commit_inventory_then_fail(**kwargs):
+            result = real_stock_out_many(**kwargs)
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise DjangoValidationError("Simulated failure after inventory commit")
+            return result
+
+        with patch("inventory.services.stock_out_many", side_effect=commit_inventory_then_fail):
+            first = self.client.post(
+                f"/api/purchases/orders/{order_id}/returns/{return_id}/approve/"
+            )
+            self.assertEqual(first.status_code, status.HTTP_400_BAD_REQUEST)
+            pending = SupplierReturn.objects.using("purchases").get(pk=return_id)
+            self.assertEqual(pending.status, SupplierReturn.Status.PENDING_APPROVAL)
+            retry = self.client.post(
+                f"/api/purchases/orders/{order_id}/returns/{return_id}/approve/"
+            )
+
+        self.assertEqual(retry.status_code, status.HTTP_200_OK, retry.data)
+        completed = SupplierReturn.objects.using("purchases").get(pk=return_id)
+        self.assertEqual(completed.status, SupplierReturn.Status.COMPLETED)
+        balance = StockBalance.objects.using("inventory").get(
+            company_id=1, warehouse=self.warehouse, product_id=self.product.pk
+        )
+        self.assertEqual(balance.quantity, Decimal("1.000"))
+        self.assertEqual(
+            StockMovement.objects.using("inventory").filter(
+                reference="SUPPLIER-RETURN:PR-CRASH-001"
+            ).count(),
+            1,
+        )
