@@ -1,5 +1,6 @@
 # Initial procurement schema.
 from django.db import migrations, models
+import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
@@ -55,7 +56,7 @@ class Migration(migrations.Migration):
                 ("received_quantity", models.DecimalField(decimal_places=3, default=0, max_digits=14)),
                 ("unit_cost", models.DecimalField(decimal_places=2, max_digits=14)),
                 ("subtotal", models.DecimalField(decimal_places=2, max_digits=14)),
-                ("order", models.ForeignKey(on_delete=models.deletion.CASCADE, related_name="items", to="purchases.purchaseorder")),
+                ("order", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="items", to="purchases.purchaseorder")),
             ],
             options={
                 "db_table": "purchase_order_items",
