@@ -273,3 +273,44 @@ class StockTransferItem(models.Model):
                 name="transfer_item_quantity_positive",
             ),
         ]
+
+
+class StockCount(models.Model):
+    class Status(models.TextChoices):
+        COMPLETED = "COMPLETED", "Completed"
+
+    company_id = models.BigIntegerField(db_index=True)
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="stock_counts")
+    idempotency_key = models.CharField(max_length=100)
+    request_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.COMPLETED)
+    reference = models.CharField(max_length=100, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.BigIntegerField(null=True, blank=True)
+    completed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "stock_counts"
+        ordering = ["-completed_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["company_id", "idempotency_key"], name="unique_stock_count_key"),
+        ]
+        indexes = [
+            models.Index(fields=["company_id", "-completed_at"], name="stock_count_company_date_idx"),
+        ]
+
+
+class StockCountItem(models.Model):
+    stock_count = models.ForeignKey(StockCount, on_delete=models.PROTECT, related_name="items")
+    product_id = models.BigIntegerField(db_index=True)
+    system_quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    counted_quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    variance = models.DecimalField(max_digits=14, decimal_places=3)
+
+    class Meta:
+        db_table = "stock_count_items"
+        constraints = [
+            models.UniqueConstraint(fields=["stock_count", "product_id"], name="unique_stock_count_product"),
+            models.CheckConstraint(condition=Q(system_quantity__gte=0), name="count_system_qty_nonnegative"),
+            models.CheckConstraint(condition=Q(counted_quantity__gte=0), name="count_counted_qty_nonnegative"),
+        ]
