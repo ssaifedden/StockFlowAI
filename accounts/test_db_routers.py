@@ -9,8 +9,11 @@ def model_for(app_label):
     return SimpleNamespace(_meta=SimpleNamespace(app_label=app_label))
 
 
-def instance_from(database):
-    return SimpleNamespace(_state=SimpleNamespace(db=database))
+def instance_from(database, app_label):
+    return SimpleNamespace(
+        _state=SimpleNamespace(db=database),
+        _meta=SimpleNamespace(app_label=app_label),
+    )
 
 
 class StockFlowRouterTests(SimpleTestCase):
@@ -29,27 +32,42 @@ class StockFlowRouterTests(SimpleTestCase):
 
     def test_same_database_relations_are_allowed(self):
         self.assertIs(
-            self.router.allow_relation(instance_from("default"), instance_from("default")),
+            self.router.allow_relation(
+                instance_from("default", "accounts"),
+                instance_from("default", "accounts"),
+            ),
             True,
         )
 
     def test_cross_database_relations_are_rejected(self):
         self.assertIs(
-            self.router.allow_relation(instance_from("default"), instance_from("catalog")),
+            self.router.allow_relation(
+                instance_from("default", "accounts"),
+                instance_from("catalog", "catalog"),
+            ),
             False,
         )
 
-    def test_relation_with_unsaved_instance_is_deferred_to_django(self):
-        persisted_company = instance_from("default")
-        unsaved_user = instance_from(None)
+    def test_unsaved_default_database_instance_can_reference_loaded_default_object(self):
+        persisted_company = instance_from("default", "accounts")
+        unsaved_user = instance_from(None, "accounts")
 
-        self.assertIsNone(self.router.allow_relation(persisted_company, unsaved_user))
-        self.assertIsNone(self.router.allow_relation(unsaved_user, persisted_company))
+        self.assertIs(self.router.allow_relation(persisted_company, unsaved_user), True)
+        self.assertIs(self.router.allow_relation(unsaved_user, persisted_company), True)
 
-    def test_two_unsaved_instances_defer_relation_decision(self):
-        self.assertIsNone(
-            self.router.allow_relation(instance_from(None), instance_from(None))
-        )
+    def test_unsaved_instance_is_not_allowed_to_reference_another_database(self):
+        persisted_company = instance_from("default", "accounts")
+        unsaved_product = instance_from(None, "catalog")
+
+        self.assertIs(self.router.allow_relation(persisted_company, unsaved_product), False)
+
+    def test_two_unsaved_instances_are_compared_by_their_write_routes(self):
+        unsaved_user = instance_from(None, "accounts")
+        unsaved_company = instance_from(None, "accounts")
+        unsaved_product = instance_from(None, "catalog")
+
+        self.assertIs(self.router.allow_relation(unsaved_user, unsaved_company), True)
+        self.assertIs(self.router.allow_relation(unsaved_user, unsaved_product), False)
 
     def test_business_migrations_are_restricted_to_their_database(self):
         for app_label, database in self.router.route_app_labels.items():
