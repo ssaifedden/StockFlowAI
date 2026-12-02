@@ -8,7 +8,7 @@ from .models import Warehouse
 
 
 class WarehouseDetailAPITests(APITestCase):
-    databases = {"inventory"}
+    databases = {"default", "inventory"}
 
     def setUp(self):
         self.user = SimpleNamespace(
