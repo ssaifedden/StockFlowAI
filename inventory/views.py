@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.dateparse import parse_date
 
 from rest_framework import generics, status
 from rest_framework.views import APIView
@@ -17,6 +18,30 @@ from .serializers import (
     StockInSerializer,
 )
 from .services import stock_in, stock_out, stock_adjustment, stock_out_many
+
+
+
+def _positive_int_filter(query_params, name):
+    raw_value = query_params.get(name)
+    if raw_value in (None, ""):
+        return None
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError):
+        raise DRFValidationError({name: "A valid integer is required."})
+    if value < 1:
+        raise DRFValidationError({name: "Value must be greater than zero."})
+    return value
+
+
+def _date_filter(query_params, name):
+    raw_value = query_params.get(name)
+    if raw_value in (None, ""):
+        return None
+    value = parse_date(raw_value)
+    if value is None:
+        raise DRFValidationError({name: "Use the YYYY-MM-DD date format."})
+    return value
 
 
 class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
@@ -80,11 +105,11 @@ class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView)
             )
             .select_related("warehouse")
         )
-        warehouse_id = self.request.query_params.get("warehouse_id")
-        product_id = self.request.query_params.get("product_id")
-        if warehouse_id:
+        warehouse_id = _positive_int_filter(self.request.query_params, "warehouse_id")
+        product_id = _positive_int_filter(self.request.query_params, "product_id")
+        if warehouse_id is not None:
             queryset = queryset.filter(warehouse_id=warehouse_id)
-        if product_id:
+        if product_id is not None:
             queryset = queryset.filter(product_id=product_id)
         return queryset
 
@@ -99,12 +124,20 @@ class StockMovementListAPIView(RolePermissionRequiredMixin, generics.ListAPIView
             company_id=company_id,
             warehouse__company_id=company_id,
         ).select_related("warehouse")
-        warehouse_id = self.request.query_params.get("warehouse_id")
-        product_id = self.request.query_params.get("product_id")
-        if warehouse_id:
+        warehouse_id = _positive_int_filter(self.request.query_params, "warehouse_id")
+        product_id = _positive_int_filter(self.request.query_params, "product_id")
+        date_from = _date_filter(self.request.query_params, "date_from")
+        date_to = _date_filter(self.request.query_params, "date_to")
+        if date_from and date_to and date_from > date_to:
+            raise DRFValidationError({"date_to": "Must be on or after date_from."})
+        if warehouse_id is not None:
             queryset = queryset.filter(warehouse_id=warehouse_id)
-        if product_id:
+        if product_id is not None:
             queryset = queryset.filter(product_id=product_id)
+        if date_from:
+            queryset = queryset.filter(created_at__date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(created_at__date__lte=date_to)
         return queryset
 
 
