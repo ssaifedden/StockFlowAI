@@ -13,6 +13,7 @@ class InventoryTenantConsistencyAPITests(APITestCase):
     def setUp(self):
         user = SimpleNamespace(
             id=10,
+            pk=10,
             company_id=1,
             is_authenticated=True,
         )
