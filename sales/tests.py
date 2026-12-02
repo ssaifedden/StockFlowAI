@@ -145,6 +145,18 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn('items', serializer.errors)
 
+    def test_nonexistent_product_is_rejected(self):
+        data = self.get_valid_data()
+        data["items"][0]["product_id"] = 987654321
+
+        serializer = SalesOrderSerializer(
+            data=data,
+            context={"company_id": 1}
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("items", serializer.errors)
+
     def test_patch_items_replaces_lines_and_recalculates_totals(self):
         order = SalesOrder.objects.using('sales').create(
             company_id=1,
