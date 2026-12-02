@@ -443,3 +443,19 @@ Local verification required:
 `python manage.py migrate --database=sales`
 `python manage.py test sales.tests`
 `python manage.py test`
+
+
+### Stock counts and low-stock monitoring (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration`; local verification pending:
+
+- Added one-shot, company-scoped physical stock counts. A request records system quantity, physical counted quantity, and variance for each product.
+- Count completion and all resulting stock adjustments happen in one Inventory database transaction. Zero variance is recorded without creating a redundant movement.
+- Adjustments create immutable `ADJUSTMENT` stock movements; the count and its item snapshots remain protected audit records.
+- Count requests use company-scoped idempotency keys; retries with the same payload return the original count, while changed payloads are rejected.
+- Added `POST /api/inventory/stock-counts/` and `GET /api/inventory/stock-counts/`, protected by `MANAGE_STOCK` and `VIEW_STOCK`.
+- Added `GET /api/inventory/low-stock/`, showing active-warehouse balances where `minimum_stock > 0` and current quantity is at or below the threshold.
+- Added service tests for positive/negative/zero variance, audit snapshots, idempotency, payload conflicts, and foreign warehouse rejection.
+- Migration: `inventory/0006_stock_counts.py`.
+
+**Verification pending:** run migration checks and Inventory/full test suites locally. Low-stock thresholds currently use the existing `StockBalance.minimum_stock` field; a dedicated threshold-management endpoint can be added in a follow-up if needed.
