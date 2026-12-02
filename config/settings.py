@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     'purchases',
     'reports',
     'auditlog',
+    'healthcheck',
 ]
 
 
