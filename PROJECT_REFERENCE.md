@@ -356,3 +356,5 @@ Implemented on `feat/sales-inventory-integration`:
 - Added seven API regression tests: three inventory filter-validation tests and four sales list-filter/tenant-isolation tests.
 
 **Verification pending:** These changes have been committed, but the project owner must pull and run the suites locally. The previously verified baseline was 126/126. Together with the two pending CRM tenant-spoof tests and these seven new tests, the expected full-suite count is 135, subject to the actual test discovery count.
+
+Verification: locally confirmed by the user on 2026-12-02: `python manage.py test sales.tests` passed 46/46 tests; full `python manage.py test` passed 135/135 tests. Django system check reported no issues.
