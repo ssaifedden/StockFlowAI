@@ -59,13 +59,19 @@ def _inventory_metrics(company_id):
         low_stock_lines=Count("id", filter=Q(minimum_stock__gt=0, quantity__lte=F("minimum_stock"))),
         tracked_products=Count("product_id", distinct=True),
     )
-    product_ids = list(balances.values_list("product_id", flat=True).distinct())
+    # Aggregate warehouse quantities in the Inventory database first. Only
+    # one row per product then crosses into Python for the Catalogue price
+    # lookup, avoiding materializing every warehouse/product balance row.
+    quantities_by_product = list(
+        balances.values("product_id").annotate(total_quantity=Sum("quantity"))
+    )
+    product_ids = [row["product_id"] for row in quantities_by_product]
     prices = dict(Product.objects.using("catalog").filter(
         company_id=company_id, pk__in=product_ids
     ).values_list("id", "purchase_price"))
     stock_value = sum(
-        (row["quantity"] * prices.get(row["product_id"], Decimal("0.00"))
-         for row in balances.values("product_id", "quantity")),
+        (row["total_quantity"] * prices.get(row["product_id"], Decimal("0.00"))
+         for row in quantities_by_product),
         Decimal("0.00"),
     )
     active_warehouses = Warehouse.objects.using("inventory").filter(
