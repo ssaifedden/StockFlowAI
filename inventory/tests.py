@@ -1240,3 +1240,46 @@ class WarehouseDefaultSelectionAPITests(APITestCase):
         )
 
         self.assertNotEqual(first.company_id, second.company_id)
+
+
+class InventoryListFilterTests(APITestCase):
+    databases = {"inventory"}
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        self.user = SimpleNamespace(
+            id=1, pk=1, company_id=1, is_authenticated=True
+        )
+        self.client.force_authenticate(user=self.user)
+        patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.warehouse = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Filter Warehouse", is_default=True
+        )
+
+    def test_stock_balance_rejects_invalid_numeric_filter(self):
+        response = self.client.get(
+            "/api/inventory/stock-balances/?product_id=not-a-number"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("product_id", response.data)
+
+    def test_stock_movement_rejects_invalid_date_filter(self):
+        response = self.client.get(
+            "/api/inventory/stock-movements/?date_from=not-a-date"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("date_from", response.data)
+
+    def test_stock_movement_rejects_reversed_date_range(self):
+        response = self.client.get(
+            "/api/inventory/stock-movements/?date_from=2026-12-02&date_to=2026-12-01"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("date_to", response.data)
