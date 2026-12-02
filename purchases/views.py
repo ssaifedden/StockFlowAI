@@ -406,6 +406,10 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 already_reserved = SupplierReturnItem.objects.using("purchases").filter(
                     goods_receipt_item_id=receipt_item.pk,
                     supplier_return__company_id=company_id,
+                    supplier_return__status__in=[
+                        SupplierReturn.Status.PENDING_APPROVAL,
+                        SupplierReturn.Status.COMPLETED,
+                    ],
                 ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
                 available_to_return = receipt_item.quantity - already_reserved
                 if row["quantity"] > available_to_return:
@@ -516,3 +520,41 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
             supplier_return.save(using="purchases", update_fields=["status", "approved_by", "approved_at"])
             supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
             return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=status.HTTP_200_OK)
+
+
+class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
+    """Cancel a pending supplier return and release its reserved quantities."""
+    permission_map = {"write": "RETURN_PURCHASES"}
+
+    def post(self, request, pk, return_id):
+        with transaction.atomic(using="purchases"):
+            try:
+                supplier_return = SupplierReturn.objects.using("purchases").select_for_update().get(
+                    pk=return_id,
+                    order_id=pk,
+                    company_id=request.user.company_id,
+                )
+            except SupplierReturn.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Supplier return not found.")
+
+            if supplier_return.status == SupplierReturn.Status.CANCELLED:
+                return Response(
+                    PurchaseOrderSupplierReturnAPIView._return_data(supplier_return),
+                    status=status.HTTP_200_OK,
+                )
+            if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
+                raise ValidationError({
+                    "status": "Only pending supplier returns can be cancelled."
+                })
+
+            supplier_return.status = SupplierReturn.Status.CANCELLED
+            supplier_return.save(using="purchases", update_fields=["status"])
+
+        supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(
+            pk=supplier_return.pk
+        )
+        return Response(
+            PurchaseOrderSupplierReturnAPIView._return_data(supplier_return),
+            status=status.HTTP_200_OK,
+        )
