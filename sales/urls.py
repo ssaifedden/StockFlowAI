@@ -5,9 +5,15 @@ from .views import (
     SalesOrderDetailAPIView,
     SalesOrderConfirmAPIView,
     SalesOrderCancelAPIView,
+    SalesInvoiceCreateAPIView,
+    SalesInvoiceListAPIView,
+    InvoicePaymentCreateAPIView,
 )
 
 urlpatterns = [
+    path('invoices/', SalesInvoiceListAPIView.as_view(), name='sales-invoice-list'),
+    path('orders/<int:pk>/invoice/', SalesInvoiceCreateAPIView.as_view(), name='sales-invoice-create'),
+    path('invoices/<int:pk>/payments/', InvoicePaymentCreateAPIView.as_view(), name='sales-invoice-payment-create'),
     path(
         'orders/',
         SalesOrderListCreateAPIView.as_view(),
