@@ -436,9 +436,11 @@ class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
         idempotency_key = str(request.data.get("idempotency_key", "")).strip()
         if not idempotency_key or len(idempotency_key) > 100:
             raise ValidationError({"idempotency_key": "A unique key of 1-100 characters is required."})
+        reference = str(request.data.get("reference", ""))[:100]
         received_at_raw = request.data.get("received_at")
+        received_at_was_supplied = received_at_raw not in (None, "")
         received_at = timezone.now()
-        if received_at_raw:
+        if received_at_was_supplied:
             try:
                 received_at = timezone.datetime.fromisoformat(str(received_at_raw).replace("Z", "+00:00"))
                 if timezone.is_naive(received_at):
@@ -458,7 +460,14 @@ class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
                 company_id=company_id, idempotency_key=idempotency_key
             ).first()
             if previous:
-                if previous.invoice_id != invoice.pk or previous.amount != amount or previous.method != method:
+                payload_mismatch = (
+                    previous.invoice_id != invoice.pk
+                    or previous.amount != amount
+                    or previous.method != method
+                    or previous.reference != reference
+                    or (received_at_was_supplied and previous.received_at != received_at)
+                )
+                if payload_mismatch:
                     raise ValidationError({"idempotency_key": "This key was already used for another payment."})
                 return Response(self.payment_data(previous), status=status.HTTP_200_OK)
             if invoice.status not in (SalesInvoice.Status.ISSUED, SalesInvoice.Status.PARTIALLY_PAID):
@@ -471,7 +480,7 @@ class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
                 invoice=invoice,
                 amount=amount,
                 method=method,
-                reference=str(request.data.get("reference", ""))[:100],
+                reference=reference,
                 idempotency_key=idempotency_key,
                 received_at=received_at,
                 recorded_by=request.user.id,
