@@ -644,3 +644,15 @@ If the audit migration is already applied, Django will report no pending migrati
 - Regression tests were added for permission-catalogue completeness, atomic purchase-order creation, supplier-return cancellation/reservation release, and receipt/return listing.
 
 **Verification pending:** apply the new Purchases migration, run the focused tests, then run the complete multi-database test suite. Existing local data-integrity findings (orphan product references and missing company ID 2 in the auth database) are not automatically repaired by application migrations.
+
+### Multi-database integrity audit command (2026-12-02)
+
+Added `python manage.py audit_multidb_integrity`, a read-only management command that checks:
+- Company IDs on company-scoped rows against the canonical `default` database.
+- Cross-database product, customer, supplier, warehouse, sales-order, purchase-order, invoice, and payment references.
+- Tenant ownership where a source company can be resolved.
+- Missing references are reported as FAIL (never silently skipped), and the command exits non-zero when integrity issues exist.
+
+The command does not create companies, rewrite IDs, delete records, or otherwise repair data. Use it first as a diagnostic. Existing orphaned historical references must be investigated and repaired only through an explicit, separately reviewed data-recovery plan.
+
+The latest regression additions for inactive categories and nonexistent product IDs have been committed but still require execution in the project owner's local environment. No local Django test run is claimed for those newest changes.
