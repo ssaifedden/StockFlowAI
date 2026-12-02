@@ -253,3 +253,9 @@ With the existing 94-test suite passing, the next priority is to harden Sales â†
 - Added recovery coverage for a missing active default warehouse: the order remains pending and succeeds after the warehouse is restored.
 - Added recovery coverage for insufficient stock: no partial deduction occurs, the order remains pending, and retry succeeds after stock is replenished.
 - These are newly committed tests and must be run locally before marking them verified. Expected targeted suite count has increased by four from the last reported 64 tests.
+
+
+### Retry-test correction (2026-12-02)
+- The first local run of the 68 targeted tests exposed two incorrect test expectations, not a production regression: the retry mocks returned `None` instead of executing the real Inventory service, so no stock movement occurred on retry.
+- Updated both retry tests so the first attempt raises a temporary validation error and the second attempt calls the real `stock_out_many` / `stock_in_many` service. This now verifies the actual stock mutation and retry behavior.
+- The corrected tests are committed but require another local run before verification.
