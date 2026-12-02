@@ -583,3 +583,12 @@ If the audit migration is already applied, Django will report no pending migrati
 - Added migration `purchases.0005_alter_goodsreceipt_status` to align the historical GoodsReceipt status choices with the current model (`PENDING_APPROVAL`, `COMPLETED`; default `COMPLETED`).
 - This resolves the model-state drift reported by `makemigrations purchases --dry-run`; apply it on the `purchases` database with `python manage.py migrate --database=purchases`.
 - Local migration application and the full suite remain to be verified.
+
+
+### Login token-rotation concurrency hardening (2026-12-02)
+
+- Login now locks the authenticated account row in the `default` database before rotating its DRF token. This serializes concurrent login requests for the same account and prevents a delete/create race against the one-token-per-user constraint.
+- The account's active state is rechecked after acquiring the row lock. If the account was disabled or removed between credential authentication and token creation, login returns the same generic 401 response used for invalid credentials and does not issue a token.
+- Token deletion and creation explicitly target the `default` database and remain inside one database transaction.
+
+**Local verification pending:** run `python manage.py test accounts.tests` and the full `python manage.py test` suite after pulling this commit.
