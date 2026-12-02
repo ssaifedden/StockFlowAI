@@ -602,3 +602,12 @@ If the audit migration is already applied, Django will report no pending migrati
 - Added regression tests proving changed references and changed explicitly supplied timestamps are rejected without duplicating or altering the recorded payment.
 
 **Local verification pending:** run `python manage.py test sales.tests` and then `python manage.py test`.
+
+
+### Inventory report aggregation optimization (2026-12-02)
+
+- The inventory summary now aggregates on-hand quantity by product inside the Inventory database before fetching current purchase prices from Catalogue.
+- This preserves the existing estimated purchase-cost valuation while reducing the number of balance rows materialized in Python from one per warehouse/product to one per product.
+- Added a regression test covering the same product held across multiple warehouses and confirming the combined estimated value.
+
+**Local verification pending:** run `python manage.py test reports.tests` and the full `python manage.py test` suite.
