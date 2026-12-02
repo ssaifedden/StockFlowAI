@@ -1,4 +1,11 @@
 from django.db import transaction
+from decimal import Decimal
+from datetime import date
+from django.utils import timezone
+from rest_framework.views import APIView
+from rest_framework.exceptions import NotFound
+from catalog.models import Product
+from crm.models import Customer
 from django.utils.dateparse import parse_date
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import generics, filters, status
@@ -8,7 +15,7 @@ from rest_framework.response import Response
 from accounts.permissions import RolePermissionRequiredMixin
 from inventory.models import StockOperation, Warehouse
 from inventory.services import stock_out_many, stock_in_many
-from .models import SalesOrder, SalesOrderItem
+from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
 from .services import validate_order_transition
 
@@ -271,3 +278,220 @@ class SalesOrderConfirmAPIView(SalesOrderStatusAPIView):
 
 class SalesOrderCancelAPIView(SalesOrderStatusAPIView):
     target_status = SalesOrder.Status.CANCELLED
+
+
+
+class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
+    """Issue an immutable invoice snapshot from a confirmed sales order."""
+    permission_map = {"write": "MANAGE_INVOICES"}
+
+    def post(self, request, pk):
+        company_id = request.user.company_id
+        due_date_raw = request.data.get("due_date")
+        due_date = None
+        if due_date_raw:
+            due_date = parse_date(str(due_date_raw))
+            if due_date is None:
+                raise ValidationError({"due_date": "Use YYYY-MM-DD."})
+        with transaction.atomic(using="sales"):
+            try:
+                order = SalesOrder.objects.using("sales").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except SalesOrder.DoesNotExist:
+                raise NotFound("Sales order not found.")
+            existing = SalesInvoice.objects.using("sales").filter(
+                company_id=company_id, order_id=order.pk
+            ).first()
+            if existing:
+                return Response(self.serialize_invoice(existing), status=status.HTTP_200_OK)
+            if order.status != SalesOrder.Status.CONFIRMED:
+                raise ValidationError({"status": "Only confirmed sales orders can be invoiced."})
+
+            customer = Customer.objects.using("crm").filter(
+                pk=order.customer_id, company_id=company_id
+            ).first()
+            if customer is None:
+                raise ValidationError({"customer": "The order customer could not be found for this company."})
+
+            sequence, _ = InvoiceSequence.objects.using("sales").get_or_create(
+                company_id=company_id, defaults={"last_number": 0}
+            )
+            sequence = InvoiceSequence.objects.using("sales").select_for_update().get(pk=sequence.pk)
+            sequence.last_number += 1
+            sequence.save(using="sales", update_fields=["last_number"])
+            invoice_number = f"INV-{timezone.localdate():%Y}-{sequence.last_number:06d}"
+
+            order_items = list(SalesOrderItem.objects.using("sales").filter(order_id=order.pk))
+            products = {
+                p.pk: p for p in Product.objects.using("catalog").filter(
+                    company_id=company_id, pk__in=[line.product_id for line in order_items]
+                )
+            }
+            missing = [line.product_id for line in order_items if line.product_id not in products]
+            if missing:
+                raise ValidationError({"products": f"Products missing from company catalogue: {missing}"})
+
+            invoice = SalesInvoice.objects.using("sales").create(
+                company_id=company_id,
+                order=order,
+                customer_id=customer.pk,
+                invoice_number=invoice_number,
+                status=SalesInvoice.Status.ISSUED,
+                currency="MAD",
+                customer_name=customer.name,
+                customer_email=customer.email,
+                issue_date=timezone.localdate(),
+                due_date=due_date,
+                subtotal=order.subtotal,
+                discount=order.discount,
+                tax_total=Decimal("0.00"),
+                total=order.total,
+                amount_paid=Decimal("0.00"),
+                notes=order.notes,
+                issued_at=timezone.now(),
+                created_by=request.user.id,
+            )
+            SalesInvoiceItem.objects.using("sales").bulk_create([
+                SalesInvoiceItem(
+                    invoice=invoice,
+                    product_id=line.product_id,
+                    product_name=products[line.product_id].name,
+                    sku=products[line.product_id].sku,
+                    quantity=line.quantity,
+                    unit_price=line.unit_price,
+                    subtotal=line.subtotal,
+                )
+                for line in order_items
+            ])
+        invoice = SalesInvoice.objects.using("sales").prefetch_related("items").get(pk=invoice.pk)
+        return Response(self.serialize_invoice(invoice), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def serialize_invoice(invoice):
+        return {
+            "id": invoice.pk,
+            "order_id": invoice.order_id,
+            "invoice_number": invoice.invoice_number,
+            "status": invoice.status,
+            "currency": invoice.currency,
+            "customer_id": invoice.customer_id,
+            "customer_name": invoice.customer_name,
+            "customer_email": invoice.customer_email,
+            "issue_date": invoice.issue_date,
+            "due_date": invoice.due_date,
+            "subtotal": invoice.subtotal,
+            "discount": invoice.discount,
+            "tax_total": invoice.tax_total,
+            "total": invoice.total,
+            "amount_paid": invoice.amount_paid,
+            "outstanding_balance": invoice.total - invoice.amount_paid,
+            "items": [
+                {
+                    "product_id": item.product_id,
+                    "product_name": item.product_name,
+                    "sku": item.sku,
+                    "quantity": item.quantity,
+                    "unit_price": item.unit_price,
+                    "subtotal": item.subtotal,
+                }
+                for item in invoice.items.all()
+            ],
+        }
+
+
+class SalesInvoiceListAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"read": "VIEW_INVOICES"}
+
+    def get(self, request):
+        invoices = SalesInvoice.objects.using("sales").filter(
+            company_id=request.user.company_id
+        ).prefetch_related("items").order_by("-created_at")
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            if status_filter not in {value for value, _ in SalesInvoice.Status.choices}:
+                raise ValidationError({"status": "Unsupported invoice status."})
+            invoices = invoices.filter(status=status_filter)
+        return Response([
+            SalesInvoiceCreateAPIView.serialize_invoice(invoice)
+            for invoice in invoices[:200]
+        ])
+
+
+class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "RECORD_INVOICE_PAYMENTS"}
+
+    def post(self, request, pk):
+        try:
+            amount = Decimal(str(request.data.get("amount")))
+        except Exception:
+            raise ValidationError({"amount": "A valid decimal amount is required."})
+        if not amount.is_finite() or amount <= 0 or amount.as_tuple().exponent < -2:
+            raise ValidationError({"amount": "Amount must be positive with at most two decimal places."})
+        method = request.data.get("method")
+        if method not in {value for value, _ in InvoicePayment.Method.choices}:
+            raise ValidationError({"method": "Unsupported payment method."})
+        idempotency_key = str(request.data.get("idempotency_key", "")).strip()
+        if not idempotency_key or len(idempotency_key) > 100:
+            raise ValidationError({"idempotency_key": "A unique key of 1-100 characters is required."})
+        received_at_raw = request.data.get("received_at")
+        received_at = timezone.now()
+        if received_at_raw:
+            try:
+                received_at = timezone.datetime.fromisoformat(str(received_at_raw).replace("Z", "+00:00"))
+                if timezone.is_naive(received_at):
+                    received_at = timezone.make_aware(received_at)
+            except (TypeError, ValueError):
+                raise ValidationError({"received_at": "Use an ISO-8601 datetime."})
+
+        company_id = request.user.company_id
+        with transaction.atomic(using="sales"):
+            try:
+                invoice = SalesInvoice.objects.using("sales").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except SalesInvoice.DoesNotExist:
+                raise NotFound("Invoice not found.")
+            previous = InvoicePayment.objects.using("sales").filter(
+                company_id=company_id, idempotency_key=idempotency_key
+            ).first()
+            if previous:
+                if previous.invoice_id != invoice.pk or previous.amount != amount or previous.method != method:
+                    raise ValidationError({"idempotency_key": "This key was already used for another payment."})
+                return Response(self.payment_data(previous), status=status.HTTP_200_OK)
+            if invoice.status not in (SalesInvoice.Status.ISSUED, SalesInvoice.Status.PARTIALLY_PAID):
+                raise ValidationError({"status": "Payments can only be recorded against issued, unpaid invoices."})
+            outstanding = invoice.total - invoice.amount_paid
+            if amount > outstanding:
+                raise ValidationError({"amount": f"Payment exceeds outstanding balance ({outstanding})."})
+            payment = InvoicePayment.objects.using("sales").create(
+                company_id=company_id,
+                invoice=invoice,
+                amount=amount,
+                method=method,
+                reference=str(request.data.get("reference", ""))[:100],
+                idempotency_key=idempotency_key,
+                received_at=received_at,
+                recorded_by=request.user.id,
+            )
+            invoice.amount_paid += amount
+            invoice.status = (
+                SalesInvoice.Status.PAID
+                if invoice.amount_paid == invoice.total
+                else SalesInvoice.Status.PARTIALLY_PAID
+            )
+            invoice.save(using="sales", update_fields=["amount_paid", "status"])
+        return Response(self.payment_data(payment), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def payment_data(payment):
+        return {
+            "id": payment.pk,
+            "invoice_id": payment.invoice_id,
+            "amount": payment.amount,
+            "method": payment.method,
+            "reference": payment.reference,
+            "idempotency_key": payment.idempotency_key,
+            "received_at": payment.received_at,
+            "recorded_by": payment.recorded_by,
+        }
