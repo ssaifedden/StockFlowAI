@@ -455,7 +455,7 @@ class PurchaseOrderAPITests(APITestCase):
         self.assertEqual(balance.quantity, Decimal("1.000"))
         self.assertEqual(
             StockMovement.objects.using("inventory").filter(
-                reference="SUPPLIER-RETURN:PR-CRASH-001"
+                reference__startswith="SUPPLIER-RETURN:PR-CRASH-001:"
             ).count(),
             1,
         )
