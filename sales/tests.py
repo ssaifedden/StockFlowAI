@@ -1319,7 +1319,7 @@ class SalesOrderListFilterTests(APITestCase):
 
 
 class SalesInvoiceAndPaymentAPITests(SalesReferenceFixtureMixin, APITestCase):
-    databases = {"sales", "catalog", "crm"}
+    databases = {"default", "sales", "catalog", "crm"}
 
     def setUp(self):
         from unittest.mock import patch
