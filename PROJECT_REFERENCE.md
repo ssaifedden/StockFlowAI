@@ -265,3 +265,8 @@ With the existing 94-test suite passing, the next priority is to harden Sales â†
 - Added a confirmation recovery test that simulates the saga gap where Inventory has already committed the stock deduction but the Sales order is still `CONFIRMATION_PENDING`. Retrying confirmation must finalize the order without a second deduction.
 - Added the equivalent cancellation recovery test: Inventory stock restoration already exists while the Sales order remains `CANCELLATION_PENDING`; retry must finalize cancellation without restoring stock twice.
 - These tests exercise the stable per-order idempotency keys through the Sales API. They are committed but pending local execution.
+
+
+### Idempotency-test import fix (2026-12-02)
+- The first local run of the 70 targeted tests exposed two test-only `NameError` errors: `StockMovement` was referenced by the new Sales API tests but not imported in `sales/tests.py`.
+- Added the missing import. No production behavior was changed. The corrected suite is pending local rerun.
