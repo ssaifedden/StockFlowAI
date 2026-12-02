@@ -220,7 +220,11 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current next step
 
-With the existing 94-test suite passing, the next priority is to harden Sales ↔ Inventory integration. Implemented in the current branch: cancellation can restore stock for a product deactivated after confirmation, while retaining product existence and company-ownership checks. Added Inventory service tests and a Sales API integration test for this case; these new tests are pending local execution. Next: test retry after Inventory failures, repeated confirmation/cancellation requests, mismatched idempotency payloads, missing default warehouse, insufficient stock, and recovery of the original warehouse. Then review concurrent confirm/cancel behavior and immutable order items after confirmation.
+The project owner has now confirmed **103/103 tests passing locally** on 2026-12-02 (`python manage.py test`, 5.789s, no Django system-check issues).
+
+Concurrency review identified a stale-instance deletion race: DRF could load a draft order, then a concurrent request could move the database row into confirmation while the delete handler still checked the stale in-memory status. The delete path now opens a Sales transaction, re-reads the order with `select_for_update()`, verifies that the current database status is still DRAFT, and only then deletes it. A regression test simulates the stale-instance scenario and verifies the pending order remains in the database.
+
+The new deletion-lock fix and regression test have been committed to `feat/sales-inventory-integration` and are **pending local test execution**. Next, pull and run the Sales tests and full suite. After that, add true concurrent-request tests (separate DB connections/threads against PostgreSQL) for simultaneous confirmation, simultaneous cancellation, and confirm-versus-cancel; also review order-item immutability and stale updates. Existing idempotency tests verify sequential retries, not every real concurrent interleaving.
 
 
 ### Additional test-fixture fixes (2026-12-02)
