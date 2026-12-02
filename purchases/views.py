@@ -346,7 +346,7 @@ class SupplierReturnInputSerializer(serializers.Serializer):
 
 
 class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
-    """Return previously received goods to the supplier and deduct stock safely."""
+    """Create a supplier return request; inventory changes only after approval."""
     permission_map = {"write": "RETURN_PURCHASES"}
 
     def post(self, request, pk):
@@ -398,46 +398,21 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
             if len(receipt_items) != len(rows):
                 raise ValidationError({"items": "Every return line must belong to a goods receipt for this purchase order."})
 
-            stock_quantities = {}
             return_lines = []
             for row in rows:
                 receipt_item = receipt_items[row["goods_receipt_item_id"]]
                 if receipt_item.receipt.warehouse_id != payload["warehouse_id"]:
-                    raise ValidationError({"warehouse_id": "Goods must be returned to the warehouse from which they were received."})
-                already_returned = SupplierReturnItem.objects.using("purchases").filter(
+                    raise ValidationError({"warehouse_id": "Goods must be returned from the warehouse where they were received."})
+                already_reserved = SupplierReturnItem.objects.using("purchases").filter(
                     goods_receipt_item_id=receipt_item.pk,
                     supplier_return__company_id=company_id,
                 ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
-                available_to_return = receipt_item.quantity - already_returned
+                available_to_return = receipt_item.quantity - already_reserved
                 if row["quantity"] > available_to_return:
                     raise ValidationError({
                         "items": f"Return quantity exceeds unreturned received quantity for {receipt_item.product_name} ({available_to_return} remaining)."
                     })
-                stock_quantities[receipt_item.product_id] = (
-                    stock_quantities.get(receipt_item.product_id, Decimal("0.000")) + row["quantity"]
-                )
                 return_lines.append((receipt_item, row["quantity"]))
-
-            stock_items = [
-                {"product_id": product_id, "quantity": quantity}
-                for product_id, quantity in sorted(stock_quantities.items())
-            ]
-            return_key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
-            inventory_key = f"supplier-return-{company_id}-{return_key_digest[:40]}"
-            from inventory.services import stock_out_many
-            from django.core.exceptions import ValidationError as DjangoValidationError
-            try:
-                stock_out_many(
-                    company_id=company_id,
-                    warehouse_id=payload["warehouse_id"],
-                    items=stock_items,
-                    idempotency_key=inventory_key,
-                    created_by=request.user.id,
-                    reference=f"SUPPLIER-RETURN:{payload['return_number']}:{request_hash[:16]}",
-                    notes=payload["reason"],
-                )
-            except DjangoValidationError as exc:
-                raise ValidationError({"inventory": exc.messages})
 
             supplier_return = SupplierReturn.objects.using("purchases").create(
                 company_id=company_id,
@@ -447,6 +422,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 reason=payload["reason"],
                 idempotency_key=payload["idempotency_key"],
                 request_hash=request_hash,
+                status=SupplierReturn.Status.PENDING_APPROVAL,
                 created_by=request.user.id,
             )
             SupplierReturnItem.objects.using("purchases").bulk_create([
@@ -474,6 +450,8 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
             "status": supplier_return.status,
             "idempotency_key": supplier_return.idempotency_key,
             "created_by": supplier_return.created_by,
+            "approved_by": supplier_return.approved_by,
+            "approved_at": supplier_return.approved_at,
             "created_at": supplier_return.created_at,
             "items": [
                 {
@@ -485,3 +463,56 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 for item in supplier_return.items.all()
             ],
         }
+
+
+class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "APPROVE_PURCHASE_RETURNS"}
+
+    def post(self, request, pk, return_id):
+        with transaction.atomic(using="purchases"):
+            try:
+                supplier_return = SupplierReturn.objects.using("purchases").select_for_update().get(
+                    pk=return_id, order_id=pk, company_id=request.user.company_id
+                )
+            except SupplierReturn.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Supplier return not found.")
+
+            if supplier_return.status == SupplierReturn.Status.COMPLETED:
+                return Response(PurchaseOrderSupplierReturnAPIView._return_data(
+                    SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+                ), status=status.HTTP_200_OK)
+            if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
+                raise ValidationError({"status": "Only pending supplier returns can be approved."})
+
+            lines = list(supplier_return.items.using("purchases").all().order_by("product_id"))
+            quantities = {}
+            for line in lines:
+                quantities[line.product_id] = quantities.get(line.product_id, Decimal("0.000")) + line.quantity
+            inventory_items = [
+                {"product_id": product_id, "quantity": quantity}
+                for product_id, quantity in sorted(quantities.items())
+            ]
+            key_digest = hashlib.sha256(supplier_return.idempotency_key.encode("utf-8")).hexdigest()
+            inventory_key = f"supplier-return-{supplier_return.company_id}-{key_digest[:40]}"
+            from inventory.services import stock_out_many
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                stock_out_many(
+                    company_id=supplier_return.company_id,
+                    warehouse_id=supplier_return.warehouse_id,
+                    items=inventory_items,
+                    idempotency_key=inventory_key,
+                    created_by=request.user.id,
+                    reference=f"SUPPLIER-RETURN:{supplier_return.return_number}:{supplier_return.request_hash[:16]}",
+                    notes=supplier_return.reason,
+                )
+            except DjangoValidationError as exc:
+                raise ValidationError({"inventory": exc.messages})
+
+            supplier_return.status = SupplierReturn.Status.COMPLETED
+            supplier_return.approved_by = request.user.id
+            supplier_return.approved_at = timezone.now()
+            supplier_return.save(using="purchases", update_fields=["status", "approved_by", "approved_at"])
+            supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+            return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=status.HTTP_200_OK)
