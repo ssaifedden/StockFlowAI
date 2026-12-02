@@ -240,3 +240,5 @@ Start by diagnosing the Inventory test fixture mismatch. Review the Inventory te
 - Accounts logout test user now includes `pk`.
 - CreateUserSerializer password-policy test now initializes the serializer with input data, ensuring `initial_data` exists before directly invoking `validate_password()`.
 - These are test-only fixture corrections. They have been committed but are pending local test verification; do not consider the suite passing until the user runs it against the pulled branch.
+
+- Latest full-suite run: 94 tests, 92 passed and 2 errored. Both remaining errors were in `crm/test_tenant_ownership.py`: its authenticated `SimpleNamespace` lacked `pk`, triggering DRF `UserRateThrottle`. Added `pk=10` to that fixture in commit `e58f65c`; rerun full suite after pulling to verify.
