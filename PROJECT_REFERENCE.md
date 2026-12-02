@@ -405,3 +405,19 @@ Implemented on `feat/sales-inventory-integration` (local verification pending):
 Permission required: `RECEIVE_PURCHASES`. Assign it to the appropriate role before using the endpoint. The purchase database migration `0002_goods_receipts` must be applied.
 
 **Verification pending:** The last user-confirmed full suite was 145/145 before this goods-receipt batch. Run `python manage.py migrate --database=purchases`, `python manage.py makemigrations --check --dry-run purchases`, `python manage.py test purchases.tests`, and `python manage.py test` locally before treating this feature as verified.
+
+
+### Supplier returns (2026-12-02)
+
+Implemented on `feat/sales-inventory-integration` (local verification pending):
+
+- Added `SupplierReturn` and `SupplierReturnItem` audit records and migration `0003_supplier_returns`.
+- Added `POST /api/purchases/orders/<id>/returns/`, protected by `RETURN_PURCHASES`.
+- Returns are created against previously posted goods-receipt lines, not merely ordered quantities. The service checks the remaining unreturned quantity and requires the original receipt warehouse.
+- Inventory is deducted through `stock_out_many`, so stock insufficiency is rejected atomically and movements are traceable to the supplier return.
+- Deterministic idempotency prevents duplicate stock deductions on retries; reuse of a key with different request data is rejected.
+- Added tests for return posting, idempotent retry, over-return rejection, and original-warehouse enforcement.
+
+Assign `RETURN_PURCHASES` to the appropriate roles before enabling the endpoint. Apply migration `0003_supplier_returns` after `0002_goods_receipts`.
+
+**Verification pending:** Last user-confirmed full suite was 148/148 before supplier returns. Run `python manage.py makemigrations --check --dry-run purchases`, `python manage.py migrate --database=purchases`, `python manage.py test purchases.tests`, and `python manage.py test` locally.
