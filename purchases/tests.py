@@ -131,3 +131,23 @@ class PurchaseOrderAPITests(APITestCase):
         )
         response = self.client.get(f"/api/purchases/orders/{order.pk}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+    def test_approved_order_can_be_cancelled_before_receipt(self):
+        created = self.client.post("/api/purchases/orders/", self.create_payload(), format="json")
+        order_id = created.data["id"]
+        self.client.post(f"/api/purchases/orders/{order_id}/submit/")
+        self.client.post(f"/api/purchases/orders/{order_id}/approve/")
+        cancelled = self.client.post(f"/api/purchases/orders/{order_id}/cancel/")
+        self.assertEqual(cancelled.status_code, status.HTTP_200_OK, cancelled.data)
+        self.assertEqual(cancelled.data["status"], PurchaseOrder.Status.CANCELLED)
+
+    def test_received_order_cannot_be_cancelled(self):
+        order = PurchaseOrder.objects.using("purchases").create(
+            company_id=1, supplier_id=self.supplier.pk, order_number="PO-RECEIVED-001",
+            order_date=date(2026, 12, 2), status=PurchaseOrder.Status.RECEIVED,
+        )
+        response = self.client.post(f"/api/purchases/orders/{order.pk}/cancel/")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        order.refresh_from_db(using="purchases")
+        self.assertEqual(order.status, PurchaseOrder.Status.RECEIVED)
