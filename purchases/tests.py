@@ -1,0 +1,134 @@
+from decimal import Decimal
+from datetime import date
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.test import TestCase
+from rest_framework.test import APITestCase
+from rest_framework import status
+
+from catalog.models import Category, Product
+from crm.models import Supplier
+from .models import PurchaseOrder, PurchaseOrderItem
+from .serializers import PurchaseOrderSerializer
+
+
+class PurchaseOrderSerializerTests(TestCase):
+    databases = {"purchases", "catalog", "crm"}
+
+    def setUp(self):
+        self.supplier = Supplier.objects.using("crm").create(company_id=1, name="Local Supplier")
+        category = Category.objects.using("catalog").create(company_id=1, name="Raw Materials")
+        self.product = Product.objects.using("catalog").create(
+            company_id=1, category=category, name="Steel", sku="STEEL-01",
+            purchase_price=Decimal("12.00"), selling_price=Decimal("20.00"),
+        )
+
+    def payload(self):
+        return {
+            "supplier_id": self.supplier.pk,
+            "order_number": "PO-2026-001",
+            "order_date": "2026-12-02",
+            "expected_delivery_date": "2026-12-10",
+            "discount": "2.00",
+            "items": [{"product_id": self.product.pk, "quantity": "3.000", "unit_cost": "10.00"}],
+        }
+
+    def test_create_order_snapshots_product_and_calculates_totals(self):
+        serializer = PurchaseOrderSerializer(data=self.payload(), context={"company_id": 1})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        order = serializer.save(company_id=1, created_by=7)
+        line = order.items.using("purchases").get()
+        self.assertEqual(order.subtotal, Decimal("30.00"))
+        self.assertEqual(order.total, Decimal("28.00"))
+        self.assertEqual(line.product_name, "Steel")
+        self.assertEqual(line.sku, "STEEL-01")
+
+    def test_supplier_from_another_company_is_rejected(self):
+        other = Supplier.objects.using("crm").create(company_id=2, name="Private Supplier")
+        payload = self.payload()
+        payload["supplier_id"] = other.pk
+        serializer = PurchaseOrderSerializer(data=payload, context={"company_id": 1})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("supplier_id", serializer.errors)
+
+    def test_product_from_another_company_is_rejected(self):
+        other_category = Category.objects.using("catalog").create(company_id=2, name="Other Category")
+        other_product = Product.objects.using("catalog").create(
+            company_id=2, category=other_category, name="Private Item", sku="PRIVATE-01",
+            purchase_price=Decimal("1.00"), selling_price=Decimal("2.00"),
+        )
+        payload = self.payload()
+        payload["items"][0]["product_id"] = other_product.pk
+        serializer = PurchaseOrderSerializer(data=payload, context={"company_id": 1})
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("items", serializer.errors)
+
+    def test_discount_cannot_exceed_subtotal(self):
+        payload = self.payload()
+        payload["discount"] = "31.00"
+        serializer = PurchaseOrderSerializer(data=payload, context={"company_id": 1})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.assertRaises(Exception):
+            serializer.save(company_id=1, created_by=7)
+
+
+class PurchaseOrderAPITests(APITestCase):
+    databases = {"purchases", "catalog", "crm"}
+
+    def setUp(self):
+        self.user = SimpleNamespace(id=7, pk=7, company_id=1, is_authenticated=True)
+        self.client.force_authenticate(user=self.user)
+        permission_patch = patch("accounts.permissions.HasRolePermission.has_permission", return_value=True)
+        permission_patch.start()
+        self.addCleanup(permission_patch.stop)
+        self.supplier = Supplier.objects.using("crm").create(company_id=1, name="API Supplier")
+        category = Category.objects.using("catalog").create(company_id=1, name="API Category")
+        self.product = Product.objects.using("catalog").create(
+            company_id=1, category=category, name="API Product", sku="API-PO-01",
+            purchase_price=Decimal("5.00"), selling_price=Decimal("9.00"),
+        )
+
+    def create_payload(self):
+        return {
+            "supplier_id": self.supplier.pk,
+            "order_number": "PO-API-001",
+            "order_date": "2026-12-02",
+            "items": [{"product_id": self.product.pk, "quantity": "2.000", "unit_cost": "5.00"}],
+        }
+
+    def test_create_and_list_orders_are_company_scoped(self):
+        response = self.client.post("/api/purchases/orders/", self.create_payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        PurchaseOrder.objects.using("purchases").create(
+            company_id=2, supplier_id=999, order_number="PO-OTHER-001", order_date=date(2026, 12, 2)
+        )
+        listing = self.client.get("/api/purchases/orders/")
+        self.assertEqual(listing.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(listing.data), 1)
+        self.assertEqual(listing.data[0]["company_id"], 1)
+
+    def test_request_cannot_spoof_company_id(self):
+        payload = self.create_payload()
+        payload["company_id"] = 999
+        response = self.client.post("/api/purchases/orders/", payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["company_id"], 1)
+
+    def test_submit_then_approve_records_actor(self):
+        response = self.client.post("/api/purchases/orders/", self.create_payload(), format="json")
+        order_id = response.data["id"]
+        submitted = self.client.post(f"/api/purchases/orders/{order_id}/submit/")
+        self.assertEqual(submitted.status_code, status.HTTP_200_OK, submitted.data)
+        self.assertEqual(submitted.data["status"], PurchaseOrder.Status.SUBMITTED)
+        approved = self.client.post(f"/api/purchases/orders/{order_id}/approve/")
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.data)
+        self.assertEqual(approved.data["status"], PurchaseOrder.Status.APPROVED)
+        self.assertEqual(approved.data["approved_by"], 7)
+
+    def test_other_company_order_is_hidden(self):
+        order = PurchaseOrder.objects.using("purchases").create(
+            company_id=2, supplier_id=999, order_number="PO-PRIVATE-001", order_date=date(2026, 12, 2)
+        )
+        response = self.client.get(f"/api/purchases/orders/{order.pk}/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
