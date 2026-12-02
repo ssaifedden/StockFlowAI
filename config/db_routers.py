@@ -22,6 +22,10 @@ class StockFlowRouter:
         if app_label in self.route_app_labels:
             return db == self.route_app_labels[app_label]
 
+        # Audit events belong to the core database only.
+        if app_label == 'auditlog':
+            return db == 'default'
+
         if db in self.route_app_labels.values():
             return False
 
