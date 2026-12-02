@@ -22,4 +22,7 @@ urlpatterns = [
 
     # Procurement Service
     path('api/purchases/', include('purchases.urls')),
+
+    # Reporting and analytics
+    path('api/reports/', include('reports.urls')),
 ]
