@@ -1283,3 +1283,124 @@ class InventoryListFilterTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("date_to", response.data)
+
+
+
+# =====================================================
+# WAREHOUSE STOCK TRANSFER SERVICE TESTS
+# =====================================================
+
+class StockTransferServiceTests(CatalogProductFixtureMixin, TestCase):
+    databases = {"inventory", "catalog"}
+
+    def setUp(self):
+        from .services import transfer_stock
+        self.transfer_stock = transfer_stock
+        self.create_catalog_products()
+        self.source = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Transfer Source", is_default=True
+        )
+        self.destination = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Transfer Destination"
+        )
+        self.balance = StockBalance.objects.using("inventory").create(
+            company_id=1,
+            warehouse=self.source,
+            product_id=self.product_1.id,
+            quantity=Decimal("25.000"),
+        )
+
+    def test_transfer_moves_stock_and_creates_paired_movements(self):
+        transfer, created = self.transfer_stock(
+            company_id=1,
+            source_warehouse_id=self.source.id,
+            destination_warehouse_id=self.destination.id,
+            items=[{"product_id": self.product_1.id, "quantity": "7.500"}],
+            idempotency_key="transfer-001",
+            reference="Internal replenishment",
+        )
+        self.assertTrue(created)
+        self.balance.refresh_from_db(using="inventory")
+        destination_balance = StockBalance.objects.using("inventory").get(
+            warehouse=self.destination, product_id=self.product_1.id
+        )
+        self.assertEqual(self.balance.quantity, Decimal("17.500"))
+        self.assertEqual(destination_balance.quantity, Decimal("7.500"))
+        self.assertEqual(transfer.items.count(), 1)
+        movements = StockMovement.objects.using("inventory").filter(
+            reference__startswith=f"TRANSFER-{transfer.id}-"
+        )
+        self.assertEqual(movements.count(), 2)
+        self.assertEqual(
+            set(movements.values_list("movement_type", flat=True)),
+            {"IN", "OUT"},
+        )
+
+    def test_transfer_retry_is_idempotent_and_does_not_move_stock_twice(self):
+        kwargs = dict(
+            company_id=1,
+            source_warehouse_id=self.source.id,
+            destination_warehouse_id=self.destination.id,
+            items=[{"product_id": self.product_1.id, "quantity": "5.000"}],
+            idempotency_key="transfer-retry",
+        )
+        first, created_first = self.transfer_stock(**kwargs)
+        second, created_second = self.transfer_stock(**kwargs)
+        self.assertTrue(created_first)
+        self.assertFalse(created_second)
+        self.assertEqual(first.pk, second.pk)
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("20.000"))
+        self.assertEqual(StockMovement.objects.using("inventory").count(), 2)
+
+    def test_transfer_rejects_reusing_key_with_different_payload(self):
+        kwargs = dict(
+            company_id=1,
+            source_warehouse_id=self.source.id,
+            destination_warehouse_id=self.destination.id,
+            idempotency_key="transfer-conflict",
+        )
+        self.transfer_stock(
+            **kwargs,
+            items=[{"product_id": self.product_1.id, "quantity": "5.000"}],
+        )
+        with self.assertRaises(ValidationError):
+            self.transfer_stock(
+                **kwargs,
+                items=[{"product_id": self.product_1.id, "quantity": "6.000"}],
+            )
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("20.000"))
+        self.assertEqual(StockMovement.objects.using("inventory").count(), 2)
+
+    def test_insufficient_stock_rolls_back_transfer_completely(self):
+        with self.assertRaises(ValidationError):
+            self.transfer_stock(
+                company_id=1,
+                source_warehouse_id=self.source.id,
+                destination_warehouse_id=self.destination.id,
+                items=[{"product_id": self.product_1.id, "quantity": "30.000"}],
+                idempotency_key="transfer-insufficient",
+            )
+        self.balance.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance.quantity, Decimal("25.000"))
+        self.assertFalse(
+            StockTransfer.objects.using("inventory").filter(
+                idempotency_key="transfer-insufficient"
+            ).exists()
+        )
+        self.assertEqual(StockMovement.objects.using("inventory").count(), 0)
+
+    def test_transfer_rejects_warehouse_from_another_company(self):
+        foreign = Warehouse.objects.using("inventory").create(
+            company_id=2, name="Foreign Warehouse"
+        )
+        with self.assertRaises(ValidationError):
+            self.transfer_stock(
+                company_id=1,
+                source_warehouse_id=self.source.id,
+                destination_warehouse_id=foreign.id,
+                items=[{"product_id": self.product_1.id, "quantity": "1.000"}],
+                idempotency_key="transfer-foreign",
+            )
+        self.assertEqual(StockMovement.objects.using("inventory").count(), 0)
