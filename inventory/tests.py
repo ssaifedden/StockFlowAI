@@ -978,6 +978,61 @@ class StockInManyServiceTest(CatalogProductFixtureMixin, TestCase):
         self.assertEqual(balance.quantity, Decimal('7.000'))
         self.assertEqual(StockMovement.objects.using('inventory').count(), 1)
 
+    def test_stock_in_many_can_restore_stock_for_inactive_owned_product(self):
+        from .services import stock_in_many
+
+        Product.objects.using("catalog").filter(
+            pk=self.product_1.id
+        ).update(is_active=False)
+
+        with self.assertRaises(ValidationError):
+            stock_in_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=[{"product_id": self.product_1.id, "quantity": "2.000"}],
+                idempotency_key="TEST-INACTIVE-STOCK-IN-REJECT",
+            )
+
+        operation, movements, created = stock_in_many(
+            company_id=1,
+            warehouse_id=self.warehouse.id,
+            items=[{"product_id": self.product_1.id, "quantity": "2.000"}],
+            idempotency_key="TEST-INACTIVE-STOCK-IN-RESTORE",
+            allow_inactive_products=True,
+        )
+
+        self.assertTrue(created)
+        self.assertEqual(len(movements), 1)
+        balance = StockBalance.objects.using("inventory").get(
+            warehouse=self.warehouse, product_id=self.product_1.id
+        )
+        self.assertEqual(balance.quantity, Decimal("2.000"))
+
+    def test_stock_in_many_still_rejects_inactive_product_from_another_company(self):
+        from .services import stock_in_many
+
+        other_category = Category.objects.using("catalog").create(
+            company_id=2, name="Inactive Other Company Category"
+        )
+        other_product = Product.objects.using("catalog").create(
+            company_id=2,
+            category=other_category,
+            name="Inactive Other Company Product",
+            sku="INACTIVE-OTHER-001",
+            purchase_price=Decimal("1.00"),
+            selling_price=Decimal("2.00"),
+            is_active=False,
+        )
+
+        with self.assertRaises(ValidationError):
+            stock_in_many(
+                company_id=1,
+                warehouse_id=self.warehouse.id,
+                items=[{"product_id": other_product.id, "quantity": "2.000"}],
+                idempotency_key="TEST-INACTIVE-CROSS-COMPANY",
+                allow_inactive_products=True,
+            )
+
     def test_stock_in_many_rejects_duplicate_products(self):
         from .services import stock_in_many
 
