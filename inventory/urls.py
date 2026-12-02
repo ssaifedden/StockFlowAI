@@ -8,7 +8,8 @@ from .views import (
     StockInAPIView,
     StockOutAPIView,
     StockAdjustmentAPIView,
-    StockOutManyAPIView
+    StockOutManyAPIView,
+    StockTransferListCreateAPIView
 )
 
 
