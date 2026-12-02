@@ -1,0 +1,236 @@
+# StockFlowAI — Project Reference
+
+> Living project reference. Update this document whenever a feature is completed, tested, redesigned, or added.
+> Last updated: 2026-12-02
+
+## 1. Project vision
+
+StockFlowAI is a web-based business management platform for small and medium-sized businesses. Its core purpose is to centralize day-to-day commercial operations in one system:
+
+- Manage companies, users, roles, and permissions.
+- Maintain a product catalogue and product categories.
+- Track warehouse stock, stock balances, and stock movements.
+- Manage customers and customer-related information.
+- Create and manage sales orders, calculate totals, and coordinate sales with inventory.
+- Provide a foundation for future invoicing, reporting, and business analytics.
+
+The intended result is a secure, multi-company application in which each company can manage its own data and authorized users can perform only the operations allowed by their roles.
+
+## 2. Main technical direction
+
+- Backend: Python, Django, Django REST Framework.
+- Database: PostgreSQL.
+- Data access: Django ORM with multiple database aliases.
+- API style: REST endpoints.
+- Authentication and authorization: custom user/account model, company context, role-based permissions.
+- Frontend: planned as a separate implementation phase; the backend/API is being completed first.
+
+### Current database aliases
+
+The project has used these Django database aliases:
+
+| Alias | Responsibility |
+|---|---|
+| `default` | Core/default Django data and account-related data, according to router configuration |
+| `catalog` | Product catalogue and categories |
+| `inventory` | Warehouses, stock balances, stock movements, stock operations |
+| `crm` | Customer records |
+| `sales` | Sales orders and order items |
+
+The domains are separated across databases. Cross-database references are represented by scalar IDs (for example, `product_id`, `customer_id`, and `company_id`) rather than ordinary cross-database foreign keys. Services must validate those references against the owning database.
+
+## 3. Main business domains
+
+### Accounts and security
+- Company-aware users.
+- Roles and permissions, including roles such as ADMIN, MANAGER, and EMPLOYEE.
+- API access must be scoped to the authenticated user's company.
+- Permission names already used in the Sales API include `VIEW_SALES` and `MANAGE_SALES`.
+
+### Catalogue
+- Product and category management.
+- Products belong to a company and category.
+- Product records include fields such as name, SKU, purchase price, selling price, and active state.
+- Product IDs are referenced by Inventory and Sales.
+
+### Inventory
+- Warehouses are company-scoped and can be marked as the default warehouse.
+- Stock balances are tracked by company, warehouse, and product.
+- Stock movements preserve the history of stock-in, stock-out, and adjustment operations.
+- Service functions include `stock_in`, `stock_out`, `stock_adjustment`, `stock_out_many`, and the recently added `stock_in_many`.
+- Product ownership/active-state validation is performed against the `catalog` database.
+- Multi-item stock operations use idempotency keys to avoid applying the same logical operation more than once.
+
+### CRM
+- Customer records are company-scoped.
+- Sales validates customer references against the CRM database.
+
+### Sales
+- `SalesOrder` stores company, customer, order number, status, subtotal, discount, total, notes, creator, and timestamps.
+- `SalesOrderItem` stores product ID, quantity, unit price, and line subtotal.
+- Order totals are calculated using decimal arithmetic and currency precision of two decimal places.
+- Order numbers are unique within a company.
+- Sales APIs are company-scoped and use role permissions.
+
+## 4. Sales ↔ Inventory integration
+
+The current implementation coordinates Sales order lifecycle changes with Inventory using a retryable saga-style workflow. The databases are separate, so a single atomic database transaction cannot cover both domains.
+
+### Sales order statuses
+
+- `DRAFT`
+- `CONFIRMATION_PENDING`
+- `CONFIRMED`
+- `CANCELLATION_PENDING`
+- `CANCELLED`
+
+### Intended lifecycle
+
+**Confirm an order**
+1. A draft order moves to `CONFIRMATION_PENDING`.
+2. Sales requests a multi-item stock deduction through Inventory.
+3. Inventory records the operation and stock movements.
+4. When Inventory succeeds, Sales moves the order to `CONFIRMED`.
+5. If the cross-service operation fails, the pending state remains available for retry/reconciliation.
+
+**Cancel an order**
+- A draft order can move directly to `CANCELLED`; no stock is returned because no stock was deducted.
+- A confirmed order moves to `CANCELLATION_PENDING`.
+- Inventory receives a stock-in operation to restore the quantities.
+- On success, Sales moves the order to `CANCELLED`.
+
+### Idempotency and warehouse handling
+
+The current code uses deterministic operation keys:
+- `sales-order-{order_id}-confirm-v1`
+- `sales-order-{order_id}-cancel-v1`
+
+The confirmation operation uses the company's active default warehouse. Cancellation looks up the warehouse used by the original confirmation movement so stock is returned to that same warehouse.
+
+Important: pending states make failures recoverable, but retry behavior, concurrent requests, and partial-failure scenarios still require thorough tests before this workflow is considered production-ready.
+
+## 5. Work completed / present in the inspected code
+
+The following items were verified in the `feat/sales-inventory-integration` branch during this update:
+
+- Sales order model includes the five lifecycle statuses listed above.
+- Sales order and item models include company/order constraints, non-negative monetary checks, and positive quantity checks.
+- Sales total calculation rounds each line to two decimal places before summing and validates discounts.
+- Sales service defines allowed status transitions.
+- Sales API views scope order queries by the authenticated user's company.
+- Sales status endpoint coordinates order confirmation/cancellation with Inventory.
+- Inventory service validates product existence, active state, and company ownership against the `catalog` database.
+- Inventory includes a multi-item stock-in service with operation idempotency and stock movement creation.
+- Inventory includes multi-item stock-out integration used by Sales.
+- Tests exist for Inventory and Sales service/API behavior.
+
+This section records code presence, not a claim that every feature has passed its tests.
+
+## 6. Current test status — needs fixing
+
+The latest test output supplied during the project discussion reported:
+
+- 61 tests executed.
+- 27 errors.
+- The run ended with `FAILED (errors=27)`.
+
+Two recurring error groups were identified from that output:
+
+### A. Inventory product fixtures / validation
+Several Inventory tests fail in `validate_product_belongs_to_company()` with:
+
+`Product not found, inactive, or does not belong to this company.`
+
+The validator queries `Product` on the `catalog` database and checks product ID, company ID, and active state. The Inventory test setup creates catalogue products, but the failing calls use product ID 1. The exact fixture/ID/DB setup mismatch must be diagnosed before changing production validation logic.
+
+### B. Sales API test user and DRF throttling
+Several Sales API tests fail because DRF throttling accesses `request.user.pk`, while the test user is a `types.SimpleNamespace` without a `pk` attribute.
+
+Inspect the Sales test authentication helper/setup and throttle configuration. Prefer a realistic authenticated test user or a test-only throttle override where appropriate. Do not weaken production throttling just to make tests pass.
+
+### Recommended debugging order
+1. Inspect Inventory test fixtures and the catalogue product validator together.
+2. Fix and run Inventory tests independently.
+3. Inspect Sales API test user setup and DRF throttle behavior.
+4. Fix and run Sales tests independently.
+5. Run both test modules together.
+6. Only then run the full project test suite.
+
+Useful local commands (PowerShell):
+
+```powershell
+cd C:\Users\user\StockFlowAI
+.\.venv\Scripts\Activate.ps1
+
+python manage.py test inventory.tests
+python manage.py test sales.tests
+python manage.py test inventory.tests sales.tests
+python manage.py test
+```
+
+Do not record tests as passing until the actual command output confirms it.
+
+## 7. Remaining work and suggested roadmap
+
+### Priority 1 — Stabilize the current integration
+- [ ] Resolve Inventory test fixture/product-ID validation errors.
+- [ ] Resolve Sales test user/throttle errors without weakening production security.
+- [ ] Verify all existing Inventory and Sales tests pass.
+- [ ] Add tests for retrying confirmation after an Inventory failure.
+- [ ] Add tests for retrying cancellation after an Inventory failure.
+- [ ] Add tests for repeated requests and idempotency (no duplicate stock movements).
+- [ ] Add tests for missing default warehouse, insufficient stock, inactive products, and cross-company product references.
+- [ ] Review concurrency/race conditions around simultaneous confirm/cancel requests.
+- [ ] Run the complete backend test suite.
+
+### Priority 2 — Complete backend functionality
+- [ ] Review all API endpoints, serializers, permissions, validation, and database routing.
+- [ ] Ensure every company-scoped endpoint prevents cross-company access.
+- [ ] Verify database migrations and constraints across all database aliases.
+- [ ] Add consistent API error responses and useful validation messages.
+- [ ] Add API documentation and representative request/response examples.
+- [ ] Review audit/history requirements for important business operations.
+
+### Priority 3 — Frontend
+- [ ] Define the user journeys and dashboard layout.
+- [ ] Build authentication and company-aware navigation.
+- [ ] Build catalogue, inventory, CRM, and sales screens.
+- [ ] Connect the frontend to the REST API.
+- [ ] Test workflows from the perspective of a real user, including permissions and validation errors.
+
+### Priority 4 — Business features and delivery
+- [ ] Complete invoicing and sales-document workflows.
+- [ ] Add dashboards and operational reports.
+- [ ] Add search, filtering, pagination, and export where needed.
+- [ ] Add deployment configuration, environment-variable handling, logging, backups, and production security review.
+- [ ] Prepare user documentation and the academic PFA report/UML diagrams.
+
+These are roadmap items, not claims that the features are already implemented. Prioritize them with the supervisor's requirements and the actual project scope.
+
+## 8. Development workflow and collaboration rules
+
+- Work incrementally: one feature or one clearly defined bug at a time.
+- Explain the purpose and design decision before asking for implementation.
+- The project owner applies and runs local code changes; review the resulting code/output together.
+- Do not claim local tests were run unless their output is available.
+- Do not merge or overwrite branches without explicit approval.
+- Update this reference whenever project scope, architecture, implementation status, or test status changes.
+- Keep completed, in-progress, blocked, and planned work clearly distinguished.
+
+## 9. Environment notes
+
+Previously reported development environment:
+- Python 3.15.2
+- Django 6.1.3
+- Django REST Framework 3.18.3
+- psycopg 3.3.9
+- PostgreSQL
+- Virtual environment: `.venv`
+
+Re-check installed versions in the active environment if dependency or compatibility issues arise.
+
+---
+
+## 10. Current next step
+
+Start by diagnosing the Inventory test fixture mismatch. Review the Inventory test `setUp()` and `create_catalog_products()` alongside `validate_product_belongs_to_company()`. Make the smallest justified correction, run `python manage.py test inventory.tests`, and update the test-status section with the real result.
