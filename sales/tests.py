@@ -639,12 +639,18 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         from unittest.mock import patch
         from django.core.exceptions import ValidationError as DjangoValidationError
 
+        from sales.views import stock_out_many as real_stock_out_many
+        attempts = {"count": 0}
+
+        def fail_once_then_run_stock_out(**kwargs):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise DjangoValidationError("Temporary inventory failure")
+            return real_stock_out_many(**kwargs)
+
         with patch(
             "sales.views.stock_out_many",
-            side_effect=[
-                DjangoValidationError("Temporary inventory failure"),
-                None,
-            ],
+            side_effect=fail_once_then_run_stock_out,
         ) as stock_out_mock:
             first_request = self.factory.post(
                 f'/api/sales/orders/{self.order.id}/confirm/'
@@ -687,12 +693,18 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         )
         self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
 
+        from sales.views import stock_in_many as real_stock_in_many
+        attempts = {"count": 0}
+
+        def fail_once_then_run_stock_in(**kwargs):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise DjangoValidationError("Temporary inventory failure")
+            return real_stock_in_many(**kwargs)
+
         with patch(
             "sales.views.stock_in_many",
-            side_effect=[
-                DjangoValidationError("Temporary inventory failure"),
-                None,
-            ],
+            side_effect=fail_once_then_run_stock_in,
         ) as stock_in_mock:
             first_request = self.factory.post(
                 f'/api/sales/orders/{self.order.id}/cancel/'
