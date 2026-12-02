@@ -16,6 +16,16 @@ PERMISSION_CATALOG = {
     "MANAGE_SUPPLIERS": "Create, update, and deactivate supplier records.",
     "VIEW_SALES": "View sales orders.",
     "MANAGE_SALES": "Create, update, confirm, and cancel sales orders.",
+    "VIEW_INVOICES": "View sales invoices and invoice reports.",
+    "MANAGE_INVOICES": "Issue invoices from confirmed sales orders.",
+    "RECORD_INVOICE_PAYMENTS": "Record and review invoice payment transactions.",
+    "VIEW_PURCHASES": "View purchase orders, goods receipts, and supplier returns.",
+    "MANAGE_PURCHASES": "Create, update, submit, and cancel purchase orders.",
+    "APPROVE_PURCHASES": "Approve submitted purchase orders.",
+    "RECEIVE_PURCHASES": "Record supplier goods receipts and increase stock.",
+    "RETURN_PURCHASES": "Create supplier return requests.",
+    "APPROVE_PURCHASE_RETURNS": "Approve supplier returns and deduct returned stock.",
+    "VIEW_AUDIT_LOGS": "View company-scoped audit events.",
 }
 
 
