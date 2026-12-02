@@ -265,3 +265,80 @@ Expected full-suite count: 123 tests (120 previously verified + 3 new tests).
 ### CRM tenant ownership regression coverage (2026-12-02)
 
 Added two API regression tests to verify that customer and supplier creation ignore a client-supplied `company_id` and persist the authenticated user's company instead. These tests are committed and **pending local execution**. Expected CRM suite: 20 tests; expected full backend suite: 128 tests.
+
+## 11. Expanded professional product scope
+
+The project owner has authorized expanding StockFlowAI beyond the initial catalogue, inventory, CRM, and sales scope. The following is the target product scope for a polished small/medium-business ERP-style application. Items below are **planned**, not implemented, until code and tests are added.
+
+### 11.1 Procurement and purchasing
+- Supplier directory and supplier contact/business details.
+- Purchase requests and purchase orders with draft, submitted, approved, partially received, received, and cancelled states where appropriate.
+- Purchase order lines, quantities, unit costs, discounts, and totals.
+- Goods receipt workflow that increases inventory through the Inventory service; receiving must be idempotent and traceable to the purchase order.
+- Partial deliveries, backorders, supplier lead times, and purchase history.
+- Supplier returns / purchase credit notes as a later phase.
+- Permission controls for creating, approving, receiving, and cancelling purchases.
+
+### 11.2 Invoicing and payments
+- Sales invoices generated from eligible sales orders, with immutable invoice line snapshots.
+- Configurable invoice numbering per company and financial year; no reuse of issued invoice numbers.
+- Draft, issued, partially paid, paid, overdue, and cancelled/credited lifecycle states, with controlled transitions.
+- Payment recording, payment methods, payment references, due dates, and outstanding balances.
+- Credit notes and sales returns in a later phase, linked to the original invoice.
+- Company identity and configurable tax fields/rates, currency, payment terms, and invoice footer.
+- Moroccan business identifiers and MAD defaults can be supported as configurable company settings. Final tax wording, invoice fields, and numbering rules must be validated against the business's accountant and applicable regulations before production use.
+
+### 11.3 Inventory and warehouse maturity
+- Warehouse-to-warehouse transfers with source/destination movements and safe two-sided processing.
+- Stock counts and controlled stock adjustments with reasons and audit history.
+- Low-stock thresholds and reorder suggestions.
+- Batch/lot and expiry tracking only if required by the intended businesses.
+- Stock valuation reports (for example, weighted average cost) only after the costing policy is explicitly selected.
+- Inventory movement ledger and traceability from purchase receipt and sales fulfilment.
+
+### 11.4 Reporting and analytics
+- Sales by period, product, customer, and status.
+- Purchases by period and supplier.
+- Revenue, discounts, tax, receivables, and payment collection summaries.
+- Stock on hand, stock movement, low-stock, and stock valuation reports.
+- Customer balances and supplier balances.
+- Date filters, company/warehouse filters, pagination, and export limits.
+- Dashboard KPI endpoints should aggregate from domain services/read models and enforce tenant scoping; avoid expensive unbounded queries.
+
+### 11.5 Exports and documents
+- PDF invoice, credit note, purchase order, and goods-receipt documents.
+- Excel exports for filtered sales, purchases, inventory, customers, and suppliers.
+- Consistent document templates, company branding, timestamps, currency formatting, and generated document references.
+- Validate export permissions, row limits, and formula-injection safety for spreadsheet exports.
+
+### 11.6 Platform quality and operations
+- Audit trail for security-sensitive and financially significant actions.
+- In-app notifications for low stock, pending approvals, overdue invoices, and failed cross-domain operations.
+- Centralized API schema (OpenAPI/Swagger), consistent error format, filtering, pagination, and API versioning policy.
+- Role/permission matrix and least-privilege defaults.
+- Structured logging, health/readiness checks, backup/restore procedure, environment-based settings, and production deployment documentation.
+- Automated tests for tenant isolation, authorization, state transitions, idempotency, concurrency, and end-to-end business workflows.
+
+## 12. Expanded implementation roadmap
+
+Recommended dependency order; deliver each phase with migrations, API endpoints, permissions, tests, and documentation before moving to the next.
+
+1. **Foundation and hardening:** finish CRM tenant tests, account/role lifecycle review, permission matrix, database constraints/migrations, consistent validation/errors, and API documentation baseline.
+2. **Procurement:** purchase orders and lines, supplier validation, approval permissions, goods receipts, and idempotent Inventory stock-in integration.
+3. **Invoicing and payments:** invoice snapshots and numbering, issue/cancel/credit lifecycle, payment records, balances, and reconciliation with Sales.
+4. **Inventory maturity:** warehouse transfers, stock counts, reorder thresholds, and traceability.
+5. **Reports and dashboard:** tenant-safe aggregate endpoints and KPI definitions, with query/performance tests.
+6. **PDF/Excel documents:** reusable templates and safe exports for invoices, purchases, and reports.
+7. **Platform readiness:** audit log, notifications, observability, backup/restore, deployment/security review, and complete regression suite.
+8. **Frontend and delivery:** build screens against the stable documented API; prepare UML, architecture diagrams, PFA report, demo scenarios, and presentation.
+
+### Scope and architecture rules
+
+- Preserve the existing database-per-domain approach unless a documented technical review justifies a change.
+- Cross-database references remain scalar IDs; validate ownership in the owning domain service.
+- Do not use distributed database transactions. Use explicit pending states, idempotency keys, retryable workflows, and reconciliation for cross-domain operations.
+- Financial documents must preserve issued snapshots; do not silently recalculate historical invoices when products, customers, or tax settings change.
+- Every list/detail/mutation/export/report endpoint must enforce company isolation and role permissions.
+- Do not add speculative complexity (for example, multi-currency accounting, payroll, manufacturing, or lot tracking) without a real requirement.
+- Treat this roadmap as the approved direction, while confirming legally sensitive invoice/tax rules with the project owner and a qualified accountant.
+
