@@ -4,6 +4,24 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 
+def create_test_company_table(apps, schema_editor):
+    """Create the externally managed companies table only in isolated test DBs.
+
+    Company is managed outside Django in production. The auth_users table has
+    a real FK to companies, however, so a freshly-created test database needs
+    the referenced table before Django creates auth_users.
+    """
+    connection = schema_editor.connection
+    database_name = connection.settings_dict.get("NAME", "")
+    if not database_name.startswith("test_"):
+        return
+
+    Company = apps.get_model("accounts", "Company")
+    table_name = Company._meta.db_table
+    if table_name not in connection.introspection.table_names():
+        schema_editor.create_model(Company)
+
+
 class Migration(migrations.Migration):
 
     initial = True
