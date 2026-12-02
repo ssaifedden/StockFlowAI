@@ -259,3 +259,9 @@ With the existing 94-test suite passing, the next priority is to harden Sales â†
 - The first local run of the 68 targeted tests exposed two incorrect test expectations, not a production regression: the retry mocks returned `None` instead of executing the real Inventory service, so no stock movement occurred on retry.
 - Updated both retry tests so the first attempt raises a temporary validation error and the second attempt calls the real `stock_out_many` / `stock_in_many` service. This now verifies the actual stock mutation and retry behavior.
 - The corrected tests are committed but require another local run before verification.
+
+
+### Inventory-success / Sales-finalization retry coverage (2026-12-02)
+- Added a confirmation recovery test that simulates the saga gap where Inventory has already committed the stock deduction but the Sales order is still `CONFIRMATION_PENDING`. Retrying confirmation must finalize the order without a second deduction.
+- Added the equivalent cancellation recovery test: Inventory stock restoration already exists while the Sales order remains `CANCELLATION_PENDING`; retry must finalize cancellation without restoring stock twice.
+- These tests exercise the stable per-order idempotency keys through the Sales API. They are committed but pending local execution.
