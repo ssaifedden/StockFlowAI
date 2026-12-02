@@ -232,3 +232,11 @@ Re-check installed versions in the active environment if dependency or compatibi
 ## 10. Current next step
 
 Start by diagnosing the Inventory test fixture mismatch. Review the Inventory test `setUp()` and `create_catalog_products()` alongside `validate_product_belongs_to_company()`. Make the smallest justified correction, run `python manage.py test inventory.tests`, and update the test-status section with the real result.
+
+
+### Additional test-fixture fixes (2026-12-02)
+- CRM API test user now includes `pk` so DRF `UserRateThrottle` can identify authenticated test users.
+- Inventory tenant-isolation and warehouse-detail API test users now include `pk` for the same reason.
+- Accounts logout test user now includes `pk`.
+- CreateUserSerializer password-policy test now initializes the serializer with input data, ensuring `initial_data` exists before directly invoking `validate_password()`.
+- These are test-only fixture corrections. They have been committed but are pending local test verification; do not consider the suite passing until the user runs it against the pulled branch.
