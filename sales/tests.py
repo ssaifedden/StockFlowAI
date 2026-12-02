@@ -1315,3 +1315,112 @@ class SalesOrderListFilterTests(APITestCase):
         response = self.client.get("/api/sales/orders/?customer_id=abc")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("customer_id", response.data)
+
+
+
+class SalesInvoiceAndPaymentAPITests(SalesReferenceFixtureMixin, APITestCase):
+    databases = {"sales", "catalog", "crm"}
+
+    def setUp(self):
+        from unittest.mock import patch
+        self.create_reference_fixtures()
+        self.user = SimpleNamespace(id=7, pk=7, company_id=1, is_authenticated=True)
+        self.client.force_authenticate(user=self.user)
+        patcher = patch("accounts.permissions.HasRolePermission.has_permission", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.order = SalesOrder.objects.using("sales").create(
+            company_id=1,
+            customer_id=self.customer.pk,
+            order_number="SO-INVOICE-001",
+            status=SalesOrder.Status.CONFIRMED,
+            subtotal=Decimal("200.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("200.00"),
+            created_by=7,
+        )
+        SalesOrderItem.objects.using("sales").create(
+            order=self.order,
+            product_id=self.product_1.pk,
+            quantity=Decimal("2.000"),
+            unit_price=Decimal("100.00"),
+            subtotal=Decimal("200.00"),
+        )
+
+    def test_confirmed_order_creates_immutable_invoice_snapshot_once(self):
+        response = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/",
+            {"due_date": "2027-01-15"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["status"], "ISSUED")
+        self.assertEqual(response.data["total"], Decimal("200.00"))
+        self.assertEqual(response.data["items"][0]["product_name"], self.product_1.name)
+
+        Product.objects.using("catalog").filter(pk=self.product_1.pk).update(name="Renamed later")
+        retry = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/",
+            {},
+            format="json",
+        )
+        self.assertEqual(retry.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry.data["invoice_number"], response.data["invoice_number"])
+        self.assertEqual(retry.data["items"][0]["product_name"], "Sales Test Product 1")
+        self.assertEqual(SalesInvoice.objects.using("sales").filter(order=self.order).count(), 1)
+
+    def test_invoice_payments_update_balance_and_are_idempotent(self):
+        invoice_response = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
+        )
+        invoice_id = invoice_response.data["id"]
+        payload = {
+            "amount": "75.00",
+            "method": "BANK_TRANSFER",
+            "reference": "BANK-REF-001",
+            "idempotency_key": "payment-invoice-001",
+        }
+        first = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/", payload, format="json"
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+        invoice = SalesInvoice.objects.using("sales").get(pk=invoice_id)
+        self.assertEqual(invoice.status, SalesInvoice.Status.PARTIALLY_PAID)
+        self.assertEqual(invoice.amount_paid, Decimal("75.00"))
+
+        retry = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/", payload, format="json"
+        )
+        self.assertEqual(retry.status_code, status.HTTP_200_OK)
+        self.assertEqual(InvoicePayment.objects.using("sales").filter(invoice=invoice).count(), 1)
+
+        second = self.client.post(
+            f"/api/sales/invoices/{invoice_id}/payments/",
+            {
+                "amount": "125.00",
+                "method": "CASH",
+                "idempotency_key": "payment-invoice-002",
+            },
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED, second.data)
+        invoice.refresh_from_db(using="sales")
+        self.assertEqual(invoice.status, SalesInvoice.Status.PAID)
+        self.assertEqual(invoice.amount_paid, Decimal("200.00"))
+
+    def test_payment_cannot_exceed_outstanding_balance(self):
+        invoice_response = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
+        )
+        response = self.client.post(
+            f"/api/sales/invoices/{invoice_response.data['id']}/payments/",
+            {
+                "amount": "200.01",
+                "method": "CASH",
+                "idempotency_key": "payment-over-invoice",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        invoice = SalesInvoice.objects.using("sales").get(pk=invoice_response.data["id"])
+        self.assertEqual(invoice.amount_paid, Decimal("0.00"))
