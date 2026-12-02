@@ -133,14 +133,14 @@ This section records code presence, not a claim that every feature has passed it
 Latest project-owner test run on 2026-12-02:
 
 - Accounts suite: **9 tests passed**.
-- Full backend suite: **123 tests passed** (`Ran 123 tests in 12.926s`).
+- Full backend suite: **126 tests passed** (`Ran 126 tests in 11.935s`).
 - Result: **0 failures, 0 errors**.
 - Django system check: no issues.
 - PostgreSQL test databases for `catalog`, `inventory`, `crm`, and `sales` were created and destroyed successfully.
 
 The Sales suite includes retry/recovery behavior, idempotency, stale-instance update/deletion protection, and threaded multi-connection concurrency scenarios for duplicate confirmations, duplicate cancellations, confirm/cancel races, and competing orders for limited stock. Catalogue tests cover cross-company product/category visibility and mutation attempts. Inventory API tests cover warehouse isolation and reject stock operations against another company's warehouse.
 
-These results verify the current automated test suite in the owner's local environment. They do not replace a production deployment review, API documentation, frontend workflow testing, or operational checks such as backups and monitoring.
+The owner also verified Inventory 41/41 and Sales 42/42 before the full run. These results verify the current automated test suite in the owner's local environment. They do not replace a production deployment review, API documentation, frontend workflow testing, or operational checks such as backups and monitoring.
 
 Useful local commands (PowerShell):
 
@@ -157,7 +157,7 @@ python manage.py test
 ### Priority 1 — Backend API and security review
 - [ ] Finish endpoint-by-endpoint review of tenant isolation, permissions, serializers, validation, and error responses.
 - [ ] Review warehouse default-selection behavior and lifecycle edge cases.
-- [ ] Run the new warehouse default-selection regression tests locally (pending).
+- [x] Run the warehouse default-selection regression tests locally (Inventory 41/41; full suite 126/126).
 - [ ] Review account administration, role assignment, and user lifecycle.
 - [ ] Verify migrations and constraints on every database alias from a clean database.
 - [ ] Add API documentation (OpenAPI/Swagger) and representative request/response examples.
@@ -208,7 +208,7 @@ Re-check installed versions in the active environment if dependency or compatibi
 
 ## 10. Current review checkpoint
 
-The Sales ↔ Inventory integration and backend regression suite are verified locally at **120/120 passing tests** as of 2026-12-02.
+The Sales ↔ Inventory integration and backend regression suite are verified locally at **126/126 passing tests** as of 2026-12-02. The latest run also passed Inventory 41/41 and Sales 42/42.
 
 A first-pass code review has inspected:
 - Sales order list/detail/status endpoints and lifecycle coordination.
@@ -253,3 +253,15 @@ Added three focused view tests (committed; **pending local execution**) covering
 - User listing explicitly filters by the authenticated user's company.
 
 Expected full-suite count: 123 tests (120 previously verified + 3 new tests).
+
+
+### Warehouse default-selection safeguards (2026-12-02)
+
+- Warehouse create/update validation prevents a company from having more than one active default warehouse through the API.
+- Serializer validation uses the authenticated tenant context; client-supplied company IDs cannot select another tenant.
+- Regression tests cover duplicate active defaults, promotion of a second warehouse, and independent defaults for different companies.
+- Verified locally: Inventory 41/41 and full backend suite 126/126 passed.
+
+### CRM tenant ownership regression coverage (2026-12-02)
+
+Added two API regression tests to verify that customer and supplier creation ignore a client-supplied `company_id` and persist the authenticated user's company instead. These tests are committed and **pending local execution**. Expected CRM suite: 20 tests; expected full backend suite: 128 tests.
