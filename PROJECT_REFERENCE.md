@@ -611,3 +611,12 @@ If the audit migration is already applied, Django will report no pending migrati
 - Added a regression test covering the same product held across multiple warehouses and confirming the combined estimated value.
 
 **Local verification pending:** run `python manage.py test reports.tests` and the full `python manage.py test` suite.
+
+
+### Multi-database procurement crash-window recovery tests (2026-12-02)
+
+- Added regression coverage that simulates Inventory successfully committing a goods receipt stock-in, followed by a failure before the Purchases transaction can persist its receipt. A retry must reuse the Inventory idempotency operation, create exactly one purchase receipt, and leave exactly one stock movement.
+- Added the equivalent recovery test for supplier-return approval: Inventory stock-out commits, Purchases remains pending after the simulated failure, and retry completes the return without deducting stock twice.
+- These tests exercise the key cross-database saga guarantee: a retry after an Inventory commit must reconcile the Purchases state without duplicating stock movements.
+
+**Local verification pending:** run `python manage.py test purchases.tests` and then `python manage.py test`.
