@@ -103,3 +103,128 @@ class RolePermissionMixinTests(SimpleTestCase):
         view.request = SimpleNamespace(method="GET")
         view.get_permissions()
         self.assertIsNone(view.required_permission)
+
+
+from contextlib import nullcontext
+
+from rest_framework.test import APIRequestFactory
+
+from .views import CreateUserView, UsersListView
+
+
+class AccountAdministrationViewTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.company = SimpleNamespace(id=7)
+        self.admin_user = SimpleNamespace(
+            id=10,
+            pk=10,
+            company_id=7,
+            company=self.company,
+            is_authenticated=True,
+        )
+        self.employee_user = SimpleNamespace(
+            id=11,
+            pk=11,
+            company_id=7,
+            company=self.company,
+            is_authenticated=True,
+        )
+
+    def _create_user_request(self, user, payload=None):
+        request = self.factory.post(
+            "/api/auth/users/create/",
+            payload or {},
+            format="json",
+        )
+        force_authenticate(request, user=user)
+        return request
+
+    @patch("accounts.views.HasRolePermission.has_permission", return_value=True)
+    @patch("accounts.views.CreateUserSerializer")
+    @patch("accounts.views.Role.objects.get")
+    @patch("accounts.views.UserRole.objects.filter")
+    def test_non_admin_cannot_assign_manager_role(
+        self, user_role_filter, role_get, serializer_class, permission
+    ):
+        serializer = serializer_class.return_value
+        serializer.is_valid.return_value = None
+        serializer.validated_data = {
+            "email": "new.manager@example.com",
+            "full_name": "New Manager",
+            "password": "StrongPassword123!",
+            "role": "MANAGER",
+        }
+        user_role_filter.return_value.exists.return_value = False
+
+        request = self._create_user_request(self.employee_user)
+        response = CreateUserView.as_view()(request)
+
+        self.assertEqual(response.status_code, 403)
+        role_get.assert_called_once_with(name="MANAGER")
+
+    @patch("accounts.views.HasRolePermission.has_permission", return_value=True)
+    @patch("accounts.views.CreateUserSerializer")
+    @patch("accounts.views.Role.objects.get")
+    @patch("accounts.views.UserRole.objects.filter")
+    def test_admin_can_assign_manager_role(
+        self, user_role_filter, role_get, serializer_class, permission
+    ):
+        serializer = serializer_class.return_value
+        serializer.is_valid.return_value = None
+        serializer.validated_data = {
+            "email": "new.manager@example.com",
+            "full_name": "New Manager",
+            "password": "StrongPassword123!",
+            "role": "MANAGER",
+        }
+        role = SimpleNamespace(name="MANAGER")
+        role_get.return_value = role
+        user_role_filter.return_value.exists.return_value = True
+        created_user = SimpleNamespace(
+            id=12,
+            email="new.manager@example.com",
+            full_name="New Manager",
+        )
+
+        with patch("accounts.views.transaction.atomic", return_value=nullcontext()):
+            with patch(
+                "accounts.views.User.objects.create_user",
+                return_value=created_user,
+            ) as create_user:
+                with patch("accounts.views.UserRole.objects.create") as assign_role:
+                    request = self._create_user_request(self.admin_user)
+                    response = CreateUserView.as_view()(request)
+
+        self.assertEqual(response.status_code, 201)
+        create_user.assert_called_once_with(
+            email="new.manager@example.com",
+            password="StrongPassword123!",
+            full_name="New Manager",
+            company=self.company,
+        )
+        assign_role.assert_called_once_with(user=created_user, role=role)
+
+    @patch("accounts.views.HasRolePermission.has_permission", return_value=True)
+    @patch("accounts.views.User.objects.filter")
+    def test_users_list_is_scoped_to_authenticated_company(
+        self, user_filter, permission
+    ):
+        user_filter.return_value.values.return_value = [
+            {
+                "id": 11,
+                "email": "employee@example.com",
+                "full_name": "Employee",
+                "is_active": True,
+                "company_id": 7,
+            }
+        ]
+
+        request = self.factory.get("/api/auth/users/")
+        force_authenticate(request, user=self.admin_user)
+        response = UsersListView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        user_filter.assert_called_once_with(company_id=7)
+        self.assertEqual(len(response.data["users"]), 1)
+        self.assertEqual(response.data["users"][0]["company_id"], 7)
