@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from django.test import TestCase, TransactionTestCase, SimpleTestCase
 from django.db import close_old_connections
 from rest_framework.exceptions import ValidationError
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APITestCase, APIRequestFactory, force_authenticate
 from rest_framework import status
 
 from .models import SalesOrder, SalesOrderItem
