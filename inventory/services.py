@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 
 
-def validate_product_belongs_to_company(*, company_id, product_id):
+def validate_product_belongs_to_company(*, company_id, product_id, require_active=True):
     """
     Validate a product reference against the catalog database.
 
@@ -17,16 +17,20 @@ def validate_product_belongs_to_company(*, company_id, product_id):
     """
     from catalog.models import Product
 
-    exists = Product.objects.using("catalog").filter(
+    product_query = Product.objects.using("catalog").filter(
         id=product_id,
         company_id=company_id,
-        is_active=True
-    ).exists()
+    )
+    if require_active:
+        product_query = product_query.filter(is_active=True)
 
-    if not exists:
-        raise ValidationError(
+    if not product_query.exists():
+        message = (
             "Product not found, inactive, or does not belong to this company."
+            if require_active
+            else "Product not found or does not belong to this company."
         )
+        raise ValidationError(message)
 
 
 
@@ -647,9 +651,16 @@ def stock_in_many(
     idempotency_key,
     created_by=None,
     reference="",
-    notes=""
+    notes="",
+    allow_inactive_products=False,
 ):
-    """Add multiple products atomically with idempotent retry support."""
+    """
+    Add multiple products atomically with idempotent retry support.
+
+    allow_inactive_products is reserved for trusted reversals of previously
+    recorded stock deductions (for example, cancelling a confirmed sale).
+    Company ownership is always validated.
+    """
     import hashlib
     import json
     from .models import StockOperation
@@ -718,7 +729,9 @@ def stock_in_many(
 
         for item in normalized_items:
             validate_product_belongs_to_company(
-                company_id=company_id, product_id=item["product_id"]
+                company_id=company_id,
+                product_id=item["product_id"],
+                require_active=not allow_inactive_products,
             )
 
         try:
