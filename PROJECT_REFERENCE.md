@@ -576,3 +576,10 @@ python manage.py test
 ```
 
 If the audit migration is already applied, Django will report no pending migration. The OpenAPI validation may surface incomplete APIView serializers or schema annotations; resolve those warnings before considering the API reference final.
+
+
+### Procurement migration alignment (2026-12-02)
+
+- Added migration `purchases.0005_alter_goodsreceipt_status` to align the historical GoodsReceipt status choices with the current model (`PENDING_APPROVAL`, `COMPLETED`; default `COMPLETED`).
+- This resolves the model-state drift reported by `makemigrations purchases --dry-run`; apply it on the `purchases` database with `python manage.py migrate --database=purchases`.
+- Local migration application and the full suite remain to be verified.
