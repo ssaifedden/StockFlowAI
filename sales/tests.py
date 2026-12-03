@@ -1750,6 +1750,66 @@ class SalesInvoiceAndPaymentAPITests(SalesReferenceFixtureMixin, APITestCase):
         self.assertEqual(invoice.amount_paid, Decimal("30.00"))
         self.assertEqual(InvoicePayment.objects.using("sales").filter(invoice=invoice).count(), 1)
 
+    def test_payment_idempotency_key_cannot_be_reused_for_another_invoice(self):
+        first_invoice_response = self.client.post(
+            f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
+        )
+        first_invoice_id = first_invoice_response.data["id"]
+        first = self.client.post(
+            f"/api/sales/invoices/{first_invoice_id}/payments/",
+            {
+                "amount": "25.00",
+                "method": "CASH",
+                "idempotency_key": "company-wide-payment-key",
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+
+        second_order = SalesOrder.objects.using("sales").create(
+            company_id=1,
+            customer_id=self.customer.pk,
+            order_number="SO-INVOICE-SECOND",
+            status=SalesOrder.Status.CONFIRMED,
+            subtotal=Decimal("100.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("100.00"),
+            created_by=7,
+        )
+        second_invoice = SalesInvoice.objects.using("sales").create(
+            company_id=1,
+            order=second_order,
+            customer_id=self.customer.pk,
+            invoice_number="INV-SECOND-PAYMENT",
+            status=SalesInvoice.Status.ISSUED,
+            currency="MAD",
+            customer_name=self.customer.name,
+            subtotal=Decimal("100.00"),
+            discount=Decimal("0.00"),
+            tax_total=Decimal("0.00"),
+            total=Decimal("100.00"),
+            amount_paid=Decimal("0.00"),
+        )
+        conflict = self.client.post(
+            f"/api/sales/invoices/{second_invoice.pk}/payments/",
+            {
+                "amount": "25.00",
+                "method": "CASH",
+                "idempotency_key": "company-wide-payment-key",
+            },
+            format="json",
+        )
+        self.assertEqual(conflict.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("idempotency_key", conflict.data)
+        second_invoice.refresh_from_db(using="sales")
+        self.assertEqual(second_invoice.amount_paid, Decimal("0.00"))
+        self.assertEqual(
+            InvoicePayment.objects.using("sales").filter(
+                company_id=1, idempotency_key="company-wide-payment-key"
+            ).count(),
+            1,
+        )
+
     def test_payment_cannot_exceed_outstanding_balance(self):
         invoice_response = self.client.post(
             f"/api/sales/orders/{self.order.pk}/invoice/", {}, format="json"
