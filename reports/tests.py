@@ -1,5 +1,8 @@
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
+
+from openpyxl import load_workbook
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -153,3 +156,36 @@ class ReportsAPITests(APITestCase):
         response = self.client.get("/api/reports/sales/overview/?date_from=2026-12-10&date_to=2026-12-01")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("date_to", response.data)
+
+
+    def test_sales_excel_export_excludes_foreign_company_invoices(self):
+        response = self.client.get(
+            "/api/reports/exports/sales.xlsx?date_from=2026-12-01&date_to=2026-12-03"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        workbook = load_workbook(BytesIO(response.content), read_only=True)
+        rows = list(workbook.active.values)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1][0], "RPT-INV-1")
+        self.assertNotIn("RPT-INV-2", [row[0] for row in rows[1:]])
+
+    def test_inventory_excel_export_excludes_foreign_company_stock(self):
+        response = self.client.get("/api/reports/exports/inventory.xlsx")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        workbook = load_workbook(BytesIO(response.content), read_only=True)
+        rows = list(workbook.active.values)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1][0], "Main")
+        self.assertEqual(rows[1][1], 1001)
+        self.assertNotIn(2001, [row[1] for row in rows[1:]])
+
+    def test_purchases_excel_export_excludes_foreign_company_orders(self):
+        response = self.client.get(
+            "/api/reports/exports/purchases.xlsx?date_from=2026-12-01&date_to=2026-12-03"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        workbook = load_workbook(BytesIO(response.content), read_only=True)
+        rows = list(workbook.active.values)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1][0], "RPT-PO-1")
+        self.assertNotIn("RPT-PO-2", [row[0] for row in rows[1:]])
