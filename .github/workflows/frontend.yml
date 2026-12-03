@@ -6,12 +6,14 @@ on:
       - feat/frontend-foundation
       - feat/frontend-catalog-integration
       - feat/frontend-inventory-integration
+      - feat/frontend-crm-integration
       - feat/sales-inventory-integration
       - main
   push:
     branches:
       - feat/frontend-catalog-integration
       - feat/frontend-inventory-integration
+      - feat/frontend-crm-integration
 
 permissions:
   contents: read
