@@ -120,7 +120,27 @@ Expected endpoints:
 - `POST /api/sales/invoices/{id}/payments/`
 - `POST /api/sales/invoices/{id}/void/`
 
-## 7. Browser network checks
+## 7. Purchase orders and goods receipt test
+
+1. Open Purchases and create a draft purchase order for an active supplier with one or more active products.
+2. Confirm the backend-calculated subtotal, discount, and total.
+3. Submit the order, then approve it with a user who has the `APPROVE_PURCHASES` permission.
+4. Receive a partial delivery into an active warehouse; use the purchase-order line IDs and quantities shown in the receiving form.
+5. Confirm the receipt creates inventory stock-in movements and updates received quantities.
+6. Receive the remaining quantities and confirm the order moves to RECEIVED.
+7. Attempt to receive more than the outstanding quantity and confirm the backend rejects it.
+8. Retry a receipt after a simulated network interruption; the UI should reuse the same idempotency key while the receipt modal remains open.
+9. Confirm an order with no receipts can be cancelled, while received orders cannot be cancelled.
+
+Expected endpoints:
+- `GET/POST /api/purchases/orders/`
+- `GET/PATCH/DELETE /api/purchases/orders/{id}/`
+- `POST /api/purchases/orders/{id}/submit/`
+- `POST /api/purchases/orders/{id}/approve/`
+- `POST /api/purchases/orders/{id}/cancel/`
+- `POST /api/purchases/orders/{id}/receive/`
+
+## 8. Browser network checks
 
 In DevTools > Network:
 - API requests should use the same-origin `/api` path in local development.
