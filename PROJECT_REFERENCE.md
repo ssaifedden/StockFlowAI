@@ -288,3 +288,15 @@ python manage.py makemigrations --check --dry-run
 - The assistant can make repository changes through the connected GitHub integration, but local PostgreSQL-backed Django tests must be run by the project owner.
 - Never claim tests passed unless their output is available.
 - Keep implemented, pending verification, and planned work clearly distinguished.
+
+
+## Invoice void workflow
+
+- Added `POST /api/sales/invoices/<invoice_id>/void/`, protected by the dedicated `VOID_INVOICES` permission.
+- Requires a non-empty reason (maximum 1000 characters); the reason is recorded in the AuditEvent metadata.
+- Only unpaid `ISSUED` invoices with no payment records can be voided. Partially paid and paid invoices are rejected until a refund/credit-note workflow exists.
+- Invoice snapshots are retained; only the invoice status changes to `VOID`.
+- The Sales database state transition is row-locked and atomic within the Sales database. Audit storage is in the default database and is intentionally not described as cross-database atomic.
+- Added regression tests for successful void/audit reason, required reason, paid-invoice rejection, and cross-tenant protection.
+- Permission sync adds the permission definition only; administrators must explicitly grant `VOID_INVOICES` to appropriate roles.
+- Local execution of the new invoice-void tests is still required before considering this workflow verified.
