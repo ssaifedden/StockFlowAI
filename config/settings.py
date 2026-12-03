@@ -62,6 +62,26 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+# CORS is an explicit browser-origin allowlist. Token-authenticated API calls
+# do not need cross-origin cookies, so credentials remain disabled.
+_default_dev_cors_origins = (
+    "http://localhost:5173,http://127.0.0.1:5173,"
+    "http://localhost:3000,http://127.0.0.1:3000"
+    if DJANGO_ENV == "development" else ""
+)
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", _default_dev_cors_origins).split(",")
+    if origin.strip()
+]
+CORS_URLS_REGEX = r"^/api/.*$"
+CORS_ALLOW_CREDENTIALS = False
+
+if DJANGO_ENV == "production" and not CORS_ALLOWED_ORIGINS:
+    raise ValueError(
+        "Production requires CORS_ALLOWED_ORIGINS with explicit trusted frontend origins."
+    )
+
 # Only enable this when the reverse proxy is trusted, strips incoming
 # X-Forwarded-Proto headers, and writes its own value.
 if os.getenv("DJANGO_TRUST_PROXY_SSL_HEADER", "False").lower() == "true":
@@ -103,6 +123,7 @@ INSTALLED_APPS = [
 
     # Third-party apps
     'rest_framework',
+    'corsheaders',
     'drf_spectacular',
     'rest_framework.authtoken',
 
@@ -122,6 +143,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
