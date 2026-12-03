@@ -178,36 +178,34 @@ It does not create, update, delete, or repair data. It is a focused integrity au
 
 ## 6. Local verification status
 
-### Verified by the project owner on 2026-12-03
+### Latest verification confirmed by the project owner on 2026-12-03
 
-The owner ran `python manage.py test` and supplied this result:
+The owner pulled the latest branch head and supplied the following local results:
 
-- **215 tests discovered; 215 passed; 0 failures; 0 errors.**
-- Runtime: 11.009 seconds.
-- Django system check: no issues.
+- `python manage.py makemigrations --check --dry-run`: **No changes detected**.
+- `python manage.py test sales.tests`: **57 tests passed**, 0 failures, 0 errors; Django system check clean.
+- `python manage.py test`: **216 tests passed**, 0 failures, 0 errors; runtime 11.000 seconds; Django system check clean.
 - All six test databases (`default`, `catalog`, `inventory`, `crm`, `sales`, `purchases`) were created and destroyed successfully.
 - The logged `Readiness database check failed for alias inventory` traceback is expected output from a health-check test that deliberately mocks an unavailable database; the suite completed with `OK`.
+- `python manage.py audit_multidb_integrity`: **42 checks passed, no integrity issues**. The command ran in read-only mode and reported PASS for all configured company ownership and cross-database reference checks.
 
-The owner also ran `python manage.py audit_multidb_integrity` after cleaning confirmed test-only orphan records and received: **42 checks passed, no integrity issues**.
+Earlier verification, superseded by the results above:
+- Focused Purchases tests: 22/22 passed.
+- Earlier full suites: 213/213 and 215/215 passed.
+- Purchases migration `0006` had already been applied; Django reported no migrations to apply.
 
-Previously supplied local verification:
-- `python manage.py makemigrations --check --dry-run`: no changes detected.
-- Purchases migration `0006` was already applied; Django reported no migrations to apply.
-- The earlier focused Purchases suite passed 22/22 and the earlier full suite passed 213/213. These are superseded by the 215/215 full-suite run above.
+**Verification status:** the latest Sales invoice-void cancellation fix and its regression test are now covered by the supplied 57-test Sales run and 216-test full suite. The current branch's local test and configured integrity-audit checks are green.
 
-**Latest review follow-up:** after the 215-test run, one additional Sales edge-case fix and regression test were committed: a confirmed order with a void invoice may be cancelled, while non-void invoices still block cancellation. This newest test has **not yet been run locally**. Pull the branch and rerun the Sales suite and full suite; expected count is 216, subject to the current test tree.
-
-Recommended commands:
+Recommended repeatable verification commands:
 
 ```powershell
-git pull origin fix/multidb-router-unsaved-relations
 python manage.py makemigrations --check --dry-run
 python manage.py test sales.tests
 python manage.py test
 python manage.py audit_multidb_integrity
 ```
 
-Do not claim the new 216-test state is verified until the owner supplies the output.
+The 42-check integrity audit covers the explicitly configured models and references; it is not a universal scanner for every possible database relationship.
 
 ## 7. Current GitHub review checkpoint
 
