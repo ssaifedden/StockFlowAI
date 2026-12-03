@@ -304,3 +304,25 @@ See `docs/DEPLOYMENT_SECURITY.md` for strict production environment validation, 
 - Added regression tests for successful void/audit reason, required reason, paid-invoice rejection, and cross-tenant protection.
 - Permission sync adds the permission definition only; administrators must explicitly grant `VOID_INVOICES` to appropriate roles.
 - The project owner ran the invoice-void tests (4/4 passed) and then the full suite (230/230 passed) on 2026-12-03. Three role-permission tests and production settings hardening were committed afterward; their local verification is pending.
+
+
+## 11. AI scope and roadmap (planned)
+
+The AI scope is documented separately and is **planned, not implemented**:
+
+- `docs/AI_ROADMAP.md` defines the agreed AI feature priorities, staged delivery plan, data readiness, evaluation, cost approach, security requirements, and PFA MVP.
+- `docs/AI_ARCHITECTURE.md` describes the proposed Django-to-FastAPI boundary, tenant-safe data flow, structured response shape, operational requirements, and open design decisions.
+
+Recommended initial AI MVP:
+1. Stock demand/depletion forecasting for products with sufficient history.
+2. Explainable replenishment recommendations that require user approval.
+3. Sales forecasting with actual-versus-predicted comparison.
+4. A read-only, company-aware Business Assistant using approved permission-filtered data tools.
+
+Advanced candidates include anomaly detection, customer churn risk, supplier intelligence, product profitability, document intelligence, financial insights, and natural-language reporting. These remain stretch goals until data readiness, evaluation results, delivery time, and supervisor scope are confirmed.
+
+Django remains the source of truth for identity, company isolation, permissions, and business writes. AI must not have unrestricted database/SQL access or execute consequential business actions without a separate authorized and explicitly confirmed Django request.
+
+Candidate technologies (FastAPI, Pandas, scikit-learn, Statsmodels, Ollama and a suitable local LLM) are proposals only. Model/runtime selection is not finalized; verify real data suitability, performance, and licenses before implementation.
+
+**Current AI status:** roadmap and design proposal documented; AI service, models, endpoints, and AI frontend are not implemented. Do not report AI features as completed until implementation, tests, model evaluation, security review, and documentation are available.
