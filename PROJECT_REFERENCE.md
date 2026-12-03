@@ -193,7 +193,7 @@ Reviewed the current branch's account/permission layer and the request paths for
 
 - This is a static review of the current branch, not a penetration test or proof against every possible tenant leak. No obvious cross-tenant object-lookup bypass was identified in the reviewed request paths.
 - Tenant isolation is enforced in application querysets and service validation; PostgreSQL row-level security is not configured. Direct database access, future unscoped ORM queries, and background jobs must preserve the same tenant boundary.
-- Add/retain explicit two-company API regression tests for every resource family and every nested/action endpoint (including exports, PDF, payments, receipts, and returns). The existing test suite passing does not by itself prove complete endpoint-by-endpoint isolation.
+- Add/retain explicit two-company API regression tests for every resource family and every nested/action endpoint (including exports, PDF, payments, receipts, and returns). Inventory transfer/count/list and all three Excel export isolation tests have now been added; these new tests are pending local execution.
 - Role and permission definitions are global catalogue records; effective authorization is based on the roles assigned to the authenticated user. Any future role-management API must not permit self-escalation or cross-company assignment.
 - Production security flags are environment-controlled and default to disabled for local development. Before deployment, explicitly configure HTTPS redirect, secure cookies, HSTS (only after HTTPS is verified), allowed hosts, secret management, database least privilege, backups, and trusted proxy handling.
 
@@ -209,12 +209,14 @@ Additional API regression tests have now been committed to the working branch:
 
 Existing tests already cover catalogue category/product list and detail isolation, inventory warehouse list/detail/update/delete and stock-operation ownership, CRM customer/supplier list/detail/update isolation, sales order list/detail/status actions, purchase-order list/detail, report aggregates, and audit-event listing.
 
-**Verification status for these newly added tests:** committed but not yet executed locally. The previously reported 216-test full-suite result predates these additions and must not be interpreted as covering them. Run:
+**Verification status for these newly added tests:** CRM spoofing tests passed locally (21/21), Sales tests passed (58/58), Purchases tests passed (22/22), and the full suite passed (219/219) after the CRM payload correction. The latest Inventory nested/action and Excel export tests were added after that run and are pending local execution. Run:
 
 ```powershell
 python manage.py test crm.tests
 python manage.py test sales.tests
 python manage.py test purchases.tests
+python manage.py test inventory.tests
+python manage.py test reports.tests
 python manage.py test
 ```
 
