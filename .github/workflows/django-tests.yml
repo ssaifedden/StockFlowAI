@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - feat/sales-inventory-integration
+      - feat/frontend-live-dashboard-v2
   push:
     branches:
       - fix/multidb-router-unsaved-relations
