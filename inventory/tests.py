@@ -1480,3 +1480,136 @@ class StockCountServiceTests(CatalogProductFixtureMixin, TestCase):
                 items=[{"product_id": self.product_1.id, "counted_quantity": "1.000"}],
                 idempotency_key="count-foreign",
             )
+
+
+class InventoryNestedTenantIsolationAPITests(CatalogProductFixtureMixin, APITestCase):
+    databases = {"default", "inventory", "catalog"}
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        self.create_catalog_products()
+        self.user = SimpleNamespace(
+            id=301, pk=301, company_id=1, is_authenticated=True
+        )
+        self.client.force_authenticate(user=self.user)
+        permission_patcher = patch(
+            "accounts.permissions.HasRolePermission.has_permission",
+            return_value=True,
+        )
+        permission_patcher.start()
+        self.addCleanup(permission_patcher.stop)
+
+        self.own_source = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Tenant One Source", is_default=True
+        )
+        self.own_destination = Warehouse.objects.using("inventory").create(
+            company_id=1, name="Tenant One Destination"
+        )
+        self.foreign_warehouse = Warehouse.objects.using("inventory").create(
+            company_id=2, name="Tenant Two Warehouse"
+        )
+        self.own_balance = StockBalance.objects.using("inventory").create(
+            company_id=1, warehouse=self.own_source,
+            product_id=self.product_1.pk, quantity=Decimal("20.000"),
+            minimum_stock=Decimal("5.000"),
+        )
+        self.foreign_balance = StockBalance.objects.using("inventory").create(
+            company_id=2, warehouse=self.foreign_warehouse,
+            product_id=98765, quantity=Decimal("90.000"),
+            minimum_stock=Decimal("2.000"),
+        )
+        self.own_movement = StockMovement.objects.using("inventory").create(
+            company_id=1, warehouse=self.own_source, product_id=self.product_1.pk,
+            movement_type="IN", quantity=Decimal("2.000"),
+            quantity_before=Decimal("18.000"), quantity_after=Decimal("20.000"),
+        )
+        self.foreign_movement = StockMovement.objects.using("inventory").create(
+            company_id=2, warehouse=self.foreign_warehouse, product_id=98765,
+            movement_type="IN", quantity=Decimal("90.000"),
+            quantity_before=Decimal("0.000"), quantity_after=Decimal("90.000"),
+        )
+
+        from .models import StockTransfer, StockCount
+        self.own_transfer = StockTransfer.objects.using("inventory").create(
+            company_id=1, source_warehouse=self.own_source,
+            destination_warehouse=self.own_destination,
+            idempotency_key="tenant-one-transfer", request_hash="a" * 64,
+        )
+        self.foreign_transfer = StockTransfer.objects.using("inventory").create(
+            company_id=2, source_warehouse=self.foreign_warehouse,
+            destination_warehouse=Warehouse.objects.using("inventory").create(
+                company_id=2, name="Tenant Two Destination"
+            ),
+            idempotency_key="tenant-two-transfer", request_hash="b" * 64,
+        )
+        self.own_count = StockCount.objects.using("inventory").create(
+            company_id=1, warehouse=self.own_source,
+            idempotency_key="tenant-one-count", request_hash="c" * 64,
+        )
+        self.foreign_count = StockCount.objects.using("inventory").create(
+            company_id=2, warehouse=self.foreign_warehouse,
+            idempotency_key="tenant-two-count", request_hash="d" * 64,
+        )
+
+    def test_stock_balance_and_movement_lists_exclude_foreign_company_rows(self):
+        balances = self.client.get("/api/inventory/stock-balances/")
+        movements = self.client.get("/api/inventory/stock-movements/")
+
+        self.assertEqual(balances.status_code, status.HTTP_200_OK)
+        self.assertEqual(movements.status_code, status.HTTP_200_OK)
+        self.assertEqual([row["id"] for row in balances.data], [self.own_balance.pk])
+        self.assertEqual([row["id"] for row in movements.data], [self.own_movement.pk])
+
+    def test_transfer_and_stock_count_lists_exclude_foreign_company_rows(self):
+        transfers = self.client.get("/api/inventory/transfers/")
+        counts = self.client.get("/api/inventory/stock-counts/")
+
+        self.assertEqual(transfers.status_code, status.HTTP_200_OK)
+        self.assertEqual(counts.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [row["id"] for row in transfers.data],
+            [self.own_transfer.pk],
+        )
+        self.assertEqual(
+            [row["id"] for row in counts.data],
+            [self.own_count.pk],
+        )
+
+    def test_transfer_action_cannot_use_foreign_company_warehouse(self):
+        response = self.client.post(
+            "/api/inventory/transfers/",
+            {
+                "source_warehouse_id": self.own_source.pk,
+                "destination_warehouse_id": self.foreign_warehouse.pk,
+                "idempotency_key": "cross-tenant-transfer-api",
+                "items": [{"product_id": self.product_1.pk, "quantity": "1.000"}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(
+            StockTransfer.objects.using("inventory").filter(
+                idempotency_key="cross-tenant-transfer-api"
+            ).exists()
+        )
+
+    def test_stock_count_action_cannot_use_foreign_company_warehouse(self):
+        response = self.client.post(
+            "/api/inventory/stock-counts/",
+            {
+                "warehouse_id": self.foreign_warehouse.pk,
+                "idempotency_key": "cross-tenant-count-api",
+                "items": [{"product_id": self.product_1.pk, "counted_quantity": "1.000"}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(
+            StockCount.objects.using("inventory").filter(
+                idempotency_key="cross-tenant-count-api"
+            ).exists()
+        )
