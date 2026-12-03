@@ -687,6 +687,51 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         self.balance_1.refresh_from_db(using="inventory")
         self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
 
+    def test_confirmation_pending_order_can_be_cancelled_when_inventory_never_committed(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        with patch(
+            "sales.views.stock_out_many",
+            side_effect=DjangoValidationError("Insufficient stock"),
+        ):
+            confirm_request = self.factory.post(
+                f'/api/sales/orders/{self.order.id}/confirm/'
+            )
+            force_authenticate(confirm_request, user=self.user)
+            confirm_response = SalesOrderConfirmAPIView.as_view()(
+                confirm_request, pk=self.order.id
+            )
+
+        self.assertEqual(confirm_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.order.refresh_from_db(using="sales")
+        self.assertEqual(self.order.status, SalesOrder.Status.CONFIRMATION_PENDING)
+        self.assertFalse(
+            StockOperation.objects.using("inventory").filter(
+                company_id=1,
+                idempotency_key=f"sales-order-{self.order.pk}-confirm-v1",
+            ).exists()
+        )
+
+        cancel_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(cancel_request, user=self.user)
+        cancel_response = SalesOrderCancelAPIView.as_view()(
+            cancel_request, pk=self.order.id
+        )
+
+        self.assertEqual(cancel_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancel_response.data["status"], SalesOrder.Status.CANCELLED)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
+        self.assertFalse(
+            StockOperation.objects.using("inventory").filter(
+                company_id=1,
+                idempotency_key=f"sales-order-{self.order.pk}-cancel-v1",
+            ).exists()
+        )
+
     def test_confirmation_recovers_after_inventory_service_failure(self):
         from unittest.mock import patch
         from django.core.exceptions import ValidationError as DjangoValidationError
