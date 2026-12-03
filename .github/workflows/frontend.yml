@@ -8,6 +8,7 @@ on:
       - feat/frontend-inventory-integration
       - feat/frontend-crm-integration
       - feat/frontend-sales-integration
+      - feat/frontend-purchases-integration
       - feat/sales-inventory-integration
       - main
   push:
@@ -16,6 +17,7 @@ on:
       - feat/frontend-inventory-integration
       - feat/frontend-crm-integration
       - feat/frontend-sales-integration
+      - feat/frontend-purchases-integration
 
 permissions:
   contents: read
