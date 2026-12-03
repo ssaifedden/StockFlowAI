@@ -19,6 +19,7 @@ from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, S
 from .serializers import SalesOrderSerializer
 from .services import validate_order_transition
 from auditlog.models import AuditEvent
+from auditlog.models import AuditEvent
 
 
 
