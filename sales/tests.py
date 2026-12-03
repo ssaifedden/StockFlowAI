@@ -1764,3 +1764,59 @@ class SalesInvoiceAndPaymentAPITests(SalesReferenceFixtureMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         invoice = SalesInvoice.objects.using("sales").get(pk=invoice_response.data["id"])
         self.assertEqual(invoice.amount_paid, Decimal("0.00"))
+
+    def test_foreign_company_invoice_is_hidden_from_list_pdf_and_payment_actions(self):
+        from django.utils import timezone
+
+        foreign_order = SalesOrder.objects.using("sales").create(
+            company_id=2,
+            customer_id=22,
+            order_number="SO-FOREIGN-INVOICE-001",
+            status=SalesOrder.Status.CONFIRMED,
+            subtotal=Decimal("90.00"),
+            discount=Decimal("0.00"),
+            total=Decimal("90.00"),
+            created_by=22,
+        )
+        foreign_invoice = SalesInvoice.objects.using("sales").create(
+            company_id=2,
+            order=foreign_order,
+            customer_id=22,
+            invoice_number="INV-FOREIGN-001",
+            status=SalesInvoice.Status.ISSUED,
+            currency="MAD",
+            customer_name="Company Two Private Customer",
+            issue_date=timezone.localdate(),
+            subtotal=Decimal("90.00"),
+            discount=Decimal("0.00"),
+            tax_total=Decimal("0.00"),
+            total=Decimal("90.00"),
+            amount_paid=Decimal("0.00"),
+        )
+
+        listing = self.client.get("/api/sales/invoices/")
+        self.assertEqual(listing.status_code, status.HTTP_200_OK, listing.data)
+        returned_ids = [row["id"] for row in listing.data]
+        self.assertNotIn(foreign_invoice.pk, returned_ids)
+
+        pdf = self.client.get(f"/api/sales/invoices/{foreign_invoice.pk}/pdf/")
+        self.assertEqual(pdf.status_code, status.HTTP_404_NOT_FOUND)
+
+        payment = self.client.post(
+            f"/api/sales/invoices/{foreign_invoice.pk}/payments/",
+            {
+                "amount": "10.00",
+                "method": "CASH",
+                "idempotency_key": "foreign-invoice-payment-attempt",
+            },
+            format="json",
+        )
+        self.assertEqual(payment.status_code, status.HTTP_404_NOT_FOUND)
+        foreign_invoice.refresh_from_db(using="sales")
+        self.assertEqual(foreign_invoice.amount_paid, Decimal("0.00"))
+        self.assertFalse(
+            InvoicePayment.objects.using("sales").filter(
+                company_id=1,
+                idempotency_key="foreign-invoice-payment-attempt",
+            ).exists()
+        )
