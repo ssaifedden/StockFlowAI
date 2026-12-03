@@ -1,0 +1,373 @@
+import { useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
+import { Archive, Edit3, PackagePlus, Plus, RefreshCw, Search, X } from "lucide-react";
+import { erpApi } from "../../lib/erpApi";
+import { queryKeys } from "../../lib/queryKeys";
+
+interface Category {
+  id: number;
+  name: string;
+  description: string;
+  is_active: boolean;
+}
+
+interface Product {
+  id: number;
+  category: number;
+  category_name: string;
+  name: string;
+  sku: string;
+  barcode: string | null;
+  description: string;
+  purchase_price: string;
+  selling_price: string;
+  unit: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ProductPayload {
+  category: number;
+  name: string;
+  sku: string;
+  barcode: string | null;
+  description: string;
+  purchase_price: string;
+  selling_price: string;
+  unit: string;
+  is_active: boolean;
+}
+
+interface ProductForm {
+  category: string;
+  name: string;
+  sku: string;
+  barcode: string;
+  description: string;
+  purchase_price: string;
+  selling_price: string;
+  unit: string;
+  is_active: boolean;
+}
+
+const emptyForm: ProductForm = {
+  category: "",
+  name: "",
+  sku: "",
+  barcode: "",
+  description: "",
+  purchase_price: "0.00",
+  selling_price: "0.00",
+  unit: "unit",
+  is_active: true,
+};
+
+function errorMessage(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as Record<string, unknown> | undefined;
+    if (typeof data?.detail === "string") return data.detail;
+    if (typeof data?.error === "string") return data.error;
+    if (data) {
+      const firstError = Object.entries(data).find(([, value]) => value !== undefined);
+      if (firstError) {
+        const value = firstError[1];
+        return Array.isArray(value) ? String(value[0]) : String(value);
+      }
+    }
+    if (!error.response) return "Cannot reach the StockFlowAI API. Check that Django is running.";
+  }
+  return "Something went wrong. Please try again.";
+}
+
+function formatPrice(value: string): string {
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat("en-MA", { style: "currency", currency: "MAD" }).format(amount)
+    : value;
+}
+
+export default function ProductsPage() {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("active");
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [form, setForm] = useState<ProductForm>(emptyForm);
+  const [formError, setFormError] = useState("");
+
+  const productsQuery = useQuery({
+    queryKey: queryKeys.catalog.products(),
+    queryFn: () => erpApi.catalog.products.list<Product[]>(),
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: queryKeys.catalog.categories(),
+    queryFn: () => erpApi.catalog.categories.list<Category[]>(),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: ({ id, payload }: { id?: number; payload: ProductPayload }) =>
+      id
+        ? erpApi.catalog.products.update<Product, ProductPayload>(id, payload)
+        : erpApi.catalog.products.create<Product, ProductPayload>(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.catalog.all });
+      setIsFormOpen(false);
+      setEditingProduct(null);
+      setForm(emptyForm);
+      setFormError("");
+    },
+    onError: (error) => setFormError(errorMessage(error)),
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: (id: number) => erpApi.catalog.products.deactivate(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.catalog.all }),
+  });
+
+  const products = productsQuery.data ?? [];
+  const categories = (categoriesQuery.data ?? []).filter((category) => category.is_active);
+
+  const filteredProducts = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return products.filter((product) => {
+      const matchesSearch = !term || [product.name, product.sku, product.barcode ?? ""]
+        .some((value) => value.toLowerCase().includes(term));
+      const matchesCategory = categoryFilter === "all" || String(product.category) === categoryFilter;
+      const matchesStatus = statusFilter === "all"
+        || (statusFilter === "active" ? product.is_active : !product.is_active);
+      return matchesSearch && matchesCategory && matchesStatus;
+    });
+  }, [products, search, categoryFilter, statusFilter]);
+
+  function openCreateForm() {
+    setEditingProduct(null);
+    setForm({
+      ...emptyForm,
+      category: categories[0] ? String(categories[0].id) : "",
+    });
+    setFormError("");
+    setIsFormOpen(true);
+  }
+
+  function openEditForm(product: Product) {
+    setEditingProduct(product);
+    setForm({
+      category: String(product.category),
+      name: product.name,
+      sku: product.sku,
+      barcode: product.barcode ?? "",
+      description: product.description ?? "",
+      purchase_price: product.purchase_price,
+      selling_price: product.selling_price,
+      unit: product.unit,
+      is_active: product.is_active,
+    });
+    setFormError("");
+    setIsFormOpen(true);
+  }
+
+  function submitForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+    const payload: ProductPayload = {
+      category: Number(form.category),
+      name: form.name.trim(),
+      sku: form.sku.trim(),
+      barcode: form.barcode.trim() || null,
+      description: form.description.trim(),
+      purchase_price: form.purchase_price,
+      selling_price: form.selling_price,
+      unit: form.unit.trim() || "unit",
+      is_active: form.is_active,
+    };
+    if (!payload.category) {
+      setFormError("Create or activate a category before adding a product.");
+      return;
+    }
+    saveMutation.mutate({ id: editingProduct?.id, payload });
+  }
+
+  function archiveProduct(product: Product) {
+    const confirmed = window.confirm(
+      `Archive "${product.name}"? It will no longer appear in the active catalogue, but historical references will be preserved.`,
+    );
+    if (confirmed) archiveMutation.mutate(product.id);
+  }
+
+  const activeCount = products.filter((product) => product.is_active).length;
+  const archivedCount = products.length - activeCount;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-sm font-medium text-slate-500">Catalogue management</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Products</h1>
+          <p className="mt-1 text-sm text-slate-500">Manage products, pricing, SKUs and categories.</p>
+        </div>
+        <button type="button" onClick={openCreateForm} className="btn-primary gap-2">
+          <Plus size={17} /> Add product
+        </button>
+      </div>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <article className="card p-5">
+          <p className="text-sm text-slate-500">Total products</p>
+          <p className="mt-2 text-2xl font-semibold text-slate-950">{products.length}</p>
+        </article>
+        <article className="card p-5">
+          <p className="text-sm text-slate-500">Active products</p>
+          <p className="mt-2 text-2xl font-semibold text-emerald-600">{activeCount}</p>
+        </article>
+        <article className="card p-5">
+          <p className="text-sm text-slate-500">Archived products</p>
+          <p className="mt-2 text-2xl font-semibold text-slate-500">{archivedCount}</p>
+        </article>
+      </section>
+
+      <section className="card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center">
+          <label className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5">
+            <Search size={17} className="text-slate-400" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by product, SKU or barcode..."
+              className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
+            />
+          </label>
+          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600">
+            <option value="all">All categories</option>
+            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600">
+            <option value="active">Active</option>
+            <option value="inactive">Archived</option>
+            <option value="all">All statuses</option>
+          </select>
+          <button type="button" onClick={() => { void productsQuery.refetch(); void categoriesQuery.refetch(); }} aria-label="Refresh products" className="rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50">
+            <RefreshCw size={17} />
+          </button>
+        </div>
+
+        {productsQuery.isPending ? (
+          <div className="flex min-h-56 items-center justify-center text-sm text-slate-500">Loading products…</div>
+        ) : productsQuery.isError ? (
+          <div className="flex min-h-56 flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-sm text-rose-600">{errorMessage(productsQuery.error)}</p>
+            <button type="button" onClick={() => void productsQuery.refetch()} className="btn-secondary">Try again</button>
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="flex min-h-56 flex-col items-center justify-center p-8 text-center">
+            <div className="rounded-2xl bg-brand-50 p-4 text-brand-600"><PackagePlus size={25} /></div>
+            <h2 className="mt-4 font-semibold text-slate-900">{products.length === 0 ? "Your catalogue is empty" : "No matching products"}</h2>
+            <p className="mt-1 max-w-sm text-sm text-slate-500">{products.length === 0 ? "Add your first product to start managing your catalogue." : "Try changing your search or filters."}</p>
+            {products.length === 0 && <button type="button" onClick={openCreateForm} className="btn-primary mt-4">Add your first product</button>}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Product</th>
+                  <th className="px-5 py-3 font-semibold">SKU</th>
+                  <th className="px-5 py-3 font-semibold">Category</th>
+                  <th className="px-5 py-3 font-semibold">Purchase price</th>
+                  <th className="px-5 py-3 font-semibold">Selling price</th>
+                  <th className="px-5 py-3 font-semibold">Status</th>
+                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredProducts.map((product) => (
+                  <tr key={product.id} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-4">
+                      <p className="font-semibold text-slate-800">{product.name}</p>
+                      <p className="mt-1 text-xs text-slate-400">{product.barcode || "No barcode"} · per {product.unit}</p>
+                    </td>
+                    <td className="px-5 py-4 font-mono text-xs text-slate-600">{product.sku}</td>
+                    <td className="px-5 py-4 text-slate-600">{product.category_name || "—"}</td>
+                    <td className="px-5 py-4 text-slate-600">{formatPrice(product.purchase_price)}</td>
+                    <td className="px-5 py-4 font-medium text-slate-800">{formatPrice(product.selling_price)}</td>
+                    <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${product.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{product.is_active ? "Active" : "Archived"}</span></td>
+                    <td className="px-5 py-4">
+                      <div className="flex justify-end gap-1">
+                        <button type="button" onClick={() => openEditForm(product)} aria-label={`Edit ${product.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-brand-50 hover:text-brand-700"><Edit3 size={16} /></button>
+                        {product.is_active && <button type="button" onClick={() => archiveProduct(product)} disabled={archiveMutation.isPending} aria-label={`Archive ${product.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"><Archive size={16} /></button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
+          Showing {filteredProducts.length} of {products.length} products
+          {archiveMutation.isError && <span className="ml-3 text-rose-600">{errorMessage(archiveMutation.error)}</span>}
+        </div>
+      </section>
+
+      {isFormOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsFormOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="product-form-title" className="my-8 w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 id="product-form-title" className="font-semibold text-slate-950">{editingProduct ? "Edit product" : "Add product"}</h2>
+                <p className="mt-1 text-xs text-slate-500">Changes are saved to the company catalogue.</p>
+              </div>
+              <button type="button" onClick={() => setIsFormOpen(false)} aria-label="Close form" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
+            </div>
+            <form onSubmit={submitForm} className="space-y-4 p-6">
+              {formError && <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2.5 text-sm text-rose-700">{formError}</p>}
+              {categoriesQuery.isError && <p role="alert" className="text-sm text-rose-600">Could not load categories: {errorMessage(categoriesQuery.error)}</p>}
+              {categories.length === 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">There are no active categories. Create a category through the API before adding a product.</p>}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-medium text-slate-700 sm:col-span-2">Product name
+                  <input required maxLength={200} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="text-sm font-medium text-slate-700">SKU
+                  <input required maxLength={100} value={form.sku} onChange={(event) => setForm({ ...form, sku: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-mono font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="text-sm font-medium text-slate-700">Category
+                  <select required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100">
+                    <option value="">Select a category</option>
+                    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  </select>
+                </label>
+                <label className="text-sm font-medium text-slate-700">Barcode <span className="font-normal text-slate-400">(optional)</span>
+                  <input maxLength={100} value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="text-sm font-medium text-slate-700">Unit
+                  <input required maxLength={30} value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit, kg, box…" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="text-sm font-medium text-slate-700">Purchase price (MAD)
+                  <input required type="number" min="0" step="0.01" value={form.purchase_price} onChange={(event) => setForm({ ...form, purchase_price: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="text-sm font-medium text-slate-700">Selling price (MAD)
+                  <input required type="number" min="0" step="0.01" value={form.selling_price} onChange={(event) => setForm({ ...form, selling_price: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="text-sm font-medium text-slate-700 sm:col-span-2">Description
+                  <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+                  <input type="checkbox" checked={form.is_active} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+                  Product is active
+                </label>
+              </div>
+              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                <button type="button" onClick={() => setIsFormOpen(false)} className="btn-secondary">Cancel</button>
+                <button type="submit" disabled={saveMutation.isPending || categories.length === 0} className="btn-primary disabled:cursor-not-allowed disabled:opacity-60">{saveMutation.isPending ? "Saving…" : editingProduct ? "Save changes" : "Create product"}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
