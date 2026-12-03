@@ -7,6 +7,7 @@ a scalar company_id across database boundaries.
 from decimal import Decimal
 from html import escape
 from io import BytesIO
+import re
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -342,6 +343,11 @@ def render_invoice_pdf(invoice, company=None):
 
     document.build(story, onFirstPage=_page_chrome, onLaterPages=_page_chrome)
     response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{invoice.invoice_number}.pdf"'
+    # Invoice numbers are business data; never interpolate them raw into an
+    # HTTP header where quotes, separators, or control characters could alter it.
+    safe_number = re.sub(r"[^A-Za-z0-9._-]+", "-", str(invoice.invoice_number)).strip(".-_")
+    safe_number = safe_number[:80] or "invoice"
+    response["Content-Disposition"] = f'attachment; filename="{safe_number}.pdf"'
     response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
     return response
