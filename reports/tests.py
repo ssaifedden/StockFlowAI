@@ -65,6 +65,10 @@ class ReportsAPITests(APITestCase):
             order_date=date(2026, 12, 2), total=Decimal("75.00"),
         )
         PurchaseOrder.objects.using("purchases").create(
+            company_id=1, supplier_id=50, order_number="RPT-PO-EUR",
+            order_date=date(2026, 12, 2), currency="EUR", total=Decimal("20.00"),
+        )
+        PurchaseOrder.objects.using("purchases").create(
             company_id=2, supplier_id=60, order_number="RPT-PO-2",
             order_date=date(2026, 12, 2), total=Decimal("900.00"),
         )
@@ -112,11 +116,16 @@ class ReportsAPITests(APITestCase):
             Decimal("21.25"),
         )
 
-    def test_purchase_summary_is_tenant_scoped(self):
+    def test_purchase_summary_is_tenant_scoped_and_groups_totals_by_currency(self):
         response = self.client.get("/api/reports/purchases/summary/?date_from=2026-12-01&date_to=2026-12-03")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["order_count"], 1)
-        self.assertEqual(response.data["ordered_total"], Decimal("75.00"))
+        self.assertEqual(response.data["order_count"], 2)
+        self.assertEqual(
+            response.data["ordered_totals_by_currency"],
+            {"EUR": Decimal("20.00"), "MAD": Decimal("75.00")},
+        )
+        self.assertNotIn("ordered_total", response.data)
+        self.assertNotIn("currency", response.data)
 
     def test_sales_trend_rejects_invalid_period(self):
         response = self.client.get("/api/reports/sales/trends/?period=year")
