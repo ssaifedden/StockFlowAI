@@ -9,6 +9,7 @@ on:
       - feat/frontend-crm-integration
       - feat/frontend-sales-integration
       - feat/frontend-purchases-integration
+      - feat/frontend-live-dashboard-v2
       - feat/sales-inventory-integration
       - main
   push:
@@ -18,6 +19,7 @@ on:
       - feat/frontend-crm-integration
       - feat/frontend-sales-integration
       - feat/frontend-purchases-integration
+      - feat/frontend-live-dashboard-v2
 
 permissions:
   contents: read
