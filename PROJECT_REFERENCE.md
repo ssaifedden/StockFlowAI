@@ -199,6 +199,27 @@ Reviewed the current branch's account/permission layer and the request paths for
 
 **Review result:** no confirmed tenant-isolation vulnerability found in the inspected endpoints. Treat the controls above as code-review findings; the remaining two-company regression matrix and production deployment review are still required before declaring the backend production-ready.
 
+### Two-company regression coverage added after the latest local test run
+
+Additional API regression tests have now been committed to the working branch:
+
+- CRM: customer and supplier creation ignore a spoofed `company_id` and assign the authenticated user's company.
+- Sales: a Company 1 user cannot list, export as PDF, or record a payment against a Company 2 invoice; the foreign invoice balance remains unchanged.
+- Purchases: a Company 1 user receives 404 for a Company 2 purchase order across detail, submit, approve, cancel, receipt list/create, supplier-return list/create, and nested return approve/cancel routes. The foreign order remains unchanged and no receipt/return is created.
+
+Existing tests already cover catalogue category/product list and detail isolation, inventory warehouse list/detail/update/delete and stock-operation ownership, CRM customer/supplier list/detail/update isolation, sales order list/detail/status actions, purchase-order list/detail, report aggregates, and audit-event listing.
+
+**Verification status for these newly added tests:** committed but not yet executed locally. The previously reported 216-test full-suite result predates these additions and must not be interpreted as covering them. Run:
+
+```powershell
+python manage.py test crm.tests
+python manage.py test sales.tests
+python manage.py test purchases.tests
+python manage.py test
+```
+
+This extends the two-company matrix but does not yet prove every endpoint and every export path. Excel exports and all inventory nested/action endpoints still need explicit endpoint-level coverage.
+
 ## 6. Local verification status
 
 ### Latest verification confirmed by the project owner on 2026-12-03
@@ -241,7 +262,7 @@ The 42-check integrity audit covers the explicitly configured models and referen
 ## 8. Remaining work
 
 ### Backend review / completeness
-- Complete the two-company regression matrix for every endpoint family and nested/action/export route; static review found no obvious tenant-scope bypass in the reviewed paths.
+- Extend the two-company regression matrix to remaining inventory nested/action and Excel export endpoints; CRM, Sales invoice actions, and Purchases nested actions now have additional tests committed but pending local execution.
 - Review account administration and role lifecycle beyond the currently tested cases, especially any future role-management endpoints.
 - Confirm every required cross-database reference is covered by integrity checks.
 - Verify migrations from clean databases on all six aliases.
