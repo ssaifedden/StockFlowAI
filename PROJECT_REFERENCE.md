@@ -220,7 +220,7 @@ python manage.py test reports.tests
 python manage.py test
 ```
 
-This extends the two-company matrix but does not yet prove every endpoint and every export path. Excel exports and all inventory nested/action endpoints still need explicit endpoint-level coverage.
+This extends the two-company matrix but does not yet prove every endpoint and every export path. The newly added Inventory transfer/count/list and Excel export tests still require local execution; other untested endpoint paths may remain.
 
 ## 6. Local verification status
 
@@ -240,7 +240,7 @@ Earlier verification, superseded by the results above:
 - Earlier full suites: 213/213 and 215/215 passed.
 - Purchases migration `0006` had already been applied; Django reported no migrations to apply.
 
-**Verification status:** the latest Sales invoice-void cancellation fix and its regression test are now covered by the supplied 57-test Sales run and 216-test full suite. The current branch's local test and configured integrity-audit checks are green.
+**Verification status:** the CRM spoofed-company, Sales invoice tenant, and Purchases nested tenant tests are covered by the supplied focused runs and 219-test full suite. The newest Inventory and Excel export regression tests were added after that run and are pending local execution. The 42-check integrity audit result predates these latest test-only additions.
 
 Recommended repeatable verification commands:
 
