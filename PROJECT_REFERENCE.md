@@ -193,11 +193,11 @@ Reviewed the current branch's account/permission layer and the request paths for
 
 - This is a static review of the current branch, not a penetration test or proof against every possible tenant leak. No obvious cross-tenant object-lookup bypass was identified in the reviewed request paths.
 - Tenant isolation is enforced in application querysets and service validation; PostgreSQL row-level security is not configured. Direct database access, future unscoped ORM queries, and background jobs must preserve the same tenant boundary.
-- Add/retain explicit two-company API regression tests for every resource family and every nested/action endpoint (including exports, PDF, payments, receipts, and returns). Inventory transfer/count/list and all three Excel export isolation tests have now been added; these new tests are pending local execution.
+- Two-company regression tests now cover the committed Inventory transfer/count/list actions, all three Excel exports, Sales invoice PDF/payment isolation, and nested Purchases receipt/return actions. These passed in the owner's 230-test full-suite run before the newest permission/settings changes; rerun after those changes.
 - Role and permission definitions are global catalogue records; effective authorization is based on the roles assigned to the authenticated user. Any future role-management API must not permit self-escalation or cross-company assignment.
-- Production security flags are environment-controlled and default to disabled for local development. Before deployment, explicitly configure HTTPS redirect, secure cookies, HSTS (only after HTTPS is verified), allowed hosts, secret management, database least privilege, backups, and trusted proxy handling.
+- Production startup now requires HTTPS redirect, secure cookies, HSTS, explicit non-wildcard allowed hosts, a strong secret, six distinct database names, and alias-specific database credentials. Local development retains safe HTTP-friendly defaults. Follow `docs/DEPLOYMENT_SECURITY.md`; live TLS/proxy behavior, PostgreSQL role grants, and backup/restore still require infrastructure verification.
 
-**Review result:** no confirmed tenant-isolation vulnerability found in the inspected endpoints. Treat the controls above as code-review findings; the remaining two-company regression matrix and production deployment review are still required before declaring the backend production-ready.
+**Review result:** no confirmed tenant-isolation vulnerability was found in the inspected endpoints. Treat the controls above as static code-review findings, not a penetration test. The production infrastructure checks and restore drill remain release gates.
 
 ### Two-company regression coverage added after the latest local test run
 
@@ -209,7 +209,7 @@ Additional API regression tests have now been committed to the working branch:
 
 Existing tests already cover catalogue category/product list and detail isolation, inventory warehouse list/detail/update/delete and stock-operation ownership, CRM customer/supplier list/detail/update isolation, sales order list/detail/status actions, purchase-order list/detail, report aggregates, and audit-event listing.
 
-**Verification status:** The project owner subsequently ran the full suite after invoice-void additions: **230/230 passed**. This run includes the CRM, Sales, Purchases, Inventory, Reports, and invoice-void regression tests committed at that point. Additional role-permission unit tests and production settings changes have been added after that run and require a fresh local full-suite run. Run:
+**Verification status:** The project owner ran the full suite after invoice-void additions: **230/230 passed**. After that successful run, three role-permission unit tests and production settings hardening were added. Those latest changes are committed but still require a fresh local full-suite run. Run:
 
 ```powershell
 python manage.py test crm.tests
@@ -220,7 +220,7 @@ python manage.py test reports.tests
 python manage.py test
 ```
 
-This extends the two-company matrix but does not yet prove every endpoint and every export path. The newly added Inventory transfer/count/list and Excel export tests still require local execution; other untested endpoint paths may remain.
+This extends the two-company matrix but does not prove every endpoint or every export path. Some endpoints remain without dedicated two-company tests; review coverage before describing tenant isolation as exhaustive.
 
 ## 6. Local verification status
 
@@ -281,7 +281,11 @@ python manage.py makemigrations --check --dry-run
 - Prepare UML use-case, class/domain, sequence, component, and deployment diagrams.
 - Prepare deployment instructions, test evidence, and final PFA report/presentation.
 
-## 9. Development and collaboration rules
+## 9. Production deployment reference
+
+See `docs/DEPLOYMENT_SECURITY.md` for strict production environment validation, TLS/reverse-proxy requirements, per-database credentials, PostgreSQL least-privilege guidance, deployment checks, six-database backup, and staging restore validation. The runbook is documented; production infrastructure has not yet been configured or restore-tested.
+
+## 10. Development and collaboration rules
 
 - Work incrementally and explain important design decisions.
 - Keep code changes on the feature branch; do not overwrite or merge branches without approval.
@@ -299,4 +303,4 @@ python manage.py makemigrations --check --dry-run
 - The Sales database state transition is row-locked and atomic within the Sales database. Audit storage is in the default database and is intentionally not described as cross-database atomic.
 - Added regression tests for successful void/audit reason, required reason, paid-invoice rejection, and cross-tenant protection.
 - Permission sync adds the permission definition only; administrators must explicitly grant `VOID_INVOICES` to appropriate roles.
-- The project owner ran the invoice-void tests (4/4 passed) and then the full suite (230/230 passed) on 2026-12-03. A fresh run is required after the latest role-permission tests and production settings hardening.
+- The project owner ran the invoice-void tests (4/4 passed) and then the full suite (230/230 passed) on 2026-12-03. Three role-permission tests and production settings hardening were committed afterward; their local verification is pending.
