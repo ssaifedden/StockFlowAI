@@ -275,6 +275,16 @@ USE_I18N = True
 USE_TZ = True
 
 
+# Optional issuer details for Moroccan invoice PDFs. Core identity (name,
+# address, phone, email and ICE) is read from the company's default database.
+INVOICE_ISSUER_NAME = os.getenv("INVOICE_ISSUER_NAME", "")
+INVOICE_ISSUER_IF = os.getenv("INVOICE_ISSUER_IF", "")
+INVOICE_ISSUER_RC = os.getenv("INVOICE_ISSUER_RC", "")
+INVOICE_ISSUER_TP = os.getenv("INVOICE_ISSUER_TP", "")
+INVOICE_BANK_DETAILS = os.getenv("INVOICE_BANK_DETAILS", "")
+INVOICE_PAYMENT_TERMS = os.getenv("INVOICE_PAYMENT_TERMS", "")
+
+
 # =========================================================
 # STATIC FILES
 # =========================================================
