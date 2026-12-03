@@ -9,7 +9,7 @@ from rest_framework import status
 
 from catalog.models import Category, Product
 from crm.models import Supplier
-from .models import PurchaseOrder, PurchaseOrderItem
+from .models import PurchaseOrder, PurchaseOrderItem, GoodsReceipt, SupplierReturn
 from inventory.models import StockBalance, Warehouse
 from .serializers import PurchaseOrderSerializer
 
