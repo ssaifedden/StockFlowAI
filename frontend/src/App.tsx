@@ -23,6 +23,8 @@ import { useAuth } from "./features/auth/AuthContext";
 import LoginPage from "./features/auth/LoginPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
 import ProductsPage from "./features/catalog/ProductsPage";
+import InventoryPage from "./features/inventory/InventoryPage";
+import WarehousesPage from "./features/inventory/WarehousesPage";
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -222,8 +224,8 @@ function DashboardLayout() {
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/products" element={<ProductsPage />} />
-            <Route path="/inventory" element={<Placeholder title="Inventory management" />} />
-            <Route path="/warehouses" element={<Placeholder title="Warehouses" />} />
+            <Route path="/inventory" element={<InventoryPage />} />
+            <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/customers" element={<Placeholder title="Customers" />} />
             <Route path="/sales" element={<Placeholder title="Sales & invoices" />} />
             <Route path="/purchases" element={<Placeholder title="Purchases & receipts" />} />
