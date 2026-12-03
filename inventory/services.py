@@ -1,5 +1,5 @@
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
 
 from .models import Warehouse, StockBalance, StockMovement
@@ -881,16 +881,30 @@ def transfer_stock(
                     f"Insufficient stock for product {row['product_id']}. Available: {available}."
                 )
 
-        transfer = StockTransfer.objects.using("inventory").create(
-            company_id=company_id,
-            source_warehouse=source,
-            destination_warehouse=destination,
-            idempotency_key=idempotency_key,
-            request_hash=request_hash,
-            reference=reference,
-            notes=notes,
-            created_by=created_by,
-        )
+        try:
+            # A concurrent request may have passed the initial lookup while
+            # waiting for the same warehouse locks. Use a savepoint so a
+            # unique-key collision does not poison the outer transaction.
+            with transaction.atomic(using="inventory"):
+                transfer = StockTransfer.objects.using("inventory").create(
+                    company_id=company_id,
+                    source_warehouse=source,
+                    destination_warehouse=destination,
+                    idempotency_key=idempotency_key,
+                    request_hash=request_hash,
+                    reference=reference,
+                    notes=notes,
+                    created_by=created_by,
+                )
+        except IntegrityError:
+            existing = StockTransfer.objects.using("inventory").filter(
+                company_id=company_id, idempotency_key=idempotency_key
+            ).first()
+            if existing is None:
+                raise
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different data.")
+            return existing, False
         for row in normalized:
             product_id, quantity = row["product_id"], row["quantity"]
             source_balance = balance_map[(source.id, product_id)]
@@ -986,11 +1000,25 @@ def complete_stock_count(
             b.product_id: b for b in StockBalance.objects.using("inventory").select_for_update()
             .filter(id__in=list(balances.values())).order_by("product_id")
         }
-        count = StockCount.objects.using("inventory").create(
-            company_id=company_id, warehouse=warehouse, idempotency_key=idempotency_key.strip(),
-            request_hash=request_hash, reference=reference, notes=notes, created_by=created_by,
-            completed_at=timezone.now(),
-        )
+        try:
+            # Warehouse locking serializes counts for this location, while
+            # the savepoint handles the same key racing across different
+            # request paths without leaving the outer transaction broken.
+            with transaction.atomic(using="inventory"):
+                count = StockCount.objects.using("inventory").create(
+                    company_id=company_id, warehouse=warehouse, idempotency_key=idempotency_key.strip(),
+                    request_hash=request_hash, reference=reference, notes=notes, created_by=created_by,
+                    completed_at=timezone.now(),
+                )
+        except IntegrityError:
+            existing = StockCount.objects.using("inventory").filter(
+                company_id=company_id, idempotency_key=idempotency_key.strip()
+            ).first()
+            if existing is None:
+                raise
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different count data.")
+            return existing, False
         for row in normalized:
             balance = locked[row["product_id"]]
             before = balance.quantity
