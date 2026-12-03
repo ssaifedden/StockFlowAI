@@ -217,6 +217,24 @@ if DJANGO_ENV == "production":
             "Production requires alias-specific database credentials: "
             + ", ".join(missing_database_credentials)
         )
+    database_name_variables = (
+        "DB_NAME_AUTH", "DB_NAME_CATALOG", "DB_NAME_INVENTORY",
+        "DB_NAME_CRM", "DB_NAME_SALES", "DB_NAME_PURCHASES",
+    )
+    missing_database_names = [
+        variable for variable in database_name_variables if not os.getenv(variable)
+    ]
+    configured_database_names = [
+        os.getenv(variable) for variable in database_name_variables
+        if os.getenv(variable)
+    ]
+    if missing_database_names:
+        raise ValueError(
+            "Production requires all six database names: "
+            + ", ".join(missing_database_names)
+        )
+    if len(set(configured_database_names)) != len(database_name_variables):
+        raise ValueError("Each production database alias must use a distinct PostgreSQL database.")
 
 
 DATABASE_ROUTERS = [
@@ -261,7 +279,8 @@ USE_TZ = True
 # STATIC FILES
 # =========================================================
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # =========================================================
