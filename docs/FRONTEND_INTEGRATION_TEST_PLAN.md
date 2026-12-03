@@ -107,11 +107,11 @@ Expected endpoints:
 6. Confirm seller name, address, phone, email, and ICE are populated from the company's profile. Optional IF/RC/TP, bank details, and payment terms can be configured with the `INVOICE_ISSUER_IF`, `INVOICE_ISSUER_RC`, `INVOICE_ISSUER_TP`, `INVOICE_BANK_DETAILS`, and `INVOICE_PAYMENT_TERMS` Django settings (environment variables with the same names).
 7. Confirm the PDF shows the persisted `tax_total`; it must not invent a TVA rate. The current invoice data model does not store a TVA rate or calculate VAT, so a non-zero TVA requires a separate tax-calculation/data-model change.
 
-6. Record a partial payment using a supported method (cash, bank transfer, card, cheque, or other); verify amount paid and outstanding balance update.
-7. Record the remaining balance and verify the invoice moves to PAID.
-8. Attempt a payment larger than the outstanding balance and confirm the backend rejects it.
-9. Void only an unpaid ISSUED invoice with a reason; confirm the invoice remains in history with VOID status.
-10. Attempt to cancel a confirmed order with a non-void invoice; confirm the backend prevents the invalid lifecycle transition.
+8. Record a partial payment using a supported method (cash, bank transfer, card, cheque, or other); verify amount paid and outstanding balance update.
+9. Record the remaining balance and verify the invoice moves to PAID.
+10. Attempt a payment larger than the outstanding balance and confirm the backend rejects it.
+11. Void only an unpaid ISSUED invoice with a reason; confirm the invoice remains in history with VOID status.
+12. Attempt to cancel a confirmed order with a non-void invoice; confirm the backend prevents the invalid lifecycle transition.
 
 Expected endpoints:
 - `GET/POST /api/sales/orders/`
