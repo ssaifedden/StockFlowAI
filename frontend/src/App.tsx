@@ -168,17 +168,6 @@ function Overview() {
   );
 }
 
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div className="card flex min-h-72 flex-col items-center justify-center p-8 text-center">
-      <div className="rounded-2xl bg-brand-50 p-4 text-brand-600"><Boxes size={26} /></div>
-      <h1 className="mt-5 text-xl font-semibold text-slate-900">{title}</h1>
-      <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">This module is part of the StockFlowAI frontend roadmap. We&apos;ll connect it to the matching Django REST endpoints after the shared app foundation is ready.</p>
-      <span className="mt-5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">Coming next</span>
-    </div>
-  );
-}
-
 function DashboardLayout() {
   const { user, signOut } = useAuth();
   const displayName = user?.full_name?.trim() || user?.email || "Workspace user";
