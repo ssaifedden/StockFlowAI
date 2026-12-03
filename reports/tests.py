@@ -146,8 +146,9 @@ class ReportsAPITests(APITestCase):
         self.assertEqual(response.data["results"][0]["product_name"], "Widget")
         self.assertEqual(response.data["results"][0]["quantity_sold"], Decimal("3.000"))
 
-    def test_dashboard_requires_all_three_domain_read_permissions(self):
-        with patch("reports.permissions.HasAllReportPermissions.has_permission", return_value=True):
+    def test_dashboard_accepts_the_catalogued_view_reports_permission(self):
+        with patch("reports.permissions.RolePermission.objects.filter") as permission_query:
+            permission_query.return_value.values_list.return_value = ["VIEW_REPORTS"]
             response = self.client.get(
                 "/api/reports/dashboard/?date_from=2026-12-01&date_to=2026-12-03"
             )
@@ -155,6 +156,14 @@ class ReportsAPITests(APITestCase):
         self.assertIn("sales", response.data)
         self.assertIn("inventory", response.data)
         self.assertIn("purchases", response.data)
+
+    def test_dashboard_rejects_users_without_view_reports_permission(self):
+        with patch("reports.permissions.RolePermission.objects.filter") as permission_query:
+            permission_query.return_value.values_list.return_value = []
+            response = self.client.get(
+                "/api/reports/dashboard/?date_from=2026-12-01&date_to=2026-12-03"
+            )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_top_products_limit_is_bounded(self):
         response = self.client.get("/api/reports/sales/top-products/?limit=500")
