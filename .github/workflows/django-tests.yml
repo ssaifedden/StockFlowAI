@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - fix/multidb-router-unsaved-relations
+      - docs/api-ci-release-readiness
 
 permissions:
   contents: read
