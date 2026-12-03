@@ -301,3 +301,49 @@ class LoginTokenRotationLockTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 401)
         token_using.assert_not_called()
+
+
+class HasRolePermissionTests(SimpleTestCase):
+    @patch("accounts.permissions.RolePermission.objects.filter")
+    def test_granted_permission_code_is_checked_for_authenticated_user(self, permission_filter):
+        from .permissions import HasRolePermission
+
+        user = SimpleNamespace(is_authenticated=True)
+        view = SimpleNamespace(required_permission="VOID_INVOICES")
+        permission_filter.return_value.exists.return_value = True
+
+        allowed = HasRolePermission().has_permission(
+            SimpleNamespace(user=user), view
+        )
+
+        self.assertTrue(allowed)
+        permission_filter.assert_called_once_with(
+            role__userrole__user=user,
+            permission__code="VOID_INVOICES",
+        )
+
+    @patch("accounts.permissions.RolePermission.objects.filter")
+    def test_missing_role_grant_denies_permission(self, permission_filter):
+        from .permissions import HasRolePermission
+
+        user = SimpleNamespace(is_authenticated=True)
+        view = SimpleNamespace(required_permission="VOID_INVOICES")
+        permission_filter.return_value.exists.return_value = False
+
+        allowed = HasRolePermission().has_permission(
+            SimpleNamespace(user=user), view
+        )
+
+        self.assertFalse(allowed)
+
+    def test_unauthenticated_user_is_denied_without_database_lookup(self):
+        from .permissions import HasRolePermission
+
+        with patch("accounts.permissions.RolePermission.objects.filter") as permission_filter:
+            allowed = HasRolePermission().has_permission(
+                SimpleNamespace(user=SimpleNamespace(is_authenticated=False)),
+                SimpleNamespace(required_permission="VOID_INVOICES"),
+            )
+
+        self.assertFalse(allowed)
+        permission_filter.assert_not_called()
