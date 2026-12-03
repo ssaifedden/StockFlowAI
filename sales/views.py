@@ -271,7 +271,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 } and SalesInvoice.objects.using("sales").filter(
                     company_id=company_id,
                     order_id=order.pk,
-                ).exists():
+                ).exclude(status=SalesInvoice.Status.VOID).exists():
                     raise ValidationError({
                         "invoice": (
                             "This order has an invoice and cannot be cancelled. "
