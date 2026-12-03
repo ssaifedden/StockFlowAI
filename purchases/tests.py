@@ -551,3 +551,60 @@ class PurchaseOrderAPITests(APITestCase):
             ).count(),
             1,
         )
+
+    def test_foreign_company_order_is_hidden_from_all_nested_actions(self):
+        foreign_order = PurchaseOrder.objects.using("purchases").create(
+            company_id=2,
+            supplier_id=999,
+            order_number="PO-FOREIGN-ACTIONS-001",
+            order_date=date(2026, 12, 2),
+        )
+        order_id = foreign_order.pk
+
+        requests = [
+            self.client.get(f"/api/purchases/orders/{order_id}/"),
+            self.client.post(f"/api/purchases/orders/{order_id}/submit/"),
+            self.client.post(f"/api/purchases/orders/{order_id}/approve/"),
+            self.client.post(f"/api/purchases/orders/{order_id}/cancel/"),
+            self.client.get(f"/api/purchases/orders/{order_id}/receive/"),
+            self.client.post(
+                f"/api/purchases/orders/{order_id}/receive/",
+                {
+                    "warehouse_id": self.warehouse.pk,
+                    "idempotency_key": "foreign-order-receipt-attempt",
+                    "items": [{"purchase_order_item_id": 1, "quantity": "1.000"}],
+                },
+                format="json",
+            ),
+            self.client.get(f"/api/purchases/orders/{order_id}/returns/"),
+            self.client.post(
+                f"/api/purchases/orders/{order_id}/returns/",
+                {
+                    "return_number": "PR-FOREIGN-001",
+                    "warehouse_id": self.warehouse.pk,
+                    "reason": "Foreign order access test",
+                    "idempotency_key": "foreign-order-return-attempt",
+                    "items": [{"goods_receipt_item_id": 1, "quantity": "1.000"}],
+                },
+                format="json",
+            ),
+            self.client.post(
+                f"/api/purchases/orders/{order_id}/returns/987654321/approve/"
+            ),
+            self.client.post(
+                f"/api/purchases/orders/{order_id}/returns/987654321/cancel/"
+            ),
+        ]
+
+        self.assertEqual(
+            [response.status_code for response in requests],
+            [status.HTTP_404_NOT_FOUND] * len(requests),
+        )
+        foreign_order.refresh_from_db(using="purchases")
+        self.assertEqual(foreign_order.status, PurchaseOrder.Status.DRAFT)
+        self.assertFalse(
+            GoodsReceipt.objects.using("purchases").filter(order_id=order_id).exists()
+        )
+        self.assertFalse(
+            SupplierReturn.objects.using("purchases").filter(order_id=order_id).exists()
+        )
