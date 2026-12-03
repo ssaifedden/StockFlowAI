@@ -176,6 +176,29 @@ This read-only command checks:
 
 It does not create, update, delete, or repair data. It is a focused integrity audit of the references listed in `accounts/management/commands/audit_multidb_integrity.py`, not a universal scanner for every possible relationship. Investigate failures and plan data repair explicitly.
 
+## 5.1 Security and tenant-isolation review (static code review, 2026-12-03)
+
+Reviewed the current branch's account/permission layer and the request paths for Catalogue, Inventory, CRM, Sales/invoicing, Purchases/returns, Reports/exports, and Audit events.
+
+### Controls confirmed in the reviewed code
+
+- Authenticated tenant context is taken from `request.user.company_id`; create endpoints for users, catalogue records, warehouses, CRM records, Sales orders, and Purchase orders do not accept tenant ownership from the request body.
+- List and detail querysets for the reviewed business resources are filtered by the authenticated company. Sales order lifecycle, invoice creation, invoice payment, purchase receipt, supplier return, return approval/cancellation, and invoice PDF lookups also include company ownership in their database queries.
+- Cross-database reference validation checks company ownership for the customer/supplier/product/warehouse records used by the reviewed workflows. Inventory stock services validate warehouse ownership and product ownership before changing balances.
+- Report aggregates, Excel exports, and audit-event queries are company-scoped. Dashboard access requires all three report permissions; export endpoints require their specific permission.
+- Permission checks fail closed when a view has no configured permission code. The permission sync command does not silently grant role permissions.
+- Excel export text is escaped when it begins with formula-triggering characters.
+
+### Important boundaries / remaining security work
+
+- This is a static review of the current branch, not a penetration test or proof against every possible tenant leak. No obvious cross-tenant object-lookup bypass was identified in the reviewed request paths.
+- Tenant isolation is enforced in application querysets and service validation; PostgreSQL row-level security is not configured. Direct database access, future unscoped ORM queries, and background jobs must preserve the same tenant boundary.
+- Add/retain explicit two-company API regression tests for every resource family and every nested/action endpoint (including exports, PDF, payments, receipts, and returns). The existing test suite passing does not by itself prove complete endpoint-by-endpoint isolation.
+- Role and permission definitions are global catalogue records; effective authorization is based on the roles assigned to the authenticated user. Any future role-management API must not permit self-escalation or cross-company assignment.
+- Production security flags are environment-controlled and default to disabled for local development. Before deployment, explicitly configure HTTPS redirect, secure cookies, HSTS (only after HTTPS is verified), allowed hosts, secret management, database least privilege, backups, and trusted proxy handling.
+
+**Review result:** no confirmed tenant-isolation vulnerability found in the inspected endpoints. Treat the controls above as code-review findings; the remaining two-company regression matrix and production deployment review are still required before declaring the backend production-ready.
+
 ## 6. Local verification status
 
 ### Latest verification confirmed by the project owner on 2026-12-03
@@ -218,8 +241,8 @@ The 42-check integrity audit covers the explicitly configured models and referen
 ## 8. Remaining work
 
 ### Backend review / completeness
-- Finish endpoint-by-endpoint review of tenant isolation, permissions, validation, and error responses.
-- Review account administration and role lifecycle beyond the currently tested cases.
+- Complete the two-company regression matrix for every endpoint family and nested/action/export route; static review found no obvious tenant-scope bypass in the reviewed paths.
+- Review account administration and role lifecycle beyond the currently tested cases, especially any future role-management endpoints.
 - Confirm every required cross-database reference is covered by integrity checks.
 - Verify migrations from clean databases on all six aliases.
 - Add pagination and filtering consistently where required.
