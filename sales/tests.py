@@ -26,6 +26,7 @@ from .views import (
     SalesOrderDetailAPIView,
     SalesOrderConfirmAPIView,
     SalesOrderCancelAPIView,
+    SalesInvoiceVoidAPIView,
 )
 
 
