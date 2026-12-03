@@ -9,6 +9,7 @@ import {
   Command,
   CreditCard,
   LayoutDashboard,
+  LogOut,
   Package,
   Search,
   Settings2,
@@ -18,6 +19,9 @@ import {
   Warehouse,
 } from "lucide-react";
 import { NavLink, Route, Routes } from "react-router-dom";
+import { useAuth } from "./features/auth/AuthContext";
+import LoginPage from "./features/auth/LoginPage";
+import ProtectedRoute from "./features/auth/ProtectedRoute";
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -159,7 +163,9 @@ function Placeholder({ title }: { title: string }) {
   );
 }
 
-export default function App() {
+function DashboardLayout() {
+  const { user, signOut } = useAuth();
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
@@ -182,8 +188,8 @@ export default function App() {
           <button className="nav-link w-full"><CircleHelp size={18} />Help center</button>
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">SA</div>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">Workspace Admin</p><p className="text-xs text-slate-400">Administrator</p></div>
-            <ChevronDown size={15} className="text-slate-400" />
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{user?.full_name || user?.email || "Workspace user"}</p><p className="truncate text-xs text-slate-400">{user?.email}</p></div>
+            <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><LogOut size={17} /></button>
           </div>
         </div>
       </aside>
@@ -194,7 +200,7 @@ export default function App() {
           <div className="flex items-center gap-2 sm:gap-4">
             <label className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 md:flex"><Search size={16} className="text-slate-400" /><input className="w-36 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Search anything..." /></label>
             <button aria-label="Notifications" className="relative rounded-xl p-2 text-slate-500 hover:bg-slate-100"><Bell size={19} /><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" /></button>
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">SA</div>
+            <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700">{(user?.full_name || user?.email || "U").slice(0, 1).toUpperCase()}</button>
           </div>
         </header>
         <main className="mx-auto max-w-[1440px] p-5 sm:p-8">
@@ -211,5 +217,17 @@ export default function App() {
         </main>
       </div>
     </div>
+  );
+}
+
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/*" element={<DashboardLayout />} />
+      </Route>
+    </Routes>
   );
 }
