@@ -103,7 +103,10 @@ Expected endpoints:
 2. Confirm the backend-calculated subtotal, discount, and total are displayed in the order list.
 3. Confirm the order. This triggers the backend stock deduction from the company's active default warehouse; verify the resulting inventory balance and movement.
 4. Issue an invoice from the confirmed order and confirm it appears in Invoices & Payments.
-5. Download the invoice PDF and inspect the document.
+5. Download the invoice PDF and inspect the French A4 layout: seller/customer blocks, invoice number and dates, product lines, HT/discount/TVA/TTC totals, payment balance, and footer.
+6. Confirm seller name, address, phone, email, and ICE are populated from the company's profile. Optional IF/RC/TP, bank details, and payment terms can be configured with the `INVOICE_ISSUER_IF`, `INVOICE_ISSUER_RC`, `INVOICE_ISSUER_TP`, `INVOICE_BANK_DETAILS`, and `INVOICE_PAYMENT_TERMS` Django settings (environment variables with the same names).
+7. Confirm the PDF shows the persisted `tax_total`; it must not invent a TVA rate. The current invoice data model does not store a TVA rate or calculate VAT, so a non-zero TVA requires a separate tax-calculation/data-model change.
+
 6. Record a partial payment using a supported method (cash, bank transfer, card, cheque, or other); verify amount paid and outstanding balance update.
 7. Record the remaining balance and verify the invoice moves to PAID.
 8. Attempt a payment larger than the outstanding balance and confirm the backend rejects it.
