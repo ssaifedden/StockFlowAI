@@ -226,27 +226,28 @@ This extends the two-company matrix but does not yet prove every endpoint and ev
 
 ### Latest verification confirmed by the project owner on 2026-12-03
 
-The owner pulled the latest branch head and supplied the following local results:
+The owner supplied the following local results after pulling the latest branch:
 
-- `python manage.py makemigrations --check --dry-run`: **No changes detected**.
-- `python manage.py test sales.tests`: **57 tests passed**, 0 failures, 0 errors; Django system check clean.
-- `python manage.py test`: **216 tests passed**, 0 failures, 0 errors; runtime 11.000 seconds; Django system check clean.
+- `python manage.py test inventory.tests`: **58 tests passed**, 0 failures, 0 errors; Django system check clean.
+- `python manage.py test reports.tests`: **12 tests passed**, 0 failures, 0 errors; Django system check clean. This includes the Sales, Inventory, and Purchases Excel export tenant-isolation tests.
+- `python manage.py test`: **226 tests passed**, 0 failures, 0 errors; runtime 11.526 seconds; Django system check clean.
 - All six test databases (`default`, `catalog`, `inventory`, `crm`, `sales`, `purchases`) were created and destroyed successfully.
-- The logged `Readiness database check failed for alias inventory` traceback is expected output from a health-check test that deliberately mocks an unavailable database; the suite completed with `OK`.
-- `python manage.py audit_multidb_integrity`: **42 checks passed, no integrity issues**. The command ran in read-only mode and reported PASS for all configured company ownership and cross-database reference checks.
+- The logged `Readiness database check failed for alias inventory` traceback is expected output from a health-check test that deliberately mocks an unavailable database; the complete suite finished with `OK`.
 
-Earlier verification, superseded by the results above:
-- Focused Purchases tests: 22/22 passed.
-- Earlier full suites: 213/213 and 215/215 passed.
-- Purchases migration `0006` had already been applied; Django reported no migrations to apply.
+Previously supplied focused results on the same branch:
+- CRM: 21/21 passed.
+- Sales: 58/58 passed.
+- Purchases: 22/22 passed.
+- Earlier full suite: 219/219 passed.
+- `python manage.py audit_multidb_integrity`: **42 checks passed, no integrity issues** (read-only audit; this result predates the latest test-only additions).
 
-**Verification status:** the CRM spoofed-company, Sales invoice tenant, and Purchases nested tenant tests are covered by the supplied focused runs and 219-test full suite. The newest Inventory and Excel export regression tests were added after that run and are pending local execution. The 42-check integrity audit result predates these latest test-only additions.
+**Verification status:** the latest Inventory nested/action tests and Reports Excel export tests are now confirmed passing, and the complete suite is green at 226/226. The 42-check integrity audit has not been rerun after the latest test-only additions; these additions do not change application data or runtime behavior.
 
 Recommended repeatable verification commands:
 
 ```powershell
-python manage.py makemigrations --check --dry-run
-python manage.py test sales.tests
+python manage.py test inventory.tests
+python manage.py test reports.tests
 python manage.py test
 python manage.py audit_multidb_integrity
 ```
