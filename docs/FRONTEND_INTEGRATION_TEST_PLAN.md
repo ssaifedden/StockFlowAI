@@ -57,7 +57,30 @@ Expected endpoints:
 - `PATCH /api/catalog/products/{id}/`
 - `DELETE /api/catalog/products/{id}/` (backend performs a soft archive)
 
-## 4. Browser network checks
+## 4. Inventory and warehouse test
+
+1. Open Warehouses and create a warehouse with a name and optional address.
+2. Set it as the default warehouse if the company does not already have an active default.
+3. Edit the warehouse and confirm changes persist after refresh.
+4. Open Inventory and confirm stock balances, low-stock balances, and recent movements load.
+5. Record a stock-in movement for an active product and warehouse. Confirm a new balance and IN movement appear.
+6. Record a stock-out movement for the same product. Confirm the quantity decreases.
+7. Attempt to stock out more than the available quantity and confirm the backend rejects it without making the balance negative.
+8. Filter balances by warehouse, search by product/SKU, and toggle low-stock-only.
+9. Archive a warehouse and confirm it disappears from the active warehouse list while historical records remain.
+
+Expected endpoints:
+- `GET /api/inventory/warehouses/`
+- `POST /api/inventory/warehouses/`
+- `PATCH /api/inventory/warehouses/{id}/`
+- `DELETE /api/inventory/warehouses/{id}/` (backend deactivates the warehouse)
+- `GET /api/inventory/stock-balances/`
+- `GET /api/inventory/low-stock/`
+- `GET /api/inventory/stock-movements/`
+- `POST /api/inventory/stock-in/`
+- `POST /api/inventory/stock-out/`
+
+## 5. Browser network checks
 
 In DevTools > Network:
 - API requests should use the same-origin `/api` path in local development.
