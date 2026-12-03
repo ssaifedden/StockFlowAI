@@ -98,6 +98,10 @@ export default function ProductsPage() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [formError, setFormError] = useState("");
+  const [isCategoryFormOpen, setIsCategoryFormOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryDescription, setCategoryDescription] = useState("");
+  const [categoryError, setCategoryError] = useState("");
 
   const productsQuery = useQuery({
     queryKey: queryKeys.catalog.products(),
@@ -122,6 +126,23 @@ export default function ProductsPage() {
       setFormError("");
     },
     onError: (error) => setFormError(errorMessage(error)),
+  });
+
+  const categoryMutation = useMutation({
+    mutationFn: () => erpApi.catalog.categories.create<Category, { name: string; description: string; is_active: boolean }>({
+      name: categoryName.trim(),
+      description: categoryDescription.trim(),
+      is_active: true,
+    }),
+    onSuccess: async (createdCategory) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.catalog.categories() });
+      setCategoryName("");
+      setCategoryDescription("");
+      setCategoryError("");
+      setIsCategoryFormOpen(false);
+      setForm((current) => ({ ...current, category: String(createdCategory.id) }));
+    },
+    onError: (error) => setCategoryError(errorMessage(error)),
   });
 
   const archiveMutation = useMutation({
@@ -312,6 +333,30 @@ export default function ProductsPage() {
           {archiveMutation.isError && <span className="ml-3 text-rose-600">{errorMessage(archiveMutation.error)}</span>}
         </div>
       </section>
+
+      {isCategoryFormOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsCategoryFormOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="category-form-title" className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <h2 id="category-form-title" className="font-semibold text-slate-950">Create category</h2>
+              <button type="button" onClick={() => setIsCategoryFormOpen(false)} aria-label="Close category form" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
+            </div>
+            <form onSubmit={(event) => { event.preventDefault(); setCategoryError(""); categoryMutation.mutate(); }} className="space-y-4 p-6">
+              {categoryError && <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2.5 text-sm text-rose-700">{categoryError}</p>}
+              <label className="block text-sm font-medium text-slate-700">Category name
+                <input required maxLength={150} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">Description <span className="font-normal text-slate-400">(optional)</span>
+                <textarea rows={3} value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
+              </label>
+              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                <button type="button" onClick={() => setIsCategoryFormOpen(false)} className="btn-secondary">Cancel</button>
+                <button type="submit" disabled={categoryMutation.isPending} className="btn-primary disabled:opacity-60">{categoryMutation.isPending ? "Creating…" : "Create category"}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsFormOpen(false); }}>
