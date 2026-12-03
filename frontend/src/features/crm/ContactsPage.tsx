@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { Archive, Building2, Edit3, Mail, MapPin, Phone, Plus, Search, Truck, Users, X } from "lucide-react";
+import { Archive, Edit3, Mail, MapPin, Phone, Plus, Search, Truck, Users, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 
