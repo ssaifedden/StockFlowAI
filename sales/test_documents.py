@@ -59,3 +59,16 @@ class InvoicePDFRenderingTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b"%PDF-"))
+
+    def test_invoice_number_is_sanitized_before_being_used_in_download_header(self):
+        invoice = self.make_invoice()
+        invoice.invoice_number = 'INV/"\r\nX-Injected: yes'
+        response = render_invoice_pdf(invoice)
+
+        self.assertEqual(
+            response["Content-Disposition"],
+            'attachment; filename="INV-X-Injected-yes.pdf"',
+        )
+        self.assertNotIn("\r", response["Content-Disposition"])
+        self.assertNotIn("\n", response["Content-Disposition"])
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
