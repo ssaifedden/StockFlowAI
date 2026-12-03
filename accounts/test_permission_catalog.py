@@ -23,6 +23,7 @@ class PermissionCatalogCompletenessTests(SimpleTestCase):
             "MANAGE_SALES",
             "VIEW_INVOICES",
             "MANAGE_INVOICES",
+            "VOID_INVOICES",
             "RECORD_INVOICE_PAYMENTS",
             # Procurement lifecycle
             "VIEW_PURCHASES",
