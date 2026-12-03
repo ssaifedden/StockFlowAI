@@ -27,6 +27,8 @@ import ProductsPage from "./features/catalog/ProductsPage";
 import InventoryPage from "./features/inventory/InventoryPage";
 import WarehousesPage from "./features/inventory/WarehousesPage";
 import ContactsPage from "./features/crm/ContactsPage";
+import SalesPage from "./features/sales/SalesPage";
+import InvoicesPage from "./features/sales/InvoicesPage";
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -231,9 +233,9 @@ function DashboardLayout() {
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/customers" element={<ContactsPage kind="customers" />} />
             <Route path="/suppliers" element={<ContactsPage kind="suppliers" />} />
-            <Route path="/sales" element={<Placeholder title="Sales & invoices" />} />
+            <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<Placeholder title="Purchases & receipts" />} />
-            <Route path="/payments" element={<Placeholder title="Payments" />} />\n            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/payments" element={<InvoicesPage />} />\n            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>
