@@ -11,7 +11,7 @@ from io import BytesIO
 from django.conf import settings
 from django.http import HttpResponse
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT, TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
@@ -209,7 +209,6 @@ def render_invoice_pdf(invoice, company=None):
         Paragraph("FACTURÉ À", styles["section"]),
         Paragraph(f"<b>{_text(invoice.customer_name)}</b>", styles["body"]),
         Paragraph(_text(invoice.customer_email), styles["small"]),
-        Paragraph(f"Référence client : {_text(invoice.customer_id)}", styles["small"]),
     ]
     parties = Table([[seller_lines, customer_lines]], colWidths=[88 * mm, 88 * mm])
     parties.setStyle(TableStyle([
@@ -234,7 +233,7 @@ def render_invoice_pdf(invoice, company=None):
     ]]
     for item in invoice.items.all():
         quantity = Decimal(str(item.quantity))
-        quantity_text = f"{quantity:,.3f}".replace(",", " ").rstrip("0").rstrip(",")
+        quantity_text = f"{quantity:,.3f}".replace(",", " ").rstrip("0").rstrip(".")
         item_rows.append([
             Paragraph(_text(item.product_name), styles["body"]),
             Paragraph(_text(item.sku), styles["small"]),
