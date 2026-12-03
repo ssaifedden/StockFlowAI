@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from decimal import Decimal
 from datetime import date
 from django.utils import timezone
@@ -583,16 +583,37 @@ class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
             outstanding = invoice.total - invoice.amount_paid
             if amount > outstanding:
                 raise ValidationError({"amount": f"Payment exceeds outstanding balance ({outstanding})."})
-            payment = InvoicePayment.objects.using("sales").create(
-                company_id=company_id,
-                invoice=invoice,
-                amount=amount,
-                method=method,
-                reference=reference,
-                idempotency_key=idempotency_key,
-                received_at=received_at,
-                recorded_by=request.user.id,
-            )
+            try:
+                # A request for another invoice can race on the company-wide
+                # idempotency key. Isolate the insert in a savepoint, then
+                # resolve the winning payment as a replay or payload conflict.
+                with transaction.atomic(using="sales"):
+                    payment = InvoicePayment.objects.using("sales").create(
+                        company_id=company_id,
+                        invoice=invoice,
+                        amount=amount,
+                        method=method,
+                        reference=reference,
+                        idempotency_key=idempotency_key,
+                        received_at=received_at,
+                        recorded_by=request.user.id,
+                    )
+            except IntegrityError:
+                previous = InvoicePayment.objects.using("sales").filter(
+                    company_id=company_id, idempotency_key=idempotency_key
+                ).first()
+                if previous is None:
+                    raise
+                payload_mismatch = (
+                    previous.invoice_id != invoice.pk
+                    or previous.amount != amount
+                    or previous.method != method
+                    or previous.reference != reference
+                    or (received_at_was_supplied and previous.received_at != received_at)
+                )
+                if payload_mismatch:
+                    raise ValidationError({"idempotency_key": "This key was already used for another payment."})
+                return Response(self.payment_data(previous), status=status.HTTP_200_OK)
             invoice.amount_paid += amount
             invoice.status = (
                 SalesInvoice.Status.PAID
