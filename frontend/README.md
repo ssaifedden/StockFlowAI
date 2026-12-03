@@ -35,7 +35,19 @@ The Vite development server runs at http://localhost:5173.
 
 Set `VITE_API_BASE_URL` in `.env`. The default points to the local Django API at `http://127.0.0.1:8000/api`.
 
-The dashboard currently uses clearly labelled preview data. Authentication and live API queries will be added after the API contract and token lifecycle are wired into the frontend.
+## Authentication
+
+The frontend uses the existing Django REST Framework token endpoints:
+
+- `POST /api/auth/login/` with `{ "email", "password" }`
+- `GET /api/auth/protected/` to validate a stored session on startup
+- `POST /api/auth/logout/` to revoke the active token
+
+The API client sends `Authorization: Token <token>` (not `Bearer`). The current backend does not expose refresh tokens, so the frontend does not attempt token refresh. Session credentials are stored in browser `localStorage` to match the existing token-auth contract; this is a pragmatic integration step, not the ideal long-term browser security model. Avoid deploying this over plain HTTP. A future backend migration to secure HttpOnly cookies would reduce token exposure to JavaScript.
+
+For local development, Vite proxies `/api` requests to `http://127.0.0.1:8000`, avoiding a separate CORS requirement. Start Django on port 8000, then start Vite on port 5173. Set `VITE_API_BASE_URL` only when the API is hosted at a different path/origin and that origin is configured to allow the frontend.
+
+The dashboard's business metrics and activity feed still use clearly labelled preview data; domain API integration is a separate follow-up task.
 
 ## Quality checks
 
