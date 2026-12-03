@@ -1,0 +1,44 @@
+name: Frontend checks
+
+on:
+  pull_request:
+    branches:
+      - feat/frontend-foundation
+      - feat/sales-inventory-integration
+      - main
+  push:
+    branches:
+      - feat/frontend-catalog-integration
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Production build
+        run: npm run build
