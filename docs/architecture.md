@@ -1,70 +1,81 @@
-# StockFlowAI — Architecture Notes
+# StockFlowAI — Architecture
 
-## 1. Current architecture
+> Architecture snapshot aligned with the backend at commit `ec50d75f1de7d50d0ed31e5656a3c06d0c0e6bd9`.
 
-StockFlowAI is currently organized as a **Django modular monolith with service-oriented app boundaries and separate database aliases**. The repository routes each business app to a dedicated database through `StockFlowRouter`.
+## 1. Architectural style
 
-This is a useful foundation for a future microservices architecture, but it is not yet a set of independently deployable microservices: the apps currently share one Django project, one application runtime, one URL configuration, and one deployment unit.
+StockFlowAI is a **Django modular monolith with domain-oriented application boundaries and separate PostgreSQL database aliases**. All Django apps currently run in one application process and share one project, URL configuration, deployment unit, and release lifecycle.
 
-## 2. Application boundaries
+This is not yet a distributed microservices system. Separate database aliases provide data ownership boundaries, but do not independently deploy or scale each domain.
 
-| Django app | Responsibility | Database alias | Current URL prefix |
+## 2. Technology
+
+- Python and Django.
+- Django REST Framework for REST APIs.
+- PostgreSQL with multiple database aliases.
+- Token authentication and role-based permissions.
+- drf-spectacular for OpenAPI schema and Swagger UI.
+- openpyxl for spreadsheet exports and ReportLab for invoice PDF output.
+
+## 3. Domain and database ownership
+
+| Domain / Django app | Responsibility | Database alias | API prefix |
 |---|---|---|---|
-| `accounts` | Users, authentication, roles and permissions | `default` (authentication DB) | `/api/auth/` |
-| `catalog` | Product and category records | `catalog` | `/api/catalog/` |
-| `inventory` | Warehouses, stock balances, stock operations and movements | `inventory` | `/api/inventory/` |
+| `accounts` | Companies, users, authentication, roles, permissions | `default` | `/api/auth/` |
+| `catalog` | Products, categories | `catalog` | `/api/catalog/` |
+| `inventory` | Warehouses, balances, movements, transfers, counts | `inventory` | `/api/inventory/` |
 | `crm` | Customers and suppliers | `crm` | `/api/crm/` |
-| `sales` | Sales orders and order items | `sales` | `/api/sales/` |
+| `sales` | Orders, invoices, invoice payments | `sales` | `/api/sales/` |
+| `purchases` | Purchase orders, goods receipts, supplier returns | `purchases` | `/api/purchases/` |
+| `reports` | Dashboard metrics, reports, Excel exports | Read-only aggregation | `/api/reports/` |
+| `auditlog` | Audit events and history | `default` | `/api/audit/` |
+| `healthcheck` | Liveness and dependency readiness | Checks configured dependencies | `/api/health/` |
 
-The route prefixes are registered in `config/urls.py`. Database routing is implemented in `config/db_routers.py`.
+Database routing is implemented in `config/db_routers.py`; URL registration is in `config/urls.py`.
 
-## 3. Database ownership and cross-service references
+## 4. Data ownership and cross-database references
 
-Each business app owns its own database alias. Several models intentionally store identifiers such as `company_id`, `product_id`, `customer_id`, and `created_by` as scalar fields rather than Django foreign keys to models owned by another app/database.
+Each domain owns its records in its configured database. References between domains are represented by scalar identifiers (for example, `company_id`, `product_id`, `customer_id`, and `supplier_id`) rather than ordinary Django foreign keys across databases.
 
-This avoids cross-database foreign-key assumptions. It also means that the application layer must validate referenced records through an explicit service/API boundary or a carefully controlled lookup. A numeric identifier alone does not prove that the referenced record exists or belongs to the same company.
+A scalar ID is not proof of existence or tenant ownership. Services must validate referenced records against the owning database and enforce company ownership. Never accept a client-provided `company_id` as authorization context.
 
-## 4. Tenant isolation
+## 5. Tenant isolation
 
-Business models include `company_id` fields, and some uniqueness constraints are scoped by company (for example, category name, product SKU, and sales order number).
+Every business list, detail, create, update, delete, and action endpoint must scope access to the authenticated user's company. Tenant isolation should be enforced in querysets and service-layer validation, with two-company regression tests for both read and write paths.
 
-Every list, detail, create, update, delete, and business operation must derive the tenant from the authenticated user or a trusted server-side context. Never trust a client-supplied `company_id` as authorization. Detail lookups must filter by both the object identifier and the authenticated user's company.
+## 6. Cross-domain workflows
 
-Tenant-isolation tests are required for every business app before production use.
+### Sales and Inventory
 
-## 5. Important business invariants visible in the models
+Sales confirmation/cancellation coordinates writes in the Sales and Inventory databases. The workflow uses explicit pending states, local transactions/row locks, and deterministic idempotency keys. This is a retryable saga-style workflow, not a distributed ACID transaction.
 
-- Product SKU uniqueness is scoped to a company.
-- A company can have at most one active default warehouse, enforced by a conditional unique constraint.
-- Stock balance quantity and minimum stock cannot be negative.
-- Stock movement quantity must be positive; before/after quantities cannot be negative.
-- Stock operation idempotency keys are unique per company.
-- Sales order number is unique per company.
-- Sales order and sales item monetary/quantity fields have non-negative or positive database constraints.
+### Procurement and Inventory
 
-These database constraints are a second line of defense. API/service validation and transaction handling are still required.
+Purchase orders, goods receipts, and supplier returns are owned by Procurement. Receipt/return operations coordinate inventory changes and must preserve partial-quantity accounting, tenant validation, idempotency, and retry/recovery behavior.
 
-## 6. Suggested request flow
+## 7. Operational and interface boundaries
 
-1. Client sends a request to the relevant `/api/<service>/` endpoint with its authentication token.
-2. Authentication resolves the user.
-3. Permission checks authorize the requested action.
-4. The service derives the user's company on the server side.
-5. The service validates all referenced IDs and company ownership.
-6. The service performs its own database writes using its routed database alias and appropriate transaction/locking strategy.
-7. The API returns a stable response and does not expose internal database details.
+- OpenAPI schema: `/api/schema/`.
+- Swagger UI: `/api/docs/`.
+- Liveness: `/api/health/live/`.
+- Readiness: `/api/health/ready/`.
+- Audit event API: `/api/audit/events/`.
 
-## 7. Current gaps to close before calling this production-ready
+Production deployment still requires per-database least-privilege roles, TLS termination and trusted proxy configuration, shared throttling cache, backup/restore drills, monitoring, and operational incident procedures.
 
-- Verify that every business endpoint enforces role/permission checks, not only authentication.
-- Verify tenant scoping on every queryset and object lookup.
-- Define how services validate cross-database references (catalog product IDs, CRM customer IDs, account/user IDs).
-- Review transaction boundaries for workflows that touch more than one database. Django transactions do not provide a single atomic transaction across independent database aliases.
-- Add reliable idempotency and concurrency tests for stock operations.
-- Define invoice and payment ownership/boundaries; these are not represented in the currently inspected URL/model files.
-- Add API schema/documentation and integration tests.
-- Decide whether and when to split apps into separately deployable services. That future step needs service-to-service APIs/events, independent deployment/configuration, observability, and failure-handling; separate database aliases alone do not make an application a microservice.
+## 8. Future evolution toward microservices
 
-## 8. Validation status
+Do not split the project merely because it uses multiple databases. A deliberate migration to independently deployable services would require:
 
-This document describes the repository structure inspected on branch `feat/auth-security-hardening`. It is architecture documentation, not proof that endpoints or database behavior have passed runtime tests. Run Django checks, app tests, and multi-database integration tests in the project environment before merging or deployment.
+1. Stable versioned service contracts and ownership of API schemas.
+2. Explicit synchronous APIs and/or asynchronous events for inter-domain communication.
+3. Outbox/inbox or equivalent reliable event delivery where required.
+4. Retry, dead-letter, idempotency, and reconciliation policies.
+5. Independent deployment, configuration, secrets, health checks, and observability.
+6. Data migration and backward-compatible rollout plans.
+
+Keep the modular monolith until independent deployment or scaling provides a measurable benefit.
+
+## 9. Verification boundary
+
+Architecture documentation does not prove runtime correctness. Validate each database alias from a clean schema, run migrations and the full PostgreSQL-backed test suite, verify role grants, and test multi-domain failure/retry scenarios before release.
