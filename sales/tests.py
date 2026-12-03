@@ -707,6 +707,51 @@ class SalesOrderAPIViewTests(SalesReferenceFixtureMixin, TestCase):
         self.balance_1.refresh_from_db(using="inventory")
         self.assertEqual(self.balance_1.quantity, Decimal("18.000"))
 
+    def test_order_with_void_invoice_can_be_cancelled(self):
+        from django.utils import timezone
+
+        confirm_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/confirm/'
+        )
+        force_authenticate(confirm_request, user=self.user)
+        confirm_response = SalesOrderConfirmAPIView.as_view()(
+            confirm_request, pk=self.order.id
+        )
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
+
+        SalesInvoice.objects.using("sales").create(
+            company_id=1,
+            order=self.order,
+            customer_id=self.customer.id,
+            invoice_number="INV-VOID-CANCEL-001",
+            status=SalesInvoice.Status.VOID,
+            currency="MAD",
+            customer_name=self.customer.name,
+            customer_email="",
+            issue_date=timezone.localdate(),
+            subtotal=Decimal("200.00"),
+            discount=Decimal("0.00"),
+            tax_total=Decimal("0.00"),
+            total=Decimal("200.00"),
+            amount_paid=Decimal("0.00"),
+            notes="",
+            issued_at=timezone.now(),
+            created_by=1,
+        )
+
+        cancel_request = self.factory.post(
+            f'/api/sales/orders/{self.order.id}/cancel/'
+        )
+        force_authenticate(cancel_request, user=self.user)
+        cancel_response = SalesOrderCancelAPIView.as_view()(
+            cancel_request, pk=self.order.id
+        )
+
+        self.assertEqual(cancel_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancel_response.data["status"], SalesOrder.Status.CANCELLED)
+        self.balance_1.refresh_from_db(using="inventory")
+        self.assertEqual(self.balance_1.quantity, Decimal("20.000"))
+
     def test_confirmed_order_can_be_cancelled_after_product_deactivation(self):
         confirm_request = self.factory.post(
             f'/api/sales/orders/{self.order.id}/confirm/'
