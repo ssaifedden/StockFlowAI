@@ -226,33 +226,29 @@ This extends the two-company matrix but does not yet prove every endpoint and ev
 
 ### Latest verification confirmed by the project owner on 2026-12-03
 
-The owner supplied the following local results after pulling the latest branch:
+The owner supplied the following local results from the latest branch:
 
 - `python manage.py test inventory.tests`: **58 tests passed**, 0 failures, 0 errors; Django system check clean.
-- `python manage.py test reports.tests`: **12 tests passed**, 0 failures, 0 errors; Django system check clean. This includes the Sales, Inventory, and Purchases Excel export tenant-isolation tests.
+- `python manage.py test reports.tests`: **12 tests passed**, 0 failures, 0 errors; Django system check clean. This includes Sales, Inventory, and Purchases Excel export tenant-isolation tests.
 - `python manage.py test`: **226 tests passed**, 0 failures, 0 errors; runtime 11.526 seconds; Django system check clean.
-- All six test databases (`default`, `catalog`, `inventory`, `crm`, `sales`, `purchases`) were created and destroyed successfully.
-- The logged `Readiness database check failed for alias inventory` traceback is expected output from a health-check test that deliberately mocks an unavailable database; the complete suite finished with `OK`.
+- `python manage.py audit_multidb_integrity`: **42 checks passed, no integrity issues**. The command explicitly reported read-only mode and performed no inserts, updates, or deletes.
+- `python manage.py makemigrations --check --dry-run`: **No changes detected**.
+- All six test databases were created and destroyed successfully during the full test run.
+- The logged `Readiness database check failed for alias inventory` traceback is expected output from a health-check test that deliberately mocks an unavailable database; the full suite completed with `OK`.
 
-Previously supplied focused results on the same branch:
-- CRM: 21/21 passed.
-- Sales: 58/58 passed.
-- Purchases: 22/22 passed.
-- Earlier full suite: 219/219 passed.
-- `python manage.py audit_multidb_integrity`: **42 checks passed, no integrity issues** (read-only audit; this result predates the latest test-only additions).
+The integrity audit reports PASS for every configured ownership/reference check. Note that several audited tables contain zero rows in the current local database, so those PASS results establish that no orphan/mismatched rows were found among the rows present; they do not demonstrate populated end-to-end workflows. The command is read-only and checks the explicitly configured references, not every possible database relationship.
 
-**Verification status:** the latest Inventory nested/action tests and Reports Excel export tests are now confirmed passing, and the complete suite is green at 226/226. The 42-check integrity audit has not been rerun after the latest test-only additions; these additions do not change application data or runtime behavior.
+Previously supplied focused results on the same branch: CRM 21/21, Sales 58/58, and Purchases 22/22 passed.
+
+**Verification status:** the latest full test suite, Inventory tests, Reports tests, integrity audit, and migration check are all green based on the owner's supplied output.
 
 Recommended repeatable verification commands:
 
 ```powershell
-python manage.py test inventory.tests
-python manage.py test reports.tests
 python manage.py test
 python manage.py audit_multidb_integrity
+python manage.py makemigrations --check --dry-run
 ```
-
-The 42-check integrity audit covers the explicitly configured models and references; it is not a universal scanner for every possible database relationship.
 
 ## 7. Current GitHub review checkpoint
 
