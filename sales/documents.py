@@ -178,7 +178,7 @@ def render_invoice_pdf(invoice, company=None):
             Paragraph(f"<b>ÉCHÉANCE</b><br/>{_date(invoice.due_date)}", styles["body"]),
             Paragraph(f"<b>STATUT</b><br/>{_text({'ISSUED': 'ÉMISE', 'PARTIALLY_PAID': 'PARTIELLEMENT PAYÉE', 'PAID': 'PAYÉE', 'VOID': 'ANNULÉE'}.get(invoice.status, invoice.status))}", styles["body"]),
         ]],
-        colWidths=[55 * mm, 43 * mm, 38 * mm, 40 * mm],
+        colWidths=[54 * mm, 42 * mm, 38 * mm, 40 * mm],
     )
     invoice_meta.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), PALE),
@@ -210,7 +210,7 @@ def render_invoice_pdf(invoice, company=None):
         Paragraph(f"<b>{_text(invoice.customer_name)}</b>", styles["body"]),
         Paragraph(_text(invoice.customer_email), styles["small"]),
     ]
-    parties = Table([[seller_lines, customer_lines]], colWidths=[88 * mm, 88 * mm])
+    parties = Table([[seller_lines, customer_lines]], colWidths=[87 * mm, 87 * mm])
     parties.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#F7FAFC")),
         ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#F7FAFC")),
@@ -245,7 +245,7 @@ def render_invoice_pdf(invoice, company=None):
     items_table = Table(
         item_rows,
         repeatRows=1,
-        colWidths=[66 * mm, 27 * mm, 18 * mm, 32 * mm, 33 * mm],
+        colWidths=[65 * mm, 26 * mm, 18 * mm, 32 * mm, 33 * mm],
         hAlign="LEFT",
     )
     items_table.setStyle(TableStyle([
@@ -283,7 +283,7 @@ def render_invoice_pdf(invoice, company=None):
     ]))
     total_banner = Table(
         [[
-            Paragraph("TOTAL TTC", styles["total_label"]),
+            Paragraph("TOTAL À PAYER", styles["total_label"]),
             Paragraph(_money(invoice.total, invoice.currency), styles["total_value"]),
         ]],
         colWidths=[54 * mm, 40 * mm],
@@ -332,8 +332,10 @@ def render_invoice_pdf(invoice, company=None):
         Spacer(1, 7 * mm),
         Paragraph(
             "Merci pour votre confiance. Ce document est généré à partir des données "
-            "de la facture enregistrée dans StockFlowAI. Les mentions fiscales et "
-            "commerciales doivent être complétées dans le profil de votre entreprise.",
+            "de la facture enregistrée dans StockFlowAI. La TVA affichée correspond uniquement "
+            "au montant enregistré ; son calcul automatique et la validation des mentions "
+            "fiscales restent à configurer. Les mentions commerciales doivent être "
+            "complétées dans le profil de votre entreprise.",
             styles["small"],
         ),
     ])
