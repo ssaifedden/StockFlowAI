@@ -109,7 +109,7 @@ Invoice behavior:
 - Invoice numbering uses a per-company sequence protected by a row lock.
 - Invoice line snapshots preserve product name, SKU, quantity, and price at issue time.
 - Payment recording is company-scoped, idempotent, and rejects overpayment; invoice status advances through issued, partially paid, and paid.
-- The model includes a `VOID` invoice state. There is currently no dedicated public API endpoint for voiding an invoice; do not treat invoice voiding as a completed user workflow.
+- Eligible unpaid `ISSUED` invoices can be voided through `POST /api/sales/invoices/{id}/void/`, protected by `VOID_INVOICES` and requiring a documented reason. Paid or partially paid invoices are rejected until a refund/credit-note workflow exists.
 - Invoice PDF generation and invoice listing are implemented.
 
 ### 3.6 Procurement
@@ -209,7 +209,7 @@ Additional API regression tests have now been committed to the working branch:
 
 Existing tests already cover catalogue category/product list and detail isolation, inventory warehouse list/detail/update/delete and stock-operation ownership, CRM customer/supplier list/detail/update isolation, sales order list/detail/status actions, purchase-order list/detail, report aggregates, and audit-event listing.
 
-**Verification status for these newly added tests:** CRM spoofing tests passed locally (21/21), Sales tests passed (58/58), Purchases tests passed (22/22), and the full suite passed (219/219) after the CRM payload correction. The latest Inventory nested/action and Excel export tests were added after that run and are pending local execution. Run:
+**Verification status:** The project owner subsequently ran the full suite after invoice-void additions: **230/230 passed**. This run includes the CRM, Sales, Purchases, Inventory, Reports, and invoice-void regression tests committed at that point. Additional role-permission unit tests and production settings changes have been added after that run and require a fresh local full-suite run. Run:
 
 ```powershell
 python manage.py test crm.tests
@@ -230,7 +230,7 @@ The owner supplied the following local results from the latest branch:
 
 - `python manage.py test inventory.tests`: **58 tests passed**, 0 failures, 0 errors; Django system check clean.
 - `python manage.py test reports.tests`: **12 tests passed**, 0 failures, 0 errors; Django system check clean. This includes Sales, Inventory, and Purchases Excel export tenant-isolation tests.
-- `python manage.py test`: **226 tests passed**, 0 failures, 0 errors; runtime 11.526 seconds; Django system check clean.
+- `python manage.py test`: **230 tests passed**, 0 failures, 0 errors; runtime 14.309 seconds; Django system check clean.
 - `python manage.py audit_multidb_integrity`: **42 checks passed, no integrity issues**. The command explicitly reported read-only mode and performed no inserts, updates, or deletes.
 - `python manage.py makemigrations --check --dry-run`: **No changes detected**.
 - All six test databases were created and destroyed successfully during the full test run.
@@ -266,9 +266,9 @@ python manage.py makemigrations --check --dry-run
 - Confirm every required cross-database reference is covered by integrity checks.
 - Verify migrations from clean databases on all six aliases.
 - Add pagination and filtering consistently where required.
-- Add an explicit invoice void/credit-note workflow with payment/refund rules before treating invoice cancellation as a complete business process.
+- Add a refund/credit-note workflow with payment/refund rules; the current void endpoint deliberately rejects invoices that have any payment records.
 - Add broader end-to-end user journey tests and operational reconciliation for abandoned pending saga states.
-- Review deployment configuration, secrets, backups, logging, monitoring, and trusted proxy settings.
+- Complete and validate the production deployment controls in `docs/DEPLOYMENT_SECURITY.md`, including real TLS/proxy configuration, PostgreSQL role grants, and a successful staging backup restore. The runbook is documented but the infrastructure actions have not yet been performed.
 
 ### Frontend
 - Define user journeys and dashboard layout.
@@ -299,4 +299,4 @@ python manage.py makemigrations --check --dry-run
 - The Sales database state transition is row-locked and atomic within the Sales database. Audit storage is in the default database and is intentionally not described as cross-database atomic.
 - Added regression tests for successful void/audit reason, required reason, paid-invoice rejection, and cross-tenant protection.
 - Permission sync adds the permission definition only; administrators must explicitly grant `VOID_INVOICES` to appropriate roles.
-- Local execution of the new invoice-void tests is still required before considering this workflow verified.
+- The project owner ran the invoice-void tests (4/4 passed) and then the full suite (230/230 passed) on 2026-12-03. A fresh run is required after the latest role-permission tests and production settings hardening.
