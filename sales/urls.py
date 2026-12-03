@@ -8,14 +8,14 @@ from .views import (
     SalesOrderCancelAPIView,
     SalesInvoiceCreateAPIView,
     SalesInvoiceListAPIView,
-    InvoicePaymentCreateAPIView,
+    InvoicePaymentCreateAPIView,\n    SalesInvoiceVoidAPIView,
 )
 
 urlpatterns = [
     path('invoices/<int:pk>/pdf/', SalesInvoicePDFAPIView.as_view(), name='sales-invoice-pdf'),
     path('invoices/', SalesInvoiceListAPIView.as_view(), name='sales-invoice-list'),
     path('orders/<int:pk>/invoice/', SalesInvoiceCreateAPIView.as_view(), name='sales-invoice-create'),
-    path('invoices/<int:pk>/payments/', InvoicePaymentCreateAPIView.as_view(), name='sales-invoice-payment-create'),
+    path('invoices/<int:pk>/void/', SalesInvoiceVoidAPIView.as_view(), name='sales-invoice-void'),\n    path('invoices/<int:pk>/payments/', InvoicePaymentCreateAPIView.as_view(), name='sales-invoice-payment-create'),
     path(
         'orders/',
         SalesOrderListCreateAPIView.as_view(),
