@@ -18,8 +18,7 @@ import {
   Users,
   Warehouse,
 } from "lucide-react";
-import { NavLink, Route, Routes } from "react-router-dom";
-import { Navigate } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useAuth } from "./features/auth/AuthContext";
 import LoginPage from "./features/auth/LoginPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
@@ -43,6 +42,13 @@ const metrics = [
 ];
 
 function Overview() {
+  const today = new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date());
+
   return (
     <div className="space-y-7">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -166,6 +172,13 @@ function Placeholder({ title }: { title: string }) {
 
 function DashboardLayout() {
   const { user, signOut } = useAuth();
+  const displayName = user?.full_name?.trim() || user?.email || "Workspace user";
+  const initials = displayName
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -189,7 +202,7 @@ function DashboardLayout() {
           <button className="nav-link w-full"><CircleHelp size={18} />Help center</button>
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">{initials || "U"}</div>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{user?.full_name || user?.email || "Workspace user"}</p><p className="truncate text-xs text-slate-400">{user?.email}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{displayName}</p><p className="truncate text-xs text-slate-400">{user?.email}</p></div>
             <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><LogOut size={17} /></button>
           </div>
         </div>
