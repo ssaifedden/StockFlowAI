@@ -195,6 +195,8 @@ class ReportsAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         workbook = load_workbook(BytesIO(response.content), read_only=True)
         rows = list(workbook.active.values)
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[1][0], "RPT-PO-1")
-        self.assertNotIn("RPT-PO-2", [row[0] for row in rows[1:]])
+        self.assertEqual(len(rows), 3)
+        exported_order_numbers = [row[0] for row in rows[1:]]
+        self.assertIn("RPT-PO-1", exported_order_numbers)
+        self.assertIn("RPT-PO-EUR", exported_order_numbers)
+        self.assertNotIn("RPT-PO-2", exported_order_numbers)
