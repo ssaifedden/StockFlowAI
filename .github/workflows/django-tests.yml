@@ -3,10 +3,12 @@ name: Django backend tests
 on:
   pull_request:
     branches:
+      - main
       - feat/sales-inventory-integration
   push:
     branches:
       - fix/multidb-router-unsaved-relations
+  workflow_dispatch:
 
 permissions:
   contents: read
