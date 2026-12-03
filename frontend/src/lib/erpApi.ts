@@ -1,0 +1,128 @@
+import api from "./api";
+
+/**
+ * Thin, endpoint-accurate wrappers around the existing Django REST API.
+ * Response types are generic on purpose: domain serializers remain the source
+ * of truth, so callers should supply their own response type after validating
+ * the corresponding backend serializer contract.
+ */
+export type QueryParams = Record<string, string | number | boolean | undefined>;
+
+function query(params?: QueryParams) {
+  return Object.fromEntries(
+    Object.entries(params ?? {}).filter(([, value]) => value !== undefined),
+  );
+}
+
+export const erpApi = {
+  catalog: {
+    categories: {
+      list: <T>(params?: QueryParams) => api.get<T>("/catalog/categories/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/catalog/categories/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/catalog/categories/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/catalog/categories/${id}/`, body).then((r) => r.data),
+      remove: (id: number) => api.delete(`/catalog/categories/${id}/`),
+    },
+    products: {
+      list: <T>(params?: QueryParams) => api.get<T>("/catalog/products/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/catalog/products/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/catalog/products/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/catalog/products/${id}/`, body).then((r) => r.data),
+      deactivate: (id: number) => api.delete(`/catalog/products/${id}/`),
+    },
+  },
+
+  inventory: {
+    warehouses: {
+      list: <T>(params?: QueryParams) => api.get<T>("/inventory/warehouses/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/inventory/warehouses/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/inventory/warehouses/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/inventory/warehouses/${id}/`, body).then((r) => r.data),
+      deactivate: (id: number) => api.delete(`/inventory/warehouses/${id}/`),
+    },
+    balances: {
+      list: <T>(params?: QueryParams) => api.get<T>("/inventory/stock-balances/", { params: query(params) }).then((r) => r.data),
+      lowStock: <T>(params?: QueryParams) => api.get<T>("/inventory/low-stock/", { params: query(params) }).then((r) => r.data),
+    },
+    movements: {
+      list: <T>(params?: QueryParams) => api.get<T>("/inventory/stock-movements/", { params: query(params) }).then((r) => r.data),
+      stockIn: <T, B>(body: B) => api.post<T>("/inventory/stock-in/", body).then((r) => r.data),
+      stockOut: <T, B>(body: B) => api.post<T>("/inventory/stock-out/", body).then((r) => r.data),
+      adjust: <T, B>(body: B) => api.post<T>("/inventory/stock-adjustment/", body).then((r) => r.data),
+      stockOutMany: <T, B>(body: B) => api.post<T>("/inventory/stock-out-many/", body).then((r) => r.data),
+    },
+    transfers: {
+      list: <T>(params?: QueryParams) => api.get<T>("/inventory/transfers/", { params: query(params) }).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/inventory/transfers/", body).then((r) => r.data),
+    },
+    counts: {
+      list: <T>(params?: QueryParams) => api.get<T>("/inventory/stock-counts/", { params: query(params) }).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/inventory/stock-counts/", body).then((r) => r.data),
+    },
+  },
+
+  crm: {
+    customers: {
+      list: <T>(params?: QueryParams) => api.get<T>("/crm/customers/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/crm/customers/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/crm/customers/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/crm/customers/${id}/`, body).then((r) => r.data),
+      deactivate: (id: number) => api.delete(`/crm/customers/${id}/`),
+    },
+    suppliers: {
+      list: <T>(params?: QueryParams) => api.get<T>("/crm/suppliers/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/crm/suppliers/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/crm/suppliers/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/crm/suppliers/${id}/`, body).then((r) => r.data),
+      deactivate: (id: number) => api.delete(`/crm/suppliers/${id}/`),
+    },
+  },
+
+  sales: {
+    orders: {
+      list: <T>(params?: QueryParams) => api.get<T>("/sales/orders/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/sales/orders/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/sales/orders/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/sales/orders/${id}/`, body).then((r) => r.data),
+      confirm: <T>(id: number) => api.post<T>(`/sales/orders/${id}/confirm/`).then((r) => r.data),
+      cancel: <T>(id: number) => api.post<T>(`/sales/orders/${id}/cancel/`).then((r) => r.data),
+      createInvoice: <T, B>(id: number, body?: B) => api.post<T>(`/sales/orders/${id}/invoice/`, body ?? {}).then((r) => r.data),
+    },
+    invoices: {
+      list: <T>(params?: QueryParams) => api.get<T>("/sales/invoices/", { params: query(params) }).then((r) => r.data),
+      createPayment: <T, B>(id: number, body: B) => api.post<T>(`/sales/invoices/${id}/payments/`, body).then((r) => r.data),
+      void: <T, B>(id: number, body: B) => api.post<T>(`/sales/invoices/${id}/void/`, body).then((r) => r.data),
+      pdf: (id: number) => api.get<Blob>(`/sales/invoices/${id}/pdf/`, { responseType: "blob" }).then((r) => r.data),
+    },
+  },
+
+  purchases: {
+    orders: {
+      list: <T>(params?: QueryParams) => api.get<T>("/purchases/orders/", { params: query(params) }).then((r) => r.data),
+      get: <T>(id: number) => api.get<T>(`/purchases/orders/${id}/`).then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/purchases/orders/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/purchases/orders/${id}/`, body).then((r) => r.data),
+      submit: <T>(id: number) => api.post<T>(`/purchases/orders/${id}/submit/`).then((r) => r.data),
+      approve: <T>(id: number) => api.post<T>(`/purchases/orders/${id}/approve/`).then((r) => r.data),
+      cancel: <T>(id: number) => api.post<T>(`/purchases/orders/${id}/cancel/`).then((r) => r.data),
+      receive: <T, B>(id: number, body: B) => api.post<T>(`/purchases/orders/${id}/receive/`, body).then((r) => r.data),
+      createReturn: <T, B>(id: number, body: B) => api.post<T>(`/purchases/orders/${id}/returns/`, body).then((r) => r.data),
+      approveReturn: <T>(id: number, returnId: number) => api.post<T>(`/purchases/orders/${id}/returns/${returnId}/approve/`).then((r) => r.data),
+      cancelReturn: <T>(id: number, returnId: number) => api.post<T>(`/purchases/orders/${id}/returns/${returnId}/cancel/`).then((r) => r.data),
+    },
+  },
+
+  reports: {
+    dashboard: <T>(params?: QueryParams) => api.get<T>("/reports/dashboard/", { params: query(params) }).then((r) => r.data),
+    salesOverview: <T>(params?: QueryParams) => api.get<T>("/reports/sales/overview/", { params: query(params) }).then((r) => r.data),
+    salesTrends: <T>(params?: QueryParams) => api.get<T>("/reports/sales/trends/", { params: query(params) }).then((r) => r.data),
+    topSellingProducts: <T>(params?: QueryParams) => api.get<T>("/reports/sales/top-products/", { params: query(params) }).then((r) => r.data),
+    inventorySummary: <T>() => api.get<T>("/reports/inventory/summary/").then((r) => r.data),
+    purchasesSummary: <T>(params?: QueryParams) => api.get<T>("/reports/purchases/summary/", { params: query(params) }).then((r) => r.data),
+  },
+};
+
+export async function downloadReport(path: "sales" | "inventory" | "purchases"): Promise<Blob> {
+  const response = await api.get<Blob>(`/reports/exports/${path}.xlsx`, { responseType: "blob" });
+  return response.data;
+}
