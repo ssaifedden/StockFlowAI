@@ -531,6 +531,7 @@ class CRMAPITests(APITestCase):
             {
                 "name": "Spoofed Customer",
                 "email": "spoofed-customer@example.com",
+                "credit_limit": "0.00",
                 "company_id": 2,
             },
             format="json",
@@ -540,6 +541,7 @@ class CRMAPITests(APITestCase):
             {
                 "name": "Spoofed Supplier",
                 "email": "spoofed-supplier@example.com",
+                "lead_time_days": 0,
                 "company_id": 2,
             },
             format="json",
