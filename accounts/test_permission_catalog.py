@@ -68,3 +68,36 @@ class PermissionCatalogCompletenessTests(SimpleTestCase):
             role_permission_objects.using.return_value.get_or_create.call_count,
             len(PERMISSION_CATALOG),
         )
+
+    def test_all_permission_codes_referenced_by_api_views_are_catalogued(self):
+        import ast
+        import re
+        from pathlib import Path
+
+        project_root = Path(__file__).resolve().parent.parent
+        source_files = list(project_root.glob("*/views.py")) + [
+            project_root / "reports" / "permissions.py"
+        ]
+        code_pattern = re.compile(
+            r"^(?:VIEW|MANAGE|APPROVE|RECEIVE|RETURN|VOID|RECORD)_[A-Z0-9_]+$"
+        )
+        referenced_codes = set()
+
+        for source_file in source_files:
+            if not source_file.exists():
+                continue
+            tree = ast.parse(source_file.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if code_pattern.fullmatch(node.value):
+                        referenced_codes.add(node.value)
+
+        missing_codes = referenced_codes - set(PERMISSION_CATALOG)
+        self.assertEqual(
+            missing_codes,
+            set(),
+            msg=(
+                "API views reference permission codes missing from "
+                f"PERMISSION_CATALOG: {sorted(missing_codes)}"
+            ),
+        )
