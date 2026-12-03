@@ -97,7 +97,30 @@ Expected endpoints:
 - `GET/POST /api/crm/suppliers/`
 - `GET/PATCH/DELETE /api/crm/suppliers/{id}/` (DELETE soft-deactivates)
 
-## 6. Browser network checks
+## 6. Sales orders, invoices and payments test
+
+1. Open Sales and create a draft order for an active customer with one or more active products.
+2. Confirm the backend-calculated subtotal, discount, and total are displayed in the order list.
+3. Confirm the order. This triggers the backend stock deduction from the company's active default warehouse; verify the resulting inventory balance and movement.
+4. Issue an invoice from the confirmed order and confirm it appears in Invoices & Payments.
+5. Download the invoice PDF and inspect the document.
+6. Record a partial payment using a supported method (cash, bank transfer, card, cheque, or other); verify amount paid and outstanding balance update.
+7. Record the remaining balance and verify the invoice moves to PAID.
+8. Attempt a payment larger than the outstanding balance and confirm the backend rejects it.
+9. Void only an unpaid ISSUED invoice with a reason; confirm the invoice remains in history with VOID status.
+10. Attempt to cancel a confirmed order with a non-void invoice; confirm the backend prevents the invalid lifecycle transition.
+
+Expected endpoints:
+- `GET/POST /api/sales/orders/`
+- `POST /api/sales/orders/{id}/confirm/`
+- `POST /api/sales/orders/{id}/cancel/`
+- `POST /api/sales/orders/{id}/invoice/`
+- `GET /api/sales/invoices/`
+- `GET /api/sales/invoices/{id}/pdf/`
+- `POST /api/sales/invoices/{id}/payments/`
+- `POST /api/sales/invoices/{id}/void/`
+
+## 7. Browser network checks
 
 In DevTools > Network:
 - API requests should use the same-origin `/api` path in local development.
