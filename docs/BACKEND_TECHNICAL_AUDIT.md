@@ -60,7 +60,7 @@ The readiness branch now configures the Django workflow to run for:
 - Pushes to `fix/multidb-router-unsaved-relations` and `docs/api-ci-release-readiness`.
 - Manual `workflow_dispatch`.
 
-A GitHub Actions run was observed starting for commit `361977d0e9e05209fab2411b585883fe6887e10d` (run **#21**, status **in progress** at review time). Do not treat it as passed until GitHub reports a successful conclusion.
+GitHub Actions run **#23** for readiness-branch head `0cabeab44536a2cf70217f6c0013eec6f1b0fa2c` completed with conclusion **success**. The backend hardening PR #2 also records full local verification at its latest head: **234/234 tests passed**, no migration drift, and GitHub Actions run **#18 success**. These results validate the recorded commits, not future changes or production infrastructure.
 
 ## 5. Prioritized engineering backlog
 
