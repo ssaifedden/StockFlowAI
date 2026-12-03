@@ -16,6 +16,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Users,
+  Truck,
   Warehouse,
 } from "lucide-react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
@@ -25,6 +26,7 @@ import ProtectedRoute from "./features/auth/ProtectedRoute";
 import ProductsPage from "./features/catalog/ProductsPage";
 import InventoryPage from "./features/inventory/InventoryPage";
 import WarehousesPage from "./features/inventory/WarehousesPage";
+import ContactsPage from "./features/crm/ContactsPage";
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -32,6 +34,7 @@ const navigation = [
   { label: "Inventory", to: "/inventory", icon: Boxes },
   { label: "Warehouses", to: "/warehouses", icon: Warehouse },
   { label: "Customers", to: "/customers", icon: Users },
+  { label: "Suppliers", to: "/suppliers", icon: Truck },
   { label: "Sales", to: "/sales", icon: ShoppingCart },
   { label: "Purchases", to: "/purchases", icon: ShoppingBag },
   { label: "Payments", to: "/payments", icon: CreditCard },
@@ -226,7 +229,8 @@ function DashboardLayout() {
             <Route path="/products" element={<ProductsPage />} />
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/warehouses" element={<WarehousesPage />} />
-            <Route path="/customers" element={<Placeholder title="Customers" />} />
+            <Route path="/customers" element={<ContactsPage kind="customers" />} />
+            <Route path="/suppliers" element={<ContactsPage kind="suppliers" />} />
             <Route path="/sales" element={<Placeholder title="Sales & invoices" />} />
             <Route path="/purchases" element={<Placeholder title="Purchases & receipts" />} />
             <Route path="/payments" element={<Placeholder title="Payments" />} />\n            <Route path="*" element={<Navigate to="/" replace />} />
