@@ -80,7 +80,24 @@ Expected endpoints:
 - `POST /api/inventory/stock-in/`
 - `POST /api/inventory/stock-out/`
 
-## 5. Browser network checks
+## 5. Customers and suppliers test
+
+1. Open Customers and confirm the paginated company customer directory loads.
+2. Create a customer with a name, email/phone, ICE, and a non-negative credit limit.
+3. Search by name, email, and phone; test Previous/Next pagination when there are more than ten records.
+4. Edit the customer and confirm the changes persist after refresh.
+5. Archive the customer and confirm it is removed from the active directory while historical references remain.
+6. Open Suppliers and repeat the create, search, edit, and archive checks.
+7. Set a supplier lead time to zero and to a positive whole number; confirm negative or fractional values are rejected by the UI/API.
+8. Test with a user lacking `MANAGE_CUSTOMERS` or `MANAGE_SUPPLIERS`; the backend 403 response must be displayed.
+
+Expected endpoints:
+- `GET/POST /api/crm/customers/`
+- `GET/PATCH/DELETE /api/crm/customers/{id}/` (DELETE soft-deactivates)
+- `GET/POST /api/crm/suppliers/`
+- `GET/PATCH/DELETE /api/crm/suppliers/{id}/` (DELETE soft-deactivates)
+
+## 6. Browser network checks
 
 In DevTools > Network:
 - API requests should use the same-origin `/api` path in local development.
