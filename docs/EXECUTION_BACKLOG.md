@@ -14,10 +14,14 @@ This is the working execution checklist for the frontend, ERP integration, quali
 - [x] Add protected routing, login UI, loading/error states, and logout controls.
 - [x] Replace hard-coded identity labels with authenticated user data; never infer roles from client data.
 - [x] Document local setup, environment variables, and authentication behavior.
+- [x] Add a centralized, endpoint-accurate generic API service for Catalog, Inventory, CRM, Sales, Purchases, and Reports.
+- [x] Document the verified frontend API route map, known permissions, filters, workflow actions, and integration caveats.
 - [ ] Add frontend unit/component tests; local build/typecheck verification is still required after pulling the new commits.
+- [ ] Validate the new API service module with local TypeScript checks and live Django integration.
 
 ## Phase 2 — Core ERP screens and API integration
-- [ ] Audit the actual API contracts for catalog, inventory, CRM, sales, purchases, reports, and audit.
+- [x] Audit URL routing and initial permission/filter behavior for catalog, inventory, CRM, sales, purchases, and reports.
+- [ ] Audit exact serializer request/response schemas and pagination envelopes before building domain forms.
 - [ ] Build a typed API module per domain; centralize error handling and query keys.
 - [ ] Implement Products and Categories list/detail/create/update flows.
 - [ ] Implement Warehouses and Inventory balances/movements.
@@ -54,7 +58,7 @@ This is the working execution checklist for the frontend, ERP integration, quali
 
 ### Phase 1 implementation note
 
-Authentication foundation is now committed on `feat/frontend-foundation`: token-based Axios client, login/logout, protected workspace routes, startup token validation, authenticated user display, and Vite `/api` proxy. This is repository implementation only; it has not yet been run against the user's local Django server. Browser localStorage is used because the existing backend issues DRF tokens; plan a future HttpOnly-cookie migration before production hardening.
+Authentication foundation is committed on `feat/frontend-foundation`: token-based Axios client, login/logout, protected workspace routes, startup token validation, authenticated user display, and Vite `/api` proxy. Expired/invalid API sessions now trigger a centralized unauthorized event and route back to login. Dashboard date and user initials are dynamic, and unknown routes return to the overview. A generic domain API service and verified endpoint map have also been added. These are repository changes only; local typecheck/build and live Django integration are still pending. Browser localStorage is used because the existing backend issues DRF tokens; plan a future HttpOnly-cookie migration before production hardening.
 
 ## Working rules
 1. Work in feature branches and make small, reviewable commits.
