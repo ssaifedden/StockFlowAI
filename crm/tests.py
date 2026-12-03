@@ -525,3 +525,33 @@ class CRMAPITests(APITestCase):
         supplier = Supplier.objects.get(pk=response.data["id"])
         self.assertEqual(supplier.company_id, 1)
 
+    def test_create_customer_and_supplier_cannot_spoof_company_id(self):
+        customer_response = self.client.post(
+            "/api/crm/customers/",
+            {
+                "name": "Spoofed Customer",
+                "email": "spoofed-customer@example.com",
+                "company_id": 2,
+            },
+            format="json",
+        )
+        supplier_response = self.client.post(
+            "/api/crm/suppliers/",
+            {
+                "name": "Spoofed Supplier",
+                "email": "spoofed-supplier@example.com",
+                "company_id": 2,
+            },
+            format="json",
+        )
+
+        self.assertEqual(customer_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(supplier_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(customer_response.data["company_id"], 1)
+        self.assertEqual(supplier_response.data["company_id"], 1)
+        self.assertFalse(Customer.objects.using("crm").filter(
+            company_id=2, email="spoofed-customer@example.com"
+        ).exists())
+        self.assertFalse(Supplier.objects.using("crm").filter(
+            company_id=2, email="spoofed-supplier@example.com"
+        ).exists())
