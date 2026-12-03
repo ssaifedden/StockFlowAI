@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase, APIRequestFactory, force_authentica
 from rest_framework import status
 
 from .models import SalesOrder, SalesOrderItem, SalesInvoice, InvoicePayment
+from auditlog.models import AuditEvent
 from catalog.models import Category, Product
 from crm.models import Customer
 from inventory.models import StockMovement, StockOperation, StockBalance, Warehouse
@@ -1820,3 +1821,82 @@ class SalesInvoiceAndPaymentAPITests(SalesReferenceFixtureMixin, APITestCase):
                 idempotency_key="foreign-invoice-payment-attempt",
             ).exists()
         )
+
+
+class SalesInvoiceVoidAPITests(SalesReferenceFixtureMixin, APITestCase):
+    databases = {"default", "sales", "catalog", "crm"}
+
+    def setUp(self):
+        from unittest.mock import patch
+        self.create_reference_fixtures()
+        self.user = SimpleNamespace(id=7, pk=7, company_id=1, is_authenticated=True)
+        self.client.force_authenticate(user=self.user)
+        patcher = patch("accounts.permissions.HasRolePermission.has_permission", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.order = SalesOrder.objects.using("sales").create(
+            company_id=1, customer_id=self.customer.pk, order_number="SO-VOID-001",
+            status=SalesOrder.Status.CONFIRMED, subtotal=Decimal("200.00"),
+            discount=Decimal("0.00"), total=Decimal("200.00"), created_by=7,
+        )
+        self.invoice = SalesInvoice.objects.using("sales").create(
+            company_id=1, order=self.order, customer_id=self.customer.pk,
+            invoice_number="INV-VOID-001", status=SalesInvoice.Status.ISSUED,
+            currency="MAD", customer_name=self.customer.name, subtotal=Decimal("200.00"),
+            discount=Decimal("0.00"), tax_total=Decimal("0.00"), total=Decimal("200.00"),
+            amount_paid=Decimal("0.00"),
+        )
+
+    def test_unpaid_invoice_can_be_voided_and_reason_is_audited(self):
+        response = self.client.post(
+            f"/api/sales/invoices/{self.invoice.pk}/void/",
+            {"reason": "Issued in error"}, format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.invoice.refresh_from_db(using="sales")
+        self.assertEqual(self.invoice.status, SalesInvoice.Status.VOID)
+        event = AuditEvent.objects.using("default").get(
+            action="SALES.INVOICE_VOIDED", resource=f"sales/invoices/{self.invoice.pk}"
+        )
+        self.assertEqual(event.metadata["reason"], "Issued in error")
+
+    def test_void_requires_reason(self):
+        response = self.client.post(
+            f"/api/sales/invoices/{self.invoice.pk}/void/", {}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.invoice.refresh_from_db(using="sales")
+        self.assertEqual(self.invoice.status, SalesInvoice.Status.ISSUED)
+
+    def test_paid_invoice_cannot_be_voided(self):
+        self.invoice.amount_paid = Decimal("25.00")
+        self.invoice.status = SalesInvoice.Status.PARTIALLY_PAID
+        self.invoice.save(using="sales", update_fields=["amount_paid", "status"])
+        response = self.client.post(
+            f"/api/sales/invoices/{self.invoice.pk}/void/",
+            {"reason": "Customer dispute"}, format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.invoice.refresh_from_db(using="sales")
+        self.assertEqual(self.invoice.status, SalesInvoice.Status.PARTIALLY_PAID)
+
+    def test_foreign_company_invoice_cannot_be_voided(self):
+        foreign_order = SalesOrder.objects.using("sales").create(
+            company_id=2, customer_id=22, order_number="SO-VOID-FOREIGN",
+            status=SalesOrder.Status.CONFIRMED, subtotal=Decimal("50.00"),
+            discount=Decimal("0.00"), total=Decimal("50.00"),
+        )
+        foreign = SalesInvoice.objects.using("sales").create(
+            company_id=2, order=foreign_order, customer_id=22,
+            invoice_number="INV-VOID-FOREIGN", status=SalesInvoice.Status.ISSUED,
+            currency="MAD", customer_name="Foreign", subtotal=Decimal("50.00"),
+            discount=Decimal("0.00"), tax_total=Decimal("0.00"), total=Decimal("50.00"),
+            amount_paid=Decimal("0.00"),
+        )
+        response = self.client.post(
+            f"/api/sales/invoices/{foreign.pk}/void/",
+            {"reason": "Unauthorized attempt"}, format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        foreign.refresh_from_db(using="sales")
+        self.assertEqual(foreign.status, SalesInvoice.Status.ISSUED)
