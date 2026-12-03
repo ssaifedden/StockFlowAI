@@ -140,7 +140,20 @@ Expected endpoints:
 - `POST /api/purchases/orders/{id}/cancel/`
 - `POST /api/purchases/orders/{id}/receive/`
 
-## 8. Browser network checks
+## 8. Live dashboard test
+
+1. Open Overview using an account with the report permissions required by the dashboard endpoint.
+2. Confirm invoiced revenue, payments collected, outstanding receivables, tracked stock units, and low-stock lines match the Django reports API.
+3. Confirm the daily revenue chart uses the sales trends endpoint and displays an empty state when no invoices exist.
+4. Confirm procurement counts and active warehouse count match the reports API.
+5. Use Refresh dashboard and verify the requests are re-fetched.
+6. Sign in as a user without the full dashboard report permission set and confirm the page displays a clear unavailable message instead of fake figures.
+
+Expected endpoints:
+- `GET /api/reports/dashboard/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`
+- `GET /api/reports/sales/trends/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD&period=day`
+
+## 9. Browser network checks
 
 In DevTools > Network:
 - API requests should use the same-origin `/api` path in local development.
