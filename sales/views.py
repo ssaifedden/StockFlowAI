@@ -18,6 +18,7 @@ from inventory.services import stock_out_many, stock_in_many
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
 from .services import validate_order_transition
+from auditlog.models import AuditEvent
 
 
 
@@ -459,6 +460,72 @@ class SalesInvoiceListAPIView(RolePermissionRequiredMixin, APIView):
             SalesInvoiceCreateAPIView.serialize_invoice(invoice)
             for invoice in invoices[:200]
         ])
+
+
+class SalesInvoiceVoidAPIView(RolePermissionRequiredMixin, APIView):
+    """Void an unpaid invoice without deleting its immutable financial snapshot."""
+    permission_map = {"write": "VOID_INVOICES"}
+
+    def post(self, request, pk):
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            raise ValidationError({"reason": "A reason is required to void an invoice."})
+        if len(reason) > 1000:
+            raise ValidationError({"reason": "Reason must be 1000 characters or fewer."})
+
+        company_id = request.user.company_id
+        with transaction.atomic(using="sales"):
+            try:
+                invoice = SalesInvoice.objects.using("sales").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except SalesInvoice.DoesNotExist:
+                raise NotFound("Invoice not found.")
+
+            if invoice.status == SalesInvoice.Status.VOID:
+                return Response(
+                    SalesInvoiceCreateAPIView.serialize_invoice(invoice),
+                    status=status.HTTP_200_OK,
+                )
+            if invoice.status != SalesInvoice.Status.ISSUED or invoice.amount_paid != Decimal("0.00"):
+                raise ValidationError({
+                    "status": (
+                        "Only unpaid issued invoices can be voided. "
+                        "Invoices with recorded payments require a refund or credit-note workflow."
+                    )
+                })
+            if InvoicePayment.objects.using("sales").filter(
+                company_id=company_id, invoice_id=invoice.pk
+            ).exists():
+                raise ValidationError({
+                    "payments": "An invoice with payment records cannot be voided."
+                })
+
+            invoice.status = SalesInvoice.Status.VOID
+            invoice.save(using="sales", update_fields=["status"])
+
+        # Audit lives in the default database; it is deliberately recorded
+        # after the Sales transaction and does not pretend to be cross-DB atomic.
+        try:
+            AuditEvent.objects.using("default").create(
+                company_id=company_id,
+                actor_id=request.user.pk,
+                action="SALES.INVOICE_VOIDED",
+                resource=f"sales/invoices/{invoice.pk}",
+                method="POST",
+                path=request.path[:500],
+                status_code=status.HTTP_200_OK,
+                request_id=request.headers.get("X-Request-ID", "")[:100],
+                metadata={"invoice_id": invoice.pk, "invoice_number": invoice.invoice_number, "reason": reason},
+            )
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                "Could not persist invoice-void audit event for invoice %s", invoice.pk
+            )
+
+        invoice = SalesInvoice.objects.using("sales").prefetch_related("items").get(pk=invoice.pk)
+        return Response(SalesInvoiceCreateAPIView.serialize_invoice(invoice), status=status.HTTP_200_OK)
 
 
 class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
