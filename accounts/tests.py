@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from rest_framework import serializers
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -347,3 +347,38 @@ class HasRolePermissionTests(SimpleTestCase):
 
         self.assertFalse(allowed)
         permission_filter.assert_not_called()
+
+
+class CORSMiddlewareTests(SimpleTestCase):
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=["http://localhost:5173"],
+        CORS_URLS_REGEX=r"^/api/.*$",
+    )
+    def test_allowed_frontend_origin_can_preflight_token_authenticated_api(self):
+        response = self.client.options(
+            "/api/auth/login/",
+            HTTP_ORIGIN="http://localhost:5173",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,content-type",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"],
+            "http://localhost:5173",
+        )
+        self.assertIn("authorization", response["Access-Control-Allow-Headers"].lower())
+        self.assertIn("content-type", response["Access-Control-Allow-Headers"].lower())
+        self.assertFalse(response.get("Access-Control-Allow-Credentials"))
+
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=["http://localhost:5173"],
+        CORS_URLS_REGEX=r"^/api/.*$",
+    )
+    def test_untrusted_origin_does_not_receive_cors_permission(self):
+        response = self.client.get(
+            "/api/auth/login/",
+            HTTP_ORIGIN="https://untrusted.example",
+        )
+
+        self.assertNotIn("Access-Control-Allow-Origin", response)
