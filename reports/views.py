@@ -91,7 +91,11 @@ def _purchase_metrics(company_id, start, end):
     orders = PurchaseOrder.objects.using("purchases").filter(
         company_id=company_id, order_date__gte=start, order_date__lte=end
     ).exclude(status=PurchaseOrder.Status.CANCELLED)
-    totals = orders.aggregate(order_count=Count("id"), ordered_total=Sum("total"))
+    totals = orders.aggregate(order_count=Count("id"))
+    ordered_totals_by_currency = {
+        row["currency"]: row["ordered_total"] or Decimal("0.00")
+        for row in orders.values("currency").annotate(ordered_total=Sum("total")).order_by("currency")
+    }
     receipts = GoodsReceipt.objects.using("purchases").filter(
         company_id=company_id, received_at__date__gte=start, received_at__date__lte=end
     ).count()
@@ -100,10 +104,9 @@ def _purchase_metrics(company_id, start, end):
     ).count()
     return {
         "order_count": totals["order_count"] or 0,
-        "ordered_total": totals["ordered_total"] or Decimal("0.00"),
+        "ordered_totals_by_currency": ordered_totals_by_currency,
         "goods_receipt_count": receipts,
         "supplier_return_count": returns,
-        "currency": "MAD",
     }
 
 
