@@ -199,7 +199,7 @@ Reviewed the current branch's account/permission layer and the request paths for
 
 **Review result:** no confirmed tenant-isolation vulnerability was found in the inspected endpoints. Treat the controls above as static code-review findings, not a penetration test. The production infrastructure checks and restore drill remain release gates.
 
-### Two-company regression coverage added after the latest local test run
+### Two-company regression coverage
 
 Additional API regression tests have now been committed to the working branch:
 
@@ -261,7 +261,7 @@ python manage.py makemigrations --check --dry-run
 ## 8. Remaining work
 
 ### Backend review / completeness
-- Extend the two-company regression matrix to remaining inventory nested/action and Excel export endpoints; CRM, Sales invoice actions, and Purchases nested actions now have additional tests committed but pending local execution.
+- Extend the two-company regression matrix to any remaining inventory nested/action endpoints and exports not yet covered. CRM, Sales invoice PDF/payment/void actions, Purchases nested receipt/return actions, and the three Excel exports have committed regression coverage; rerun the suite after the latest security/settings changes.
 - Review account administration and role lifecycle beyond the currently tested cases, especially any future role-management endpoints.
 - Confirm every required cross-database reference is covered by integrity checks.
 - Verify migrations from clean databases on all six aliases.
