@@ -9,12 +9,12 @@ This is the working execution checklist for the frontend, ERP integration, quali
 - [ ] Keep the backend PR #2 separate and unmerged pending explicit approval.
 
 ## Phase 1 — Frontend foundation
-- [ ] Implement typed Axios API client with the verified DRF `Token` authorization scheme.
-- [ ] Implement login/logout and session restoration using the existing Django endpoints.
-- [ ] Add protected routing, login UI, loading/error states, and logout controls.
-- [ ] Replace hard-coded identity labels with authenticated user data; never infer roles from client data.
-- [ ] Document local setup, environment variables, and authentication behavior.
-- [ ] Add frontend unit/component tests and run typecheck/build where execution is available.
+- [x] Implement typed Axios API client with the verified DRF `Token` authorization scheme.
+- [x] Implement login/logout and session restoration using the existing Django endpoints.
+- [x] Add protected routing, login UI, loading/error states, and logout controls.
+- [x] Replace hard-coded identity labels with authenticated user data; never infer roles from client data.
+- [x] Document local setup, environment variables, and authentication behavior.
+- [ ] Add frontend unit/component tests; local build/typecheck verification is still required after pulling the new commits.
 
 ## Phase 2 — Core ERP screens and API integration
 - [ ] Audit the actual API contracts for catalog, inventory, CRM, sales, purchases, reports, and audit.
@@ -51,6 +51,10 @@ This is the working execution checklist for the frontend, ERP integration, quali
 - [ ] Prepare demo seed data only if safe and clearly separated from real data.
 - [ ] Prepare PFA demo flow and known-limitations list.
 - [ ] Produce final review report with completed work, test evidence, blockers, and remaining user actions.
+
+### Phase 1 implementation note
+
+Authentication foundation is now committed on `feat/frontend-foundation`: token-based Axios client, login/logout, protected workspace routes, startup token validation, authenticated user display, and Vite `/api` proxy. This is repository implementation only; it has not yet been run against the user's local Django server. Browser localStorage is used because the existing backend issues DRF tokens; plan a future HttpOnly-cookie migration before production hardening.
 
 ## Working rules
 1. Work in feature branches and make small, reviewable commits.
