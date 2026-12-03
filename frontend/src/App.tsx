@@ -22,6 +22,7 @@ import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useAuth } from "./features/auth/AuthContext";
 import LoginPage from "./features/auth/LoginPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
+import ProductsPage from "./features/catalog/ProductsPage";
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -220,7 +221,7 @@ function DashboardLayout() {
         <main className="mx-auto max-w-[1440px] p-5 sm:p-8">
           <Routes>
             <Route path="/" element={<Overview />} />
-            <Route path="/products" element={<Placeholder title="Products & categories" />} />
+            <Route path="/products" element={<ProductsPage />} />
             <Route path="/inventory" element={<Placeholder title="Inventory management" />} />
             <Route path="/warehouses" element={<Placeholder title="Warehouses" />} />
             <Route path="/customers" element={<Placeholder title="Customers" />} />
