@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - feat/sales-inventory-integration
+      - fix/multidb-router-unsaved-relations
+      - fix/frontend-cors-preflight
   push:
     branches:
       - fix/multidb-router-unsaved-relations
