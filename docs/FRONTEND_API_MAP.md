@@ -56,7 +56,7 @@ Customer endpoints use `VIEW_CUSTOMERS` / `MANAGE_CUSTOMERS`; supplier endpoints
 | Method | Endpoint | Operation |
 |---|---|---|
 | GET, POST | `orders/` | List / create sales order |
-| GET, PUT/PATCH, DELETE | `orders/{id}/` | Retrieve / update / delete order (confirm allowed behavior before exposing delete) |
+| GET, PUT/PATCH, DELETE | `orders/{id}/` | Retrieve / update / delete draft order only |
 | POST | `orders/{id}/confirm/` | Confirm order |
 | POST | `orders/{id}/cancel/` | Cancel order |
 | POST | `orders/{id}/invoice/` | Create invoice from order |
@@ -65,14 +65,14 @@ Customer endpoints use `VIEW_CUSTOMERS` / `MANAGE_CUSTOMERS`; supplier endpoints
 | POST | `invoices/{id}/void/` | Void invoice |
 | GET | `invoices/{id}/pdf/` | Download invoice PDF |
 
-Confirmation, cancellation, payment, and void operations are consequential business actions. UI must show a review/confirmation step and surface permission/validation errors; backend authorization is still mandatory. PDF responses are binary.
+Sales order deletion is allowed only while the order is a draft. Confirmation, cancellation, payment, and void operations are consequential business actions. UI must show a review/confirmation step and surface permission/validation errors; backend authorization is still mandatory. PDF responses are binary.
 
 ## Purchases — `/api/purchases/`
 
 | Method | Endpoint | Operation |
 |---|---|---|
 | GET, POST | `orders/` | List / create purchase order |
-| GET, PUT/PATCH, DELETE | `orders/{id}/` | Retrieve / update / delete order (confirm allowed behavior before exposing delete) |
+| GET, PUT/PATCH, DELETE | `orders/{id}/` | Retrieve / update / delete draft purchase order only |
 | POST | `orders/{id}/submit/` | Submit order |
 | POST | `orders/{id}/approve/` | Approve order |
 | POST | `orders/{id}/cancel/` | Cancel order |
@@ -81,7 +81,7 @@ Confirmation, cancellation, payment, and void operations are consequential busin
 | POST | `orders/{id}/returns/{return_id}/approve/` | Approve supplier return |
 | POST | `orders/{id}/returns/{return_id}/cancel/` | Cancel pending supplier return |
 
-Approval, receiving, cancellation, and supplier-return actions must have explicit confirmation in the UI and must respect backend permissions and workflow states.
+Purchase order deletion is allowed only while the order is a draft. Approval, receiving, cancellation, and supplier-return actions must have explicit confirmation in the UI and must respect backend permissions and workflow states.
 
 ## Reports — `/api/reports/`
 
