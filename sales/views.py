@@ -265,6 +265,19 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                     })
 
             elif self.target_status == SalesOrder.Status.CANCELLED:
+                if order.status in {
+                    SalesOrder.Status.CONFIRMED,
+                    SalesOrder.Status.CANCELLATION_PENDING,
+                } and SalesInvoice.objects.using("sales").filter(
+                    company_id=company_id,
+                    order_id=order.pk,
+                ).exists():
+                    raise ValidationError({
+                        "invoice": (
+                            "This order has an invoice and cannot be cancelled. "
+                            "Void or otherwise resolve the invoice first."
+                        )
+                    })
                 if order.status == SalesOrder.Status.DRAFT:
                     order.status = SalesOrder.Status.CANCELLED
                     order.save(using="sales", update_fields=["status", "updated_at"])
