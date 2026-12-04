@@ -148,10 +148,10 @@ class PurchasesSummaryView(ProtectedReport):
             event_type="purchases.goods_receipt.completed"
         ).count()
         return_count = period_facts.filter(
-            event_type__in=[
-                "purchases.supplier_return.requested",
-                "purchases.supplier_return.completed",
-            ]
+            event_type="purchases.supplier_return.requested"
+        ).count()
+        cancelled_count = period_facts.filter(
+            event_type="purchases.order.cancelled"
         ).count()
 
         return Response({
@@ -159,7 +159,7 @@ class PurchasesSummaryView(ProtectedReport):
             "date_to": end,
             "order_count": len(active_orders),
             "approved_order_count": len(approved_ids - cancelled_ids),
-            "cancelled_order_count": len(cancelled_ids),
+            "cancelled_order_count": cancelled_count,
             "goods_receipt_count": receipt_count,
             "supplier_return_count": return_count,
             "ordered_totals_by_currency": [
