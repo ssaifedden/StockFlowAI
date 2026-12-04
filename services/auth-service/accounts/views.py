@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from .models import Role, User, UserRole
 from .permissions import HasPermissionCode, user_role_names
-from .serializers import CreateUserSerializer, LoginSerializer
+from .serializers import CreateUserSerializer, LoginSerializer, UpdateUserSerializer
 
 
 class HealthView(APIView):
@@ -159,3 +159,77 @@ class CreateUserView(APIView):
                 "role": role.name,
             },
         }, status=status.HTTP_201_CREATED)
+
+
+
+class UpdateUserView(APIView):
+    permission_classes = [IsAuthenticated, HasPermissionCode]
+    required_permission = "MANAGE_USERS"
+
+    def patch(self, request, user_id):
+        serializer = UpdateUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            target = User.objects.get(id=user_id, company_id=request.user.company_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if target.id == request.user.id and (
+            data.get("is_active") is False or "role" in data
+        ):
+            return Response(
+                {"detail": "You cannot deactivate yourself or change your own role."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        actor_roles = set(user_role_names(request.user))
+        target_roles = set(user_role_names(target))
+        requested_role = data.get("role")
+
+        # Only an ADMIN may assign privileged roles or change the status/role
+        # of an existing ADMIN or MANAGER account.
+        touches_privileged_account = bool(target_roles.intersection({"ADMIN", "MANAGER"}))
+        requests_privileged_role = requested_role in {"ADMIN", "MANAGER"}
+        changes_sensitive_state = "role" in data or "is_active" in data
+        if changes_sensitive_state and (
+            (touches_privileged_account or requests_privileged_role)
+            and "ADMIN" not in actor_roles
+        ):
+            return Response(
+                {"detail": "Only an ADMIN may change privileged accounts or assign privileged roles."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        with transaction.atomic():
+            if "full_name" in data:
+                target.full_name = data["full_name"]
+            if "is_active" in data:
+                target.is_active = data["is_active"]
+            target.save(update_fields=[
+                field for field in ("full_name", "is_active") if field in data
+            ] or ["email"])
+
+            if requested_role:
+                try:
+                    role = Role.objects.get(name=requested_role)
+                except Role.DoesNotExist:
+                    return Response({"role": "Selected role does not exist."}, status=400)
+                UserRole.objects.filter(user=target).delete()
+                UserRole.objects.create(user=target, role=role)
+
+            if data.get("is_active") is False:
+                Token.objects.filter(user=target).delete()
+
+        return Response({
+            "message": "User updated successfully",
+            "user": {
+                "id": target.id,
+                "email": target.email,
+                "full_name": target.full_name,
+                "is_active": target.is_active,
+                "company_id": target.company_id,
+                "roles": user_role_names(target),
+            },
+        })
