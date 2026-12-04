@@ -4,7 +4,6 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from purchases.models import PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem
-from eventing.models import enqueue_event, OutboxEvent
 
 class Command(BaseCommand):
     help = "Seed deterministic Atlas Tech purchase orders and posted receipt history."
@@ -38,6 +37,5 @@ class Command(BaseCommand):
                     "status":GoodsReceipt.Status.COMPLETED})
                 GoodsReceiptItem.objects.filter(receipt=receipt).delete()
                 GoodsReceiptItem.objects.bulk_create([GoodsReceiptItem(receipt=receipt,purchase_order_item_id=po_item.pk,product_id=x[0],product_name=x[1],quantity=x[3]) for po_item,x in zip(created,lines)])
-            if not OutboxEvent.objects.filter(aggregate_type="PurchaseOrder",aggregate_id=str(order.pk),event_type="purchases.order.demo_seeded").exists():
-                enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.demo_seeded",payload={"company_id":cid,"order_id":order.pk,"order_number":order.order_number,"supplier_id":order.supplier_id,"status":order.status,"total":str(total)})
+
         self.stdout.write(self.style.SUCCESS(f"Purchases seeded: {len(data['purchase_orders'])} purchase orders for company {cid}."))
