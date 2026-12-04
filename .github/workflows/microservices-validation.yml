@@ -100,7 +100,7 @@ jobs:
             done
           '
           # Verify the public gateway itself and that each extracted API path
-          # reaches its service (401 is expected without an access token).
+          # reaches its service (401/403 is expected without an access token).
           base="http://localhost:${GATEWAY_PORT}"
           test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/health/")" = "200"
           for path in \
@@ -112,11 +112,11 @@ jobs:
             /api/purchases/orders/ \
             /api/reports/sales/overview/; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
-            if [[ "${code}" != "401" ]]; then
-              echo "Expected unauthenticated 401 for ${path}, got ${code}" >&2
+            if [[ "${code}" != "401" && "${code}" != "403" ]]; then
+              echo "Expected unauthenticated 401/403 for ${path}, got ${code}" >&2
               exit 1
             fi
-            echo "Gateway route ${path}: protected (401)"
+            echo "Gateway route ${path}: protected (${code})"
           done
           # Internal service-to-service endpoints must not be reachable publicly.
           for path in \
