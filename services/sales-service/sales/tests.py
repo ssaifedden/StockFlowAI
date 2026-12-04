@@ -9,3 +9,72 @@ class ServiceHealthTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["service"], "sales-service")
         self.assertEqual(response.data["status"], "ok")
+
+
+from unittest.mock import patch
+
+from django.test import TestCase
+
+from eventing.models import OutboxEvent, SagaExecution
+from sales.models import SalesOrder, SalesOrderItem
+from sales.sagas import execute_sales_order_saga, start_sales_order_saga
+
+
+class SalesOrderSagaTests(TestCase):
+    def make_pending_order(self):
+        order = SalesOrder.objects.create(
+            company_id=41,
+            customer_id=9,
+            order_number="SO-SAGA-001",
+            status=SalesOrder.Status.CONFIRMATION_PENDING,
+            created_by=7,
+        )
+        SalesOrderItem.objects.create(
+            order=order,
+            product_id=55,
+            quantity="2.000",
+            unit_price="10.00",
+            subtotal="20.00",
+        )
+        return order
+
+    @patch("sales.sagas.inventory_stock_many", return_value={"operation_id": 501})
+    @patch("sales.sagas.inventory_default_warehouse", return_value={"warehouse_id": 3})
+    @patch("sales.sagas.inventory_stock_operation", return_value={"found": False})
+    def test_confirmation_saga_commits_stock_and_order_once(
+        self, stock_operation, default_warehouse, stock_many
+    ):
+        order = self.make_pending_order()
+        saga = start_sales_order_saga(
+            order=order, company_id=41, user_id=7, action="CONFIRM"
+        )
+
+        completed = execute_sales_order_saga(saga.pk)
+
+        order.refresh_from_db()
+        self.assertEqual(completed.status, SagaExecution.Status.COMPLETED)
+        self.assertEqual(order.status, SalesOrder.Status.CONFIRMED)
+        stock_many.assert_called_once()
+        self.assertTrue(OutboxEvent.objects.filter(
+            event_type="sales.order.confirmed",
+            payload__order_id=order.pk,
+        ).exists())
+
+    @patch("sales.sagas.inventory_stock_many", side_effect=RuntimeError("Inventory timeout"))
+    @patch("sales.sagas.inventory_default_warehouse", return_value={"warehouse_id": 3})
+    @patch("sales.sagas.inventory_stock_operation", return_value={"found": False})
+    def test_inventory_failure_persists_retry_without_confirming_order(
+        self, stock_operation, default_warehouse, stock_many
+    ):
+        order = self.make_pending_order()
+        saga = start_sales_order_saga(
+            order=order, company_id=41, user_id=7, action="CONFIRM"
+        )
+
+        retrying = execute_sales_order_saga(saga.pk)
+
+        order.refresh_from_db()
+        self.assertEqual(retrying.status, SagaExecution.Status.RETRY)
+        self.assertEqual(retrying.attempts, 1)
+        self.assertIn("Inventory timeout", retrying.last_error)
+        self.assertEqual(order.status, SalesOrder.Status.CONFIRMATION_PENDING)
