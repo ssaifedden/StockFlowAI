@@ -2,7 +2,6 @@ import json
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -134,12 +133,6 @@ class ReportingHistoricalVoidTests(TestCase):
             else:
                 self.assertEqual(response.data["results"], [])
 
-import json
-import tempfile
-from pathlib import Path
-from django.core.management import call_command, CommandError
-from io import StringIO
-
 
 class ReportingArchiveImportTests(TestCase):
     def _archive(self, envelope):
@@ -216,5 +209,6 @@ class ReportingArchiveImportTests(TestCase):
             call_command("import_reporting_event_archive", path, "--commit")
 
         self.assertEqual(EventFact.objects.count(), 1)
+
 
 
