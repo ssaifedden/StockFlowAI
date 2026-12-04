@@ -156,7 +156,7 @@ function DashboardLayout() {
         <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white lg:hidden"><Boxes size={19} /></div><div><p className="text-sm font-semibold text-slate-900">{t("workspace")}</p><p className="text-xs text-slate-400">{t("overview")}</p></div></div>
           <div className="flex items-center gap-2 sm:gap-4">
-            
+            <Link to="/settings" aria-label={t("settings")} title={t("settings")} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100"><Settings2 size={17}/><span className="hidden sm:inline">{t("settings")}</span></Link>
             <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700">{initials || "U"}</button>
           </div>
         </header>
