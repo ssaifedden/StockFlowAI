@@ -6,6 +6,13 @@ The Reporting Service owns its PostgreSQL database and builds read models exclus
 
 Configure REPORTING_DB_*, DJANGO_SECRET_KEY, AUTH_SERVICE_URL, AUTH_SERVICE_SHARED_SECRET, RABBITMQ_URL, EVENT_QUEUE, EVENT_CONSUMER_NAME, EVENT_ROUTING_KEYS, and EVENT_HANDLER. Run migrations, start Gunicorn, and run `python manage.py consume_events` as a separate worker.
 
+Optional consumer reliability settings:
+- `EVENT_MAX_RETRY_ATTEMPTS` (default: 5): number of delayed retries after the first failed processing attempt.
+- `EVENT_RETRY_DELAY_MS` (default: 30000): delay between attempts, in milliseconds (minimum 1000).
+- Failed messages are published durably to `<EVENT_QUEUE>.dead` after the retry budget is exhausted. Inspect and replay dead-lettered messages only after correcting the underlying failure.
+- The worker confirms retry/dead-letter publication before acknowledging the original delivery. A failed publish leaves the original delivery unacknowledged for RabbitMQ redelivery.
+- Inbox uniqueness makes successfully processed duplicate deliveries idempotent. Do not delete Inbox records as a routine retry mechanism.
+
 ## API
 
 - GET /api/reports/dashboard/
