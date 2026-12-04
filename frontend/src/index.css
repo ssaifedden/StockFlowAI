@@ -24,3 +24,16 @@ button { cursor: pointer; }
   .btn-primary { @apply inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700; }
   .btn-secondary { @apply inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50; }
 }
+
+
+/* RTL workspace layout */
+html[dir="rtl"] body { direction: rtl; }
+html[dir="rtl"] .lg\\:pl-64 { padding-left: 0; padding-right: 16rem; }
+html[dir="rtl"] aside.fixed { left: auto; right: 0; border-right: 0; border-left: 1px solid rgb(226 232 240); }
+html[dir="rtl"] .text-left { text-align: right; }
+html[dir="rtl"] .text-right { text-align: left; }
+html[dir="rtl"] table { text-align: right; }
+html[dir="rtl"] input, html[dir="rtl"] textarea, html[dir="rtl"] select { text-align: right; }
+@media (max-width: 1023px) {
+  html[dir="rtl"] .lg\\:pl-64 { padding-right: 0; }
+}
