@@ -16,3 +16,13 @@ Catalog stores `company_id` as a scalar tenant identifier and owns its category/
 
 ## Migration
 The existing monolith Catalog app remains the fallback until data is imported and dependent domains are switched to the service. Do not route production traffic here until the import/reconciliation and downstream compatibility work is complete.
+
+## Import reconciliation
+
+After importing, run the read-only exact comparison against the same read-only legacy connection:
+
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec catalog-service python manage.py audit_legacy_catalog
+```
+
+The command compares source and target primary keys and every concrete model field for categories and products. Any missing, extra or changed row exits with an error. Keep the legacy route active until it passes.
