@@ -21,5 +21,12 @@ Optional consumer reliability settings:
 - GET /api/reports/sales/top-products/?limit=10
 - GET /api/reports/inventory/summary/
 - GET /api/reports/purchases/summary/
+- GET /api/reports/exports/sales.xlsx?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD
+- GET /api/reports/exports/inventory.xlsx?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD
+- GET /api/reports/exports/purchases.xlsx?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD
 
-All endpoints require the relevant Auth Service permission claim. Projections are eventually consistent. Inventory reporting consumes bulk and individual stock-in/stock-out events, stock adjustments, warehouse transfers and physical stock-count snapshots; it exposes transfer volume and net count variance but remains movement-based, not a live balance or valuation; purchase order totals are projected by currency from submitted-order event snapshots; pre-migration events without financial snapshots contribute counts but not historical amounts. Excel exports remain in the legacy monolith until their output is moved to this service.
+All endpoints require the relevant Auth Service permission claim. Projections are eventually consistent. Purchase order totals are projected by currency from submitted-order event snapshots; pre-migration events without financial snapshots contribute counts but not historical amounts.
+
+Excel exports now run inside Reporting and read only its event-fact database. Sales exports include issued invoices and recorded payments, excluding invoices voided in the selected date range. Purchase exports include submitted orders and exclude orders with a cancellation event in the selected date range. The inventory workbook is explicitly an event-based movement ledger (stock in/out, adjustments, transfers, and physical counts), **not** a live on-hand balance or inventory valuation report. All exports are company-scoped, permission-checked, formula-injection-safe, and capped at 5,000 output rows.
+
+Historical completeness depends on event retention/backfill: legacy records created before event publication will not appear until a controlled historical backfill is implemented and reconciled. The inventory projection remains movement-based; current balances and valuation are not represented.
