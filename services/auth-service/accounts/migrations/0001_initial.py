@@ -2,6 +2,7 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 import accounts.models
+import django.utils.timezone
 
 
 class Migration(migrations.Migration):
@@ -19,7 +20,7 @@ class Migration(migrations.Migration):
                 ("phone", models.CharField(blank=True, max_length=20, null=True)),
                 ("address", models.TextField(blank=True, null=True)),
                 ("ice", models.CharField(blank=True, max_length=20, null=True)),
-                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_at", models.DateTimeField()),
             ],
             options={"db_table": "companies"},
         ),
@@ -51,7 +52,7 @@ class Migration(migrations.Migration):
                 ("full_name", models.CharField(max_length=150)),
                 ("is_active", models.BooleanField(default=True)),
                 ("is_staff", models.BooleanField(default=False)),
-                ("date_joined", models.DateTimeField(auto_now_add=True)),
+                ("date_joined", models.DateTimeField(default=django.utils.timezone.now)),
                 ("company", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="users", to="accounts.company")),
             ],
             options={"db_table": "auth_users"},
@@ -70,7 +71,7 @@ class Migration(migrations.Migration):
             name="UserRole",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("assigned_at", models.DateTimeField(auto_now_add=True)),
+                ("assigned_at", models.DateTimeField(default=django.utils.timezone.now)),
                 ("role", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="user_assignments", to="accounts.role")),
                 ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="role_assignments", to=settings.AUTH_USER_MODEL)),
             ],
