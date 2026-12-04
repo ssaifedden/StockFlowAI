@@ -11,6 +11,8 @@ def publish_pending(batch_size=100):
  connection=pika.BlockingConnection(params)
  channel=connection.channel()
  channel.exchange_declare(exchange=settings.EVENT_EXCHANGE,exchange_type='topic',durable=True)
+ channel.queue_declare(queue='stockflow.events.archive',durable=True)
+ channel.queue_bind(exchange=settings.EVENT_EXCHANGE,queue='stockflow.events.archive',routing_key='#')
  channel.confirm_delivery()
  published=0
  try:
