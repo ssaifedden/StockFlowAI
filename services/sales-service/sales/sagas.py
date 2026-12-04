@@ -31,12 +31,8 @@ def start_sales_order_saga(*, order, company_id, user_id, action):
             "payload": {"order_id": order.pk, "company_id": company_id, "user_id": user_id, "action": action},
         },
     )
-    if saga.status == SagaExecution.Status.FAILED:
-        saga.status = SagaExecution.Status.RETRY
-        saga.attempts = 0
-        saga.next_attempt_at = None
-        saga.last_error = ""
-        saga.save(update_fields=["status", "attempts", "next_attempt_at", "last_error", "updated_at"])
+    # FAILED is a terminal operator-review state. Reconciliation must never
+    # silently reset the retry budget; a deliberate operator action is required.
     return saga
 
 
