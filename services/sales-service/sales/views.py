@@ -152,7 +152,10 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
 
     @staticmethod
     def _operation_warehouse_id(*, company_id, idempotency_key):
-        operation=inventory_stock_operation(company_id,idempotency_key)
+        try:
+            operation=inventory_stock_operation(company_id,idempotency_key)
+        except DjangoValidationError as exc:
+            raise ValidationError({"inventory":exc.messages})
         return operation.get("warehouse_id") if operation.get("found") else None
 
     def _confirm_order(self, order, company_id, user_id):
@@ -264,7 +267,10 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                     return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
                 if order.status == SalesOrder.Status.CONFIRMATION_PENDING:
                     confirm_key = f"sales-order-{order.pk}-confirm-v1"
-                    confirmation_operation = inventory_stock_operation(company_id,confirm_key)
+                    try:
+                        confirmation_operation = inventory_stock_operation(company_id,confirm_key)
+                    except DjangoValidationError as exc:
+                        raise ValidationError({"inventory":exc.messages})
                     if not confirmation_operation.get("found"):
                         # Confirmation failed before Inventory committed. Since
                         # the order row is locked, no confirmation can still be
