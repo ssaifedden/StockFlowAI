@@ -35,3 +35,6 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
+
+# Local-only generated test credentials (never commit)
+test-users-credentials.txt
