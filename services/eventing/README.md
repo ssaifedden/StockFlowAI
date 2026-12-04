@@ -1,7 +1,8 @@
 # Shared eventing package
 
 This package provides a transactional Outbox (OutboxEvent), idempotent Inbox
-(InboxEvent), a publisher-confirm outbox worker, and a RabbitMQ topic consumer.
+(InboxEvent), a publisher-confirm outbox worker, a RabbitMQ topic consumer, and
+shared durable SagaExecution/SagaStep persistence for service-owned orchestrators.
 
 ## Producer contract
 
