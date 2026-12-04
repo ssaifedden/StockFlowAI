@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -11,14 +12,13 @@ class Command(BaseCommand):
         parser.add_argument("event_id", help="UUID of the dead-lettered outbox event.")
 
     def handle(self, *args, **options):
-        event_id = options["event_id"]
         try:
             event = OutboxEvent.objects.get(
-                event_id=event_id,
+                event_id=options["event_id"],
                 published_at__isnull=True,
                 dead_lettered_at__isnull=False,
             )
-        except (OutboxEvent.DoesNotExist, ValueError):
+        except (OutboxEvent.DoesNotExist, ValidationError, ValueError):
             raise CommandError(
                 "No dead-lettered, unpublished outbox event matches that event_id."
             )
