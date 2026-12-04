@@ -318,6 +318,7 @@ AUTH_USER_MODEL = 'accounts.User'
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
+        'config.authentication.AuthServiceTokenAuthentication',
         'rest_framework.authentication.TokenAuthentication',
     ],
 
@@ -347,3 +348,11 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+
+# Optional transitional bridge to the independently deployed Auth Service.
+# When configured, new tokens are introspected remotely and a local user/RBAC
+# projection is maintained for legacy business code. Old DRF tokens still fall
+# through to the legacy TokenAuthentication backend.
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "").rstrip("/")
+AUTH_SERVICE_SHARED_SECRET = os.getenv("AUTH_SERVICE_SHARED_SECRET", "")
