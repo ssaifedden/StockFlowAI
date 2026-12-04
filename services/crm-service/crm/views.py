@@ -53,3 +53,18 @@ class InternalCustomerSnapshotView(APIView):
         customer=Customer.objects.filter(pk=customer_id).first()
         if customer is None: return Response({"detail":"Customer not found."},status=404)
         return Response({"id":customer.pk,"company_id":customer.company_id,"name":customer.name,"email":customer.email,"is_active":customer.is_active})
+
+class InternalSupplierSnapshotView(APIView):
+    authentication_classes=[]
+    permission_classes=[AllowAny]
+    def get(self,request,supplier_id):
+        import hmac
+        from django.conf import settings
+        from rest_framework.exceptions import PermissionDenied
+        supplied=request.headers.get("X-Service-Token","")
+        expected=settings.AUTH_SERVICE_SHARED_SECRET
+        if not expected or not supplied or not hmac.compare_digest(supplied,expected):
+            raise PermissionDenied("Invalid service credentials.")
+        supplier=Supplier.objects.filter(pk=supplier_id).first()
+        if supplier is None: return Response({"detail":"Supplier not found."},status=404)
+        return Response({"id":supplier.pk,"company_id":supplier.company_id,"name":supplier.name,"email":supplier.email,"is_active":supplier.is_active})
