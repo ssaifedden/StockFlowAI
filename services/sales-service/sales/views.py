@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from .permissions import RolePermissionRequiredMixin
+from eventing.models import enqueue_event
 from .integrations import catalog_product, crm_customer, inventory_default_warehouse, inventory_stock_operation, inventory_stock_many
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
@@ -242,6 +243,9 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 if order.status == SalesOrder.Status.DRAFT:
                     order.status = SalesOrder.Status.CONFIRMATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.confirmation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancelled",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                 elif order.status != SalesOrder.Status.CONFIRMATION_PENDING:
                     raise ValidationError({
                         "status": f"Cannot confirm an order in {order.status} status."
