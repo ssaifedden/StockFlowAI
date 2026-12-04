@@ -78,6 +78,16 @@ class ReportingProjectionTests(TestCase):
         handle_event("system.heartbeat", {}, {"event_id": str(uuid4())})
         self.assertEqual(EventFact.objects.count(), 0)
 
+    def test_handler_rejects_reportable_events_without_tenant(self):
+        with self.assertRaises(ValueError):
+            handle_event("sales.invoice.issued", {}, {"event_id": str(uuid4())})
+        self.assertEqual(EventFact.objects.count(), 0)
+
+    def test_handler_rejects_naive_event_timestamps(self):
+        with self.assertRaises(ValueError):
+            handle_event("sales.invoice.issued", {"company_id": 41}, {"event_id": str(uuid4()), "occurred_at": "2026-12-04T10:00:00"})
+        self.assertEqual(EventFact.objects.count(), 0)
+
 
 
 class ReportingHistoricalVoidTests(TestCase):
