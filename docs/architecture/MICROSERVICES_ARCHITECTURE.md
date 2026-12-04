@@ -12,11 +12,12 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **Inventory Service:** independent project/database, warehouses, balances, movements, idempotent stock operations, transfers/counts and protected internal stock orchestration.
 - **Sales Service:** independent project/database, orders, invoices, invoice numbering, idempotent payments and PDF generation; Catalog/CRM reads and Inventory stock mutations use private HTTP contracts.
 - **Purchases Service:** independent project/database, purchase orders, goods receipts, supplier returns and approvals; Catalog/CRM snapshots and Inventory stock changes use private HTTP contracts.
-- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*`, `/api/sales/*` and `/api/purchases/*` to their owning services; remaining API routes still go to the legacy monolith.
+- **Reporting Service:** independent project/database and API; consumes Sales, Purchases and Inventory events into local event-fact projections without querying domain databases. Its inventory and purchase summaries are currently partial and eventually consistent.
+- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*`, `/api/sales/*`, `/api/purchases/*` and `/api/reports/*` to their owning services; remaining API routes still go to the legacy monolith.
 - **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory, Sales and Purchases; imports are opt-in and do not run automatically.
 
 ## Still in the monolith
-Reporting and AI remain to be extracted. Sales, Purchases and Inventory now share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. Sales and Purchases emit key lifecycle/stock events inside their local transactions. Consumer bindings, event-fed reporting projections, retry/dead-letter policies and full Saga orchestration/compensation remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
+AI and legacy Excel report exports remain in the monolith. Sales, Purchases and Inventory share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. The Reporting Service has a durable queue and idempotent Inbox consumer with event-fact read models for invoice issuance/payments/voids, stock movements, purchase submissions/receipts and supplier return requests. These projections are eventually consistent; current inventory output is movement-based rather than a live balance/valuation, and purchase financial totals are not yet projected. Bounded retry/dead-letter policies, replay/reconciliation, full Saga orchestration/compensation and frontend cutover remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
 
 ## Target ownership
 | Service | Owns | Must not own |
@@ -43,7 +44,8 @@ Reporting and AI remain to be extracted. Sales, Purchases and Inventory now shar
 3. CRM ownership and downstream API/event integration.
 4. Inventory ownership with preserved stock locking/idempotency and protected Catalog validation.
 5. Sales ownership with durable Saga/outbox/inbox workflows, followed by durable distributed workflows and cross-domain integration.
-6. Reporting/AI using projections and events.
-7. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
+6. AI extraction if its lifecycle and operational boundaries justify a separate service.
+7. Complete reporting projections, exports, replay/reconciliation and distributed workflow recovery.
+8. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
 
 A domain is complete only when its own runtime, database, migrations, API, authorization, inter-service contracts, gateway route, import/reconciliation and rollback path are all implemented. Automated tests are deliberately deferred until the implementation phase is complete, as requested.
