@@ -62,3 +62,16 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"anon": "30/hour", "user": "1000/hour", "login": "5/minute"},
 }
 SERVICE_SHARED_SECRET = os.environ.get("AUTH_SERVICE_SHARED_SECRET", "")
+
+# Optional read-only source connection used only by the one-time legacy data import.
+if os.environ.get("LEGACY_AUTH_DB_NAME"):
+    DATABASES["legacy_auth"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ["LEGACY_AUTH_DB_NAME"],
+        "USER": os.environ.get("LEGACY_AUTH_DB_USER", ""),
+        "PASSWORD": os.environ.get("LEGACY_AUTH_DB_PASSWORD", ""),
+        "HOST": os.environ.get("LEGACY_AUTH_DB_HOST", "localhost"),
+        "PORT": os.environ.get("LEGACY_AUTH_DB_PORT", "5432"),
+        "CONN_MAX_AGE": 0,
+        "OPTIONS": {"options": "-c default_transaction_read_only=on"},
+    }
