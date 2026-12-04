@@ -3,6 +3,7 @@ from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
 
 from .models import Warehouse, StockBalance, StockMovement
+from eventing.models import enqueue_event
 from decimal import Decimal, InvalidOperation
 
 
@@ -635,6 +636,8 @@ def stock_out_many(
         # 12. Return result
         # ======================================
 
+        enqueue_event(aggregate_type="StockOperation",aggregate_id=operation.pk,event_type="inventory.stock_out.completed",payload={"company_id":company_id,"warehouse_id":warehouse_id,"operation_id":operation.pk,"idempotency_key":idempotency_key,"items":[{"product_id":row["product_id"],"quantity":format(row["quantity"],".3f")} for row in normalized_items]})
+        enqueue_event(aggregate_type="StockOperation",aggregate_id=operation.pk,event_type="inventory.stock_in.completed",payload={"company_id":company_id,"warehouse_id":warehouse_id,"operation_id":operation.pk,"idempotency_key":idempotency_key,"items":[{"product_id":row["product_id"],"quantity":format(row["quantity"],".3f")} for row in normalized_items]})
         return operation, movements, True
 
 
