@@ -30,6 +30,7 @@ class PurchaseOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListC
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context["company_id"] = self.request.user.company_id
+        context["token"]=(self.request.auth or {}).get("token") if isinstance(self.request.auth,dict) else None
         return context
 
     def perform_create(self, serializer):
