@@ -30,3 +30,13 @@ For a one-off/manual recovery run:
 ```bash
 docker compose -f infra/docker-compose.microservices.yml exec sales-service python manage.py reconcile_sales_sagas --limit 100
 ```
+
+## Import reconciliation
+
+After import, run the read-only row-level comparison:
+
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec sales-service python manage.py audit_legacy_sales
+```
+
+This compares all concrete fields for orders, order lines, invoice sequences, invoices, invoice lines and payments. Keep the legacy route active if any row differs.
