@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand, CommandError
+from django.core.management.color import no_style
 from django.db import connections, transaction
 
 from accounts.models import Company, Permission, Role, RolePermission, User, UserRole
@@ -108,6 +109,14 @@ class Command(BaseCommand):
                     role_id=row["role_id"],
                     permission_id=row["permission_id"],
                 )
+
+            # Explicitly imported primary keys must advance PostgreSQL sequences.
+            statements = connections["default"].ops.sequence_reset_sql(
+                no_style(), [Company, User, Role, Permission]
+            )
+            with connections["default"].cursor() as cursor:
+                for statement in statements:
+                    cursor.execute(statement)
 
         self.stdout.write(self.style.SUCCESS(
             "Legacy auth data imported. Existing password hashes were preserved. "
