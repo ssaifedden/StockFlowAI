@@ -6,16 +6,14 @@ This directory contains independently runnable domain services. Each extracted s
 - `auth-service/` — owns companies, users, roles, permissions, token lifecycle and RBAC.
 - `catalog-service/` — owns categories and product master data, with its own PostgreSQL database and CRUD API. It authenticates principals through Auth Service introspection and enforces permission claims.
 - `crm-service/` — owns customers and suppliers, with its own PostgreSQL database, tenant-scoped APIs, and Auth Service permission validation.
-- `inventory-service/` — owns warehouses, balances, movements, idempotent stock operations, transfers and stock counts. It validates scalar product references through a protected Catalog service contract.
+- `inventory-service/` — owns warehouses, balances, movements, idempotent stock operations, transfers and stock counts. It validates scalar product references through protected Catalog contracts.
+- `sales-service/` — owns sales orders, invoice snapshots, invoice numbering and idempotent invoice payments. It uses private Catalog/CRM lookups and Inventory stock orchestration APIs.
 
 ## Planned extractions
-- `crm-service/`
-- `inventory-service/`
-- `sales-service/`
 - `purchases-service/`
 - `reporting-service/`
 - `ai-service/` (only if its lifecycle warrants a separate service)
 
 The root Django project remains the legacy monolith for domains not yet extracted. Do not describe the whole application as fully migrated.
 
-See [the architecture and migration contract](../docs/architecture/MICROSERVICES_ARCHITECTURE.md), [Auth Service](./auth-service/README.md), and [Catalog Service](./catalog-service/README.md).
+See [the architecture and migration contract](../docs/architecture/MICROSERVICES_ARCHITECTURE.md), [Auth Service](./auth-service/README.md), and [Catalog Service](./catalog-service/README.md), [Inventory Service](./inventory-service/README.md), and [Sales Service](./sales-service/README.md).
