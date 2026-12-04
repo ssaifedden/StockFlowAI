@@ -20,7 +20,7 @@ services:
       POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the environment}
     volumes: [auth-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${AUTH_DB_USER:-stockflow_auth} -d ${AUTH_DB_NAME:-stockflow_auth}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${AUTH_DB_USER:-stockflow_auth} -d ${AUTH_DB_NAME:-stockflow_auth}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -65,7 +65,7 @@ services:
       POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
     volumes: [catalog-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${CATALOG_DB_USER:-stockflow_catalog} -d ${CATALOG_DB_NAME:-stockflow_catalog}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${CATALOG_DB_USER:-stockflow_catalog} -d ${CATALOG_DB_NAME:-stockflow_catalog}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -112,7 +112,7 @@ services:
       POSTGRES_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD}
     volumes: [crm-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${CRM_DB_USER:-stockflow_crm} -d ${CRM_DB_NAME:-stockflow_crm}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${CRM_DB_USER:-stockflow_crm} -d ${CRM_DB_NAME:-stockflow_crm}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -159,7 +159,7 @@ services:
       POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
     volumes: [inventory-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${INVENTORY_DB_USER:-stockflow_inventory} -d ${INVENTORY_DB_NAME:-stockflow_inventory}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${INVENTORY_DB_USER:-stockflow_inventory} -d ${INVENTORY_DB_NAME:-stockflow_inventory}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -209,7 +209,7 @@ services:
       POSTGRES_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
     volumes: [sales-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${SALES_DB_USER:-stockflow_sales} -d ${SALES_DB_NAME:-stockflow_sales}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${SALES_DB_USER:-stockflow_sales} -d ${SALES_DB_NAME:-stockflow_sales}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -263,7 +263,7 @@ services:
       POSTGRES_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
     volumes: [purchases-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PURCHASES_DB_USER:-stockflow_purchases} -d ${PURCHASES_DB_NAME:-stockflow_purchases}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PURCHASES_DB_USER:-stockflow_purchases} -d ${PURCHASES_DB_NAME:-stockflow_purchases}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -317,7 +317,7 @@ services:
       POSTGRES_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
     volumes: [reporting-db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U stockflow_reporting -d stockflow_reporting"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U stockflow_reporting -d stockflow_reporting"]
       interval: 5s
       timeout: 5s
       retries: 20
