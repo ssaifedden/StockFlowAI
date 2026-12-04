@@ -372,6 +372,25 @@ services:
     restart: unless-stopped
 
 
+  reporting-archive-worker:
+    build: {context: .., dockerfile: services/reporting-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${REPORTING_DJANGO_SECRET_KEY:?Set REPORTING_DJANGO_SECRET_KEY}
+      REPORTING_DB_NAME: stockflow_reporting
+      REPORTING_DB_USER: stockflow_reporting
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      REPORTING_DB_HOST: reporting-db
+      REPORTING_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    volumes:
+      - reporting-archive-data:/var/lib/stockflow/archive
+    depends_on:
+      reporting-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py archive_events --path /var/lib/stockflow/archive/events.jsonl
+    restart: unless-stopped
+
   sales-outbox-worker:
     build: {context: .., dockerfile: services/sales-service/Dockerfile}
     environment:
@@ -485,3 +504,4 @@ volumes:
   sales-db-data:
   purchases-db-data:
   reporting-db-data:
+  reporting-archive-data:
