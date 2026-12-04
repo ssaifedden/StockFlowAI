@@ -50,6 +50,16 @@ jobs:
       - name: Build all extracted service images
         run: docker compose -f infra/docker-compose.microservices.yml build
 
+      - name: Compile every extracted service
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          for service in auth catalog crm inventory sales purchases reporting; do
+            echo "=== $service: Python compilation ==="
+            "${compose[@]}" run --rm --no-deps "${service}-service" python -m compileall -q /app
+          done
+
       - name: Start isolated services, databases, broker and gateway
         run: docker compose -f infra/docker-compose.microservices.yml up -d --wait --wait-timeout 360
 
@@ -68,8 +78,14 @@ jobs:
           done
 
       - name: Run extracted service test suites
+        shell: bash
         run: |
-          docker compose -f infra/docker-compose.microservices.yml exec -T reporting-service python manage.py test --verbosity 2
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          for service in auth catalog crm inventory sales purchases reporting; do
+            echo "=== $service: tests ==="
+            "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
+          done
 
       - name: Verify gateway and reporting health
         run: |
