@@ -172,7 +172,7 @@ class InventoryExcelExportView(ReportExportBaseView):
             items = payload.get("items") or [payload]
             for item in items:
                 rows.append((
-                    event.occurred_at,
+                    event.occurred_at.isoformat(),
                     event.event_type,
                     payload.get("movement_id", payload.get("transfer_id", payload.get("count_id", ""))),
                     item.get("product_id", ""),
