@@ -11,8 +11,9 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **CRM Service:** independent project/database, tenant-scoped customer/supplier CRUD and protected customer snapshot contract.
 - **Inventory Service:** independent project/database, warehouses, balances, movements, idempotent stock operations, transfers/counts and protected internal stock orchestration.
 - **Sales Service:** independent project/database, orders, invoices, invoice numbering, idempotent payments and PDF generation; Catalog/CRM reads and Inventory stock mutations use private HTTP contracts.
-- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*` and `/api/sales/*` and `/api/purchases/*` to their owning services; remaining API routes still go to the legacy monolith.
-- **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory and Sales; imports are opt-in and do not run automatically.
+- **Purchases Service:** independent project/database, purchase orders, goods receipts, supplier returns and approvals; Catalog/CRM snapshots and Inventory stock changes use private HTTP contracts.
+- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*` `/api/sales/*` and `/api/purchases/*` to their owning services; remaining API routes still go to the legacy monolith.
+- **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory, Sales and Purchases; imports are opt-in and do not run automatically.
 
 ## Still in the monolith
 Reporting and AI remain to be extracted. Sales, Purchases and Inventory now share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. Sales and Purchases emit key lifecycle/stock events inside their local transactions. Consumer bindings, event-fed reporting projections, retry/dead-letter policies and full Saga orchestration/compensation remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
