@@ -8,7 +8,7 @@ class Company(models.Model):
     phone = models.CharField(max_length=20, null=True, blank=True)
     address = models.TextField(null=True, blank=True)
     ice = models.CharField(max_length=20, null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField()
 
     class Meta:
         db_table = "companies"
@@ -45,7 +45,7 @@ class User(AbstractBaseUser):
     full_name = models.CharField(max_length=150)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
-    date_joined = models.DateTimeField(auto_now_add=True)
+    date_joined = models.DateTimeField(default=__import__("django.utils.timezone", fromlist=["now"]).now)
 
     objects = UserManager()
     USERNAME_FIELD = "email"
@@ -83,7 +83,7 @@ class Permission(models.Model):
 class UserRole(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="role_assignments")
     role = models.ForeignKey(Role, on_delete=models.CASCADE, related_name="user_assignments")
-    assigned_at = models.DateTimeField(auto_now_add=True)
+    assigned_at = models.DateTimeField(default=__import__("django.utils.timezone", fromlist=["now"]).now)
 
     class Meta:
         db_table = "user_roles"
