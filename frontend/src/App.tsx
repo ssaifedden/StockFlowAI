@@ -2,6 +2,7 @@ import { Component, lazy, Suspense } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import {
   Activity,
+  BrainCircuit,
   Boxes,
   CircleHelp,
   CreditCard,
@@ -32,6 +33,7 @@ const SalesPage = lazy(() => import("./features/sales/SalesPage"));
 const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
 const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
 const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
+const AIInsightsPage = lazy(() => import("./features/ai/AIInsightsPage"));
 
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
@@ -75,6 +77,7 @@ const navigation = [
   { label: "Sales", to: "/sales", icon: ShoppingCart },
   { label: "Purchases", to: "/purchases", icon: ShoppingBag },
   { label: "Invoices & Payments", to: "/payments", icon: CreditCard },
+  { label: "AI Insights", to: "/ai", icon: BrainCircuit },
 ];
 
 interface DashboardData {
@@ -136,7 +139,7 @@ function DashboardLayout() {
           <nav className="mt-3 space-y-1">
             {navigation.map(({ label, to, icon: Icon }) => (
               <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}>
-                <Icon size={18} /><span>{t(({ "Overview":"overview", "Products":"products", "Inventory":"inventory", "Warehouses":"warehouses", "Customers":"customers", "Suppliers":"suppliers", "Sales":"sales", "Purchases":"purchases", "Invoices & Payments":"payments" } as Record<string,string>)[label] ?? label)}</span>
+                <Icon size={18} /><span>{t(({ "Overview":"overview", "Products":"products", "Inventory":"inventory", "Warehouses":"warehouses", "Customers":"customers", "Suppliers":"suppliers", "Sales":"sales", "Purchases":"purchases", "Invoices & Payments":"payments", "AI Insights":"aiInsights" } as Record<string,string>)[label] ?? label)}</span>
               </NavLink>
             ))}
           </nav>
@@ -179,6 +182,7 @@ function DashboardLayout() {
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
             <Route path="/payments" element={<InvoicesPage />} />
+            <Route path="/ai" element={<AIInsightsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
