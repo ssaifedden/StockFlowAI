@@ -43,7 +43,7 @@ AI and legacy Excel report exports remain in the monolith. Sales, Purchases and 
 2. Catalog ownership and downstream API/event integration.
 3. CRM ownership and downstream API/event integration.
 4. Inventory ownership with preserved stock locking/idempotency and protected Catalog validation.
-5. Sales ownership with durable Saga/outbox/inbox workflows, followed by Purchases Saga adoption and cross-domain integration.
+5. Sales and Purchases ownership with durable Saga/outbox/inbox workflows and cross-domain integration.
 6. AI extraction if its lifecycle and operational boundaries justify a separate service.
 7. Complete reporting projections, exports, replay/reconciliation and distributed workflow recovery.
 8. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
