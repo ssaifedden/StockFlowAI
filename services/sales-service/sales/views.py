@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from .permissions import RolePermissionRequiredMixin
 from eventing.models import enqueue_event, SagaExecution
 from .sagas import start_sales_order_saga, execute_sales_order_saga
-from .integrations import catalog_product, crm_customer, inventory_default_warehouse, inventory_stock_operation, inventory_stock_many
+from .integrations import catalog_product, crm_customer, inventory_stock_operation
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
 from .services import validate_order_transition
@@ -142,97 +142,6 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
         return SalesOrder.objects.filter(
             company_id=self.request.user.company_id
         )
-
-    @staticmethod
-    def _items_for_inventory(order):
-        return list(
-            SalesOrderItem.objects
-            .filter(order_id=order.pk)
-            .order_by("product_id")
-            .values("product_id", "quantity")
-        )
-
-    @staticmethod
-    def _operation_warehouse_id(*, company_id, idempotency_key):
-        try:
-            operation=inventory_stock_operation(company_id,idempotency_key)
-        except DjangoValidationError as exc:
-            raise ValidationError({"inventory":exc.messages})
-        return operation.get("warehouse_id") if operation.get("found") else None
-
-    def _confirm_order(self, order, company_id, user_id):
-        operation_key = f"sales-order-{order.pk}-confirm-v1"
-
-        # Keep the Sales order locked while the Inventory operation commits.
-        # This prevents a concurrent cancellation from observing no stock
-        # operation and cancelling just before the deduction is posted.
-        with transaction.atomic():
-            locked = SalesOrder.objects.select_for_update().get(
-                pk=order.pk, company_id=company_id
-            )
-            if locked.status != SalesOrder.Status.CONFIRMATION_PENDING:
-                raise ValidationError({
-                    "status": f"Order is no longer awaiting confirmation ({locked.status})."
-                })
-
-            warehouse_id = self._operation_warehouse_id(
-                company_id=company_id,
-                idempotency_key=operation_key,
-            )
-            if warehouse_id is None:
-                try:
-                    warehouse = inventory_default_warehouse(company_id)
-                except DjangoValidationError as exc:
-                    raise ValidationError({"inventory":exc.messages})
-                warehouse_id = warehouse.get("warehouse_id")
-                if not warehouse_id:
-                    raise ValidationError({"inventory":"No active default warehouse is configured for this company."})
-
-            try:
-                inventory_stock_many(direction="OUT",company_id=company_id,warehouse_id=warehouse_id,items=self._items_for_inventory(locked),idempotency_key=operation_key,created_by=user_id,reference=f"SO-{locked.pk}-CONFIRM",notes=f"Stock deduction for sales order {locked.order_number}")
-            except DjangoValidationError as exc:
-                raise ValidationError({"inventory": exc.messages})
-
-            locked.status = SalesOrder.Status.CONFIRMED
-            locked.save(update_fields=["status", "updated_at"])
-            enqueue_event(aggregate_type="SalesOrder",aggregate_id=locked.pk,event_type="sales.order.confirmed",payload={"company_id":company_id,"order_id":locked.pk,"status":locked.status})
-            return locked
-
-    def _cancel_order(self, order, company_id, user_id):
-        confirm_key = f"sales-order-{order.pk}-confirm-v1"
-
-        # Serialize retries of cancellation. Inventory has its own idempotency
-        # key, so a retry after an Inventory commit can safely finish the Sales
-        # state transition without restoring stock twice.
-        with transaction.atomic():
-            locked = SalesOrder.objects.select_for_update().get(
-                pk=order.pk, company_id=company_id
-            )
-            if locked.status == SalesOrder.Status.CANCELLED:
-                return locked
-            if locked.status != SalesOrder.Status.CANCELLATION_PENDING:
-                raise ValidationError({
-                    "status": f"Order is not awaiting cancellation ({locked.status})."
-                })
-
-            warehouse_id = self._operation_warehouse_id(
-                company_id=company_id,
-                idempotency_key=confirm_key,
-            )
-            if warehouse_id is None:
-                raise ValidationError({
-                    "inventory": "Cannot restore stock: the original stock deduction was not found."
-                })
-
-            try:
-                inventory_stock_many(direction="IN",company_id=company_id,warehouse_id=warehouse_id,items=self._items_for_inventory(locked),idempotency_key=f"sales-order-{locked.pk}-cancel-v1",created_by=user_id,reference=f"SO-{locked.pk}-CANCEL",notes=f"Stock restoration for cancelled sales order {locked.order_number}",allow_inactive_products=True)
-            except DjangoValidationError as exc:
-                raise ValidationError({"inventory": exc.messages})
-
-            locked.status = SalesOrder.Status.CANCELLED
-            locked.save(update_fields=["status", "updated_at"])
-            enqueue_event(aggregate_type="SalesOrder",aggregate_id=locked.pk,event_type="sales.order.cancelled",payload={"company_id":company_id,"order_id":locked.pk,"status":locked.status})
-            return locked
 
     def post(self, request, *args, **kwargs):
         company_id = request.user.company_id
