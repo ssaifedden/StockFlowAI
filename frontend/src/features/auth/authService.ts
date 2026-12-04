@@ -7,7 +7,7 @@ export async function loginRequest(credentials: LoginCredentials): Promise<Login
 }
 
 export async function validateSession(): Promise<SessionResponse> {
-  const { data } = await api.get<ProtectedResponse>("/auth/me/");
+  const { data } = await api.get<SessionResponse>("/auth/me/");
   return data;
 }
 
