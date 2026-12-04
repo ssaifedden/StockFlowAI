@@ -74,7 +74,7 @@ const navigation = [
   { label: "Suppliers", to: "/suppliers", icon: Truck },
   { label: "Sales", to: "/sales", icon: ShoppingCart },
   { label: "Purchases", to: "/purchases", icon: ShoppingBag },
-  { label: "Payments", to: "/payments", icon: CreditCard },
+  { label: "Invoices & Payments", to: "/payments", icon: CreditCard },
 ];
 
 interface DashboardData {
@@ -140,8 +140,8 @@ function DashboardLayout() {
           </nav>
         </div>
         <div className="mt-auto space-y-1 border-t border-slate-100 p-4">
-          <button className="nav-link w-full"><Settings2 size={18} />Settings</button>
-          <button className="nav-link w-full"><CircleHelp size={18} />Help center</button>
+          <button type="button" disabled title="Settings are not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><Settings2 size={18} />Settings · soon</button>
+          <button type="button" disabled title="Help center is not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><CircleHelp size={18} />Help center · soon</button>
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">{initials || "U"}</div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{displayName}</p><p className="truncate text-xs text-slate-400">{user?.email}</p></div>
@@ -154,8 +154,7 @@ function DashboardLayout() {
         <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white lg:hidden"><Boxes size={19} /></div><div><p className="text-sm font-semibold text-slate-900">My workspace</p><p className="text-xs text-slate-400">Business overview</p></div></div>
           <div className="flex items-center gap-2 sm:gap-4">
-            <label className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 md:flex"><Search size={16} className="text-slate-400" /><input className="w-36 bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Search anything..." /></label>
-            <button aria-label="Notifications" className="relative rounded-xl p-2 text-slate-500 hover:bg-slate-100"><Bell size={19} /><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" /></button>
+            
             <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700">{initials || "U"}</button>
           </div>
         </header>
