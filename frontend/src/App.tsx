@@ -2,14 +2,12 @@ import { Component, lazy, Suspense } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import {
   Activity,
-  Bell,
   Boxes,
   CircleHelp,
   CreditCard,
   LayoutDashboard,
   LogOut,
   Package,
-  Search,
   Settings2,
   ShoppingBag,
   ShoppingCart,
