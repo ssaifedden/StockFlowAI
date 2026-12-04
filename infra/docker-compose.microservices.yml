@@ -137,6 +137,56 @@ services:
       retries: 10
     restart: unless-stopped
 
+
+  inventory-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${INVENTORY_DB_NAME:-stockflow_inventory}
+      POSTGRES_USER: ${INVENTORY_DB_USER:-stockflow_inventory}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+    volumes: [inventory-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${INVENTORY_DB_USER:-stockflow_inventory} -d ${INVENTORY_DB_NAME:-stockflow_inventory}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  inventory-service:
+    build:
+      context: ..
+      dockerfile: services/inventory-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${INVENTORY_DJANGO_SECRET_KEY:?Set INVENTORY_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "inventory-service,localhost,127.0.0.1"
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-stockflow_inventory}
+      INVENTORY_DB_USER: ${INVENTORY_DB_USER:-stockflow_inventory}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+      INVENTORY_DB_HOST: inventory-db
+      INVENTORY_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      CATALOG_INTERNAL_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      LEGACY_INVENTORY_DB_NAME: ${LEGACY_INVENTORY_DB_NAME:-}
+      LEGACY_INVENTORY_DB_USER: ${LEGACY_INVENTORY_DB_USER:-}
+      LEGACY_INVENTORY_DB_PASSWORD: ${LEGACY_INVENTORY_DB_PASSWORD:-}
+      LEGACY_INVENTORY_DB_HOST: ${LEGACY_INVENTORY_DB_HOST:-host.docker.internal}
+      LEGACY_INVENTORY_DB_PORT: ${LEGACY_INVENTORY_DB_PORT:-5432}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      inventory-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn inventory_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   api-gateway:
     build:
       context: ..
@@ -147,9 +197,11 @@ services:
       auth-service: {condition: service_healthy}
       catalog-service: {condition: service_healthy}
       crm-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
   auth-db-data:
   catalog-db-data:
   crm-db-data:
+  inventory-db-data:
