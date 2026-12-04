@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense } from "react";
+import type { ErrorInfo, ReactNode } from "react";
 import {
   Activity,
   Bell,
@@ -31,6 +32,34 @@ const ContactsPage = lazy(() => import("./features/crm/ContactsPage"));
 const SalesPage = lazy(() => import("./features/sales/SalesPage"));
 const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
 const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
+
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("StockFlowAI frontend rendering error:", error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+          <section role="alert" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <h1 className="text-lg font-semibold text-slate-900">This page could not be displayed</h1>
+            <p className="mt-2 text-sm text-slate-600">An unexpected frontend error occurred. Reload the workspace to try again.</p>
+            <button type="button" onClick={() => window.location.reload()} className="btn-primary mt-6">Reload workspace</button>
+          </section>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function PageLoader() {
   return <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center text-sm text-slate-500">Loading workspace…</div>;
@@ -161,13 +190,15 @@ function DashboardLayout() {
 
 export default function App() {
   return (
-    <Suspense fallback={<PageLoader />}>
+    <AppErrorBoundary>
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/*" element={<DashboardLayout />} />
         </Route>
       </Routes>
-    </Suspense>
+      </Suspense>
+    </AppErrorBoundary>
   );
 }
