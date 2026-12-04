@@ -14,6 +14,7 @@ interface SalesOrder { id: number; customer_id: number; order_number: string; st
 interface Page<T> { count: number; results: T[]; }
 type LineForm = { product_id: string; quantity: string; unit_price: string; };
 const blankLine: LineForm = { product_id: "", quantity: "1", unit_price: "0.00" };
+function localDateStamp(date: Date) { const y = date.getFullYear(); const m = String(date.getMonth() + 1).padStart(2, "0"); const d = String(date.getDate()).padStart(2, "0"); return `${y}${m}${d}`; }
 
 function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
@@ -71,7 +72,7 @@ export default function SalesPage() {
     onSuccess: async () => { await client.invalidateQueries({ queryKey: queryKeys.sales.all }); },
   });
 
-  function resetForm() { setCustomerId(""); setOrderNumber(`SO-${new Date().toISOString().slice(0,10).replaceAll("-", "")}-${String(Date.now()).slice(-5)}`); setDiscount("0.00"); setNotes(""); setLines([{ ...blankLine }]); setFormError(""); }
+  function resetForm() { setCustomerId(""); setOrderNumber(`SO-${localDateStamp(new Date())}-${String(Date.now()).slice(-5)}`); setDiscount("0.00"); setNotes(""); setLines([{ ...blankLine }]); setFormError(""); }
   function openCreate() { resetForm(); setIsOpen(true); }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setFormError("");
