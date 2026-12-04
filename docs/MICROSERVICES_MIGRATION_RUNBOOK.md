@@ -71,7 +71,7 @@ Switch one bounded context at a time. Keep a documented rollback route to the le
 - Reporting needs historical event backfill and projection rebuild/reconciliation.
 - AI Service is documented as a proposal/roadmap; no AI microservice is implemented.
 - Sales, Inventory-movement and Purchases Excel export endpoints have been extracted into Reporting and read only Reporting's event-fact database. The Inventory workbook is a movement ledger, not a live balance/valuation report. Historical completeness remains dependent on event backfill.
-- Frontend gateway cutover and full end-to-end verification remain outstanding.
+- A static frontend route audit confirms that ERP calls are centralized in `frontend/src/lib/erpApi.ts` and authentication calls use the extracted Auth endpoints. The stale session-validation type/path reference was corrected. This is route-level source inspection only; live gateway integration, role-based smoke tests and full end-to-end verification remain outstanding.
 - The legacy gateway fallback must remain until all domain cutover gates pass.
 
 ## 7. Completion rule
