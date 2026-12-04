@@ -10,7 +10,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .permissions import RolePermissionRequiredMixin
-from .integrations import inventory_stock_many
 from .sagas import create_purchase_saga, execute_purchase_saga
 from eventing.models import enqueue_event
 from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
@@ -272,6 +271,9 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                     raise ValidationError({
                         "idempotency_key": "This key was already used for a different receipt request."
                     })
+                previous_key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
+                execute_purchase_saga(f"goods-receipt-{company_id}-{previous_key_digest}")
+                previous.refresh_from_db()
                 return Response(self._receipt_data(previous), status=status.HTTP_200_OK)
 
             if order.status not in {
@@ -473,6 +475,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                     supplier_return__company_id=company_id,
                     supplier_return__status__in=[
                         SupplierReturn.Status.PENDING_APPROVAL,
+                        SupplierReturn.Status.PENDING_INVENTORY,
                         SupplierReturn.Status.COMPLETED,
                     ],
                 ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
@@ -553,31 +556,36 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
                 return Response(PurchaseOrderSupplierReturnAPIView._return_data(
                     SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
                 ), status=status.HTTP_200_OK)
-            if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
+            if supplier_return.status == SupplierReturn.Status.PENDING_INVENTORY:
+                key_digest = hashlib.sha256(supplier_return.idempotency_key.encode("utf-8")).hexdigest()
+                saga_key = f"supplier-return-{supplier_return.company_id}-{key_digest}"
+            elif supplier_return.status == SupplierReturn.Status.PENDING_APPROVAL:
+                key_digest = hashlib.sha256(supplier_return.idempotency_key.encode("utf-8")).hexdigest()
+                saga_key = f"supplier-return-{supplier_return.company_id}-{key_digest}"
+            else:
                 raise ValidationError({"status": "Only pending supplier returns can be approved."})
 
-            key_digest = hashlib.sha256(supplier_return.idempotency_key.encode("utf-8")).hexdigest()
-            saga_key = f"supplier-return-{supplier_return.company_id}-{key_digest}"
-            supplier_return.status = SupplierReturn.Status.PENDING_INVENTORY
-            supplier_return.approved_by = request.user.id
-            supplier_return.approved_at = timezone.now()
-            supplier_return.save(update_fields=["status", "approved_by", "approved_at"])
-            create_purchase_saga(
-                saga_type="purchases.supplier_return",
-                aggregate_type="SupplierReturn",
-                aggregate_id=supplier_return.pk,
-                company_id=supplier_return.company_id,
-                idempotency_key=saga_key,
-                payload={
-                    "return_id": supplier_return.pk,
-                    "company_id": supplier_return.company_id,
-                    "user_id": request.user.id,
-                    "inventory_key": f"supplier-return-{supplier_return.company_id}-{key_digest[:40]}",
-                    "return_number": supplier_return.return_number,
-                    "reason": supplier_return.reason,
-                    "request_hash": supplier_return.request_hash,
-                },
-            )
+            if supplier_return.status == SupplierReturn.Status.PENDING_APPROVAL:
+                supplier_return.status = SupplierReturn.Status.PENDING_INVENTORY
+                supplier_return.approved_by = request.user.id
+                supplier_return.approved_at = timezone.now()
+                supplier_return.save(update_fields=["status", "approved_by", "approved_at"])
+                create_purchase_saga(
+                                saga_type="purchases.supplier_return",
+                                aggregate_type="SupplierReturn",
+                                aggregate_id=supplier_return.pk,
+                                company_id=supplier_return.company_id,
+                                idempotency_key=saga_key,
+                                payload={
+                                    "return_id": supplier_return.pk,
+                                    "company_id": supplier_return.company_id,
+                                    "user_id": request.user.id,
+                                    "inventory_key": f"supplier-return-{supplier_return.company_id}-{key_digest[:40]}",
+                                    "return_number": supplier_return.return_number,
+                                    "reason": supplier_return.reason,
+                                    "request_hash": supplier_return.request_hash,
+                                },
+                            )
 
         execute_purchase_saga(saga_key)
         supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
