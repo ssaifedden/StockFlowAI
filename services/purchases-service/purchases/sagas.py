@@ -37,7 +37,7 @@ def _inventory_request(saga):
         totals = {}
         for item in receipt.items.all():
             totals[item.product_id] = totals.get(item.product_id, 0) + item.quantity
-        items = [{"product_id": pid, "quantity": qty} for pid, qty in sorted(totals.items())]
+        items = [{"product_id": pid, "quantity": str(qty)} for pid, qty in sorted(totals.items())]
         return {
             "direction": "IN", "company_id": saga.company_id,
             "warehouse_id": receipt.warehouse_id, "items": items,
@@ -55,7 +55,7 @@ def _inventory_request(saga):
         totals = {}
         for item in supplier_return.items.all():
             totals[item.product_id] = totals.get(item.product_id, 0) + item.quantity
-        items = [{"product_id": pid, "quantity": qty} for pid, qty in sorted(totals.items())]
+        items = [{"product_id": pid, "quantity": str(qty)} for pid, qty in sorted(totals.items())]
         return {
             "direction": "OUT", "company_id": saga.company_id,
             "warehouse_id": supplier_return.warehouse_id, "items": items,
@@ -134,7 +134,7 @@ def _inventory_request_for_receipt(receipt):
     totals = {}
     for item in receipt.items.all():
         totals[item.product_id] = totals.get(item.product_id, 0) + item.quantity
-    return [{"product_id": pid, "quantity": qty} for pid, qty in sorted(totals.items())]
+    return [{"product_id": pid, "quantity": str(qty)} for pid, qty in sorted(totals.items())]
 
 
 def execute_purchase_saga(idempotency_key):
