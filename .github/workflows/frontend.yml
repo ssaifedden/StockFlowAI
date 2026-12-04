@@ -10,6 +10,8 @@ on:
       - feat/frontend-sales-integration
       - feat/frontend-purchases-integration
       - feat/frontend-live-dashboard-v2
+      - feat/frontend-sales-order-details
+      - feat/frontend-workflow-polish
       - feat/sales-inventory-integration
       - main
   push:
@@ -20,6 +22,8 @@ on:
       - feat/frontend-sales-integration
       - feat/frontend-purchases-integration
       - feat/frontend-live-dashboard-v2
+      - feat/frontend-sales-order-details
+      - feat/frontend-workflow-polish
 
 permissions:
   contents: read
