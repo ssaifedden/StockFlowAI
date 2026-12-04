@@ -53,6 +53,9 @@ class AuthServiceTokenAuthentication(BaseAuthentication):
 
     keyword = b"token"
 
+    def authenticate_header(self, request):
+        return "Token"
+
     def authenticate(self, request):
         service_url = getattr(settings, "AUTH_SERVICE_URL", "").rstrip("/")
         shared_secret = getattr(settings, "AUTH_SERVICE_SHARED_SECRET", "")
