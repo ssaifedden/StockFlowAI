@@ -93,12 +93,82 @@ class InventorySummaryView(ProtectedReport):
         return Response({"units_received":units_in,"units_issued":units_out,"tracked_products":len(products),"projection":"eventually_consistent","note":"This event projection is movement-based; current stock balances and valuation are not yet represented."})
 
 class PurchasesSummaryView(ProtectedReport):
-    required_permission="VIEW_PURCHASES"
-    def get(self,request):
-        start,end=date_range(request.query_params)
-        qs=facts(request,["purchases.order.submitted","purchases.goods_receipt.completed","purchases.supplier_return.requested"],start,end)
-        orders=qs.filter(event_type="purchases.order.submitted").count();receipts=qs.filter(event_type="purchases.goods_receipt.completed").count();returns=qs.filter(event_type="purchases.supplier_return.requested").count()
-        return Response({"date_from":start,"date_to":end,"order_count":orders,"goods_receipt_count":receipts,"supplier_return_count":returns,"projection":"eventually_consistent","note":"Ordered totals by currency require a dedicated purchase-order financial event."})
+    required_permission = "VIEW_PURCHASES"
+
+    def get(self, request):
+        start, end = date_range(request.query_params)
+        company_id = request.user.company_id
+        period_facts = facts(
+            request,
+            [
+                "purchases.order.submitted",
+                "purchases.order.approved",
+                "purchases.order.cancelled",
+                "purchases.goods_receipt.completed",
+                "purchases.supplier_return.requested",
+            ],
+            start,
+            end,
+        )
+
+        # Cancellation is treated as current order state, even when it happened
+        # after the selected reporting period, to avoid counting void orders.
+        cancelled_ids = set(
+            EventFact.objects.filter(
+                company_id=company_id,
+                event_type="purchases.order.cancelled",
+            ).values_list("payload__order_id", flat=True)
+        )
+        submitted = list(
+            period_facts.filter(event_type="purchases.order.submitted")
+            .values_list("payload", flat=True)
+        )
+        approved_ids = set(
+            period_facts.filter(event_type="purchases.order.approved")
+            .values_list("payload__order_id", flat=True)
+        )
+        active_orders = [
+            payload for payload in submitted
+            if payload.get("order_id") not in cancelled_ids
+        ]
+
+        totals = {}
+        for payload in active_orders:
+            currency = payload.get("currency") or "UNKNOWN"
+            bucket = totals.setdefault(
+                currency,
+                {"order_count": 0, "subtotal": Decimal("0"), "discount": Decimal("0"), "total": Decimal("0")},
+            )
+            bucket["order_count"] += 1
+            bucket["subtotal"] += Decimal(str(payload.get("subtotal", "0")))
+            bucket["discount"] += Decimal(str(payload.get("discount", "0")))
+            bucket["total"] += Decimal(str(payload.get("total", "0")))
+
+        receipt_count = period_facts.filter(
+            event_type="purchases.goods_receipt.completed"
+        ).count()
+        return_count = period_facts.filter(
+            event_type__in=[
+                "purchases.supplier_return.requested",
+                "purchases.supplier_return.completed",
+            ]
+        ).count()
+
+        return Response({
+            "date_from": start,
+            "date_to": end,
+            "order_count": len(active_orders),
+            "approved_order_count": len(approved_ids - cancelled_ids),
+            "cancelled_order_count": len(cancelled_ids),
+            "goods_receipt_count": receipt_count,
+            "supplier_return_count": return_count,
+            "ordered_totals_by_currency": [
+                {"currency": currency, **values}
+                for currency, values in sorted(totals.items())
+            ],
+            "projection": "eventually_consistent",
+            "note": "Order totals reflect submitted orders not currently cancelled; receipts and returns are event counts.",
+        })
 
 class DashboardView(ProtectedReport):
     def get(self,request):
