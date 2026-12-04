@@ -8,6 +8,7 @@ from .views import (
     ProductsTestView,
     ProtectedView,
     UsersListView,
+    UpdateUserView,
 )
 
 urlpatterns = [
@@ -22,4 +23,5 @@ urlpatterns = [
     ),
     path("users/", UsersListView.as_view(), name="users-list"),
     path("users/create/", CreateUserView.as_view(), name="create-user"),
+    path("users/<int:user_id>/", UpdateUserView.as_view(), name="update-user"),
 ]
