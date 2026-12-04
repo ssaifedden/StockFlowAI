@@ -1,19 +1,21 @@
 # Microservices local infrastructure
 
-The migration harness currently runs seventeen containers:
+The migration harness currently runs twenty containers:
 - `auth-db` and `auth-service`: independently owned identity database and Auth API.
 - `catalog-db` and `catalog-service`: independently owned product/category database and Catalog API.
 - `crm-db` and `crm-service`: independent customer/supplier database and CRM API.
 - `inventory-db` and `inventory-service`: isolated stock ledger, warehouses, movements, transfers and count API.
 - `sales-db` and `sales-service`: isolated sales orders, invoices, payments and stock orchestration API.
 - `purchases-db` and `purchases-service`: isolated purchase orders, goods receipts and supplier returns.
+- `reporting-db` and `reporting-service`: isolated event-fed read models and reporting API; the service consumes only broker events, not domain databases.
 - `rabbitmq`: durable topic exchange for domain events.
 - `sales-outbox-worker`, `purchases-outbox-worker`, `inventory-outbox-worker`: publish committed transactional outbox records with persistent delivery and publisher confirms.
+- `reporting-event-consumer`: idempotently consumes Sales, Purchases and Inventory events into the Reporting database inbox and read model.
 - `api-gateway`: public API entry point.
 
-Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. Consumer inbox tables are available through the shared eventing app; event consumers/projections and full Saga orchestration are still being implemented.
+Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation, and purchase financial totals are not yet projected. Full Saga orchestration, bounded retry/DLQ policy, and projection reconciliation remain outstanding.
 
-The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service and `/api/sales/*` to Sales Service and `/api/purchases/*` to Purchases Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration; Reporting and AI remain in the monolith.
+The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service and `/api/sales/*` to Sales Service and `/api/purchases/*` to Purchases Service and `/api/reports/*` to Reporting Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration; AI remains in the monolith; legacy Excel exports remain in the monolith pending extraction.
 
 ## Start
 
@@ -27,6 +29,7 @@ From repository root, set unique high-entropy values:
 - `INVENTORY_DB_PASSWORD` and `INVENTORY_DJANGO_SECRET_KEY`
 - `SALES_DB_PASSWORD` and `SALES_DJANGO_SECRET_KEY`
 - `PURCHASES_DB_PASSWORD` and `PURCHASES_DJANGO_SECRET_KEY`
+- `REPORTING_DB_PASSWORD` and `REPORTING_DJANGO_SECRET_KEY`
 - `RABBITMQ_PASSWORD`
 
 Then run:
