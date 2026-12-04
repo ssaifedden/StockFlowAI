@@ -8,6 +8,7 @@ This directory contains independently runnable domain services. Each extracted s
 - `crm-service/` — owns customers and suppliers, with its own PostgreSQL database, tenant-scoped APIs, and Auth Service permission validation.
 - `inventory-service/` — owns warehouses, balances, movements, idempotent stock operations, transfers and stock counts. It validates scalar product references through protected Catalog contracts.
 - `sales-service/` — owns sales orders, invoice snapshots, invoice numbering and idempotent invoice payments. It uses private Catalog/CRM lookups and Inventory stock orchestration APIs.
+ — owns purchase orders, goods receipts and supplier returns; it uses private Catalog/CRM snapshots and idempotent Inventory stock APIs.
 
 ## Planned extractions
 - `purchases-service/`
