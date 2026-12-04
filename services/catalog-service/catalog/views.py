@@ -52,3 +52,30 @@ class ProductDetailView(CatalogPermissionMixin, generics.RetrieveUpdateDestroyAP
         # Product IDs remain stable for inventory/sales history; deletion is a soft deactivation.
         instance.is_active = False
         instance.save(update_fields=["is_active", "updated_at"])
+
+class InternalProductValidationView(APIView):
+    """Private service-to-service product ownership check; never exposed through the public gateway."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request, product_id):
+        from django.conf import settings
+        from django.http import HttpResponse
+        from rest_framework.exceptions import PermissionDenied
+        supplied = request.headers.get("X-Service-Token", "")
+        expected = settings.AUTH_SERVICE_SHARED_SECRET
+        if not expected or not supplied or not __import__("hmac").compare_digest(supplied, expected):
+            raise PermissionDenied("Invalid service credentials.")
+        try:
+            company_id = int(request.data.get("company_id"))
+        except (TypeError, ValueError):
+            return Response({"valid": False, "detail": "Invalid company identifier."}, status=400)
+        product = Product.objects.filter(id=product_id, company_id=company_id).first()
+        if product is None:
+            return Response({"valid": False}, status=404)
+        require_active = request.data.get("require_active", True)
+        if isinstance(require_active, str):
+            require_active = require_active.lower() not in ("false", "0", "no")
+        if require_active and not product.is_active:
+            return Response({"valid": False}, status=409)
+        return Response({"valid": True, "product_id": product.id, "company_id": product.company_id, "is_active": product.is_active})
