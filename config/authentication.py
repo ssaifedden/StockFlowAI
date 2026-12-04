@@ -20,9 +20,10 @@ class AuthServiceUnavailable(APIException):
 class AuthServiceToken:
     """Compatibility token wrapper so the legacy logout view can revoke remotely."""
 
-    def __init__(self, token, service_url):
+    def __init__(self, token, service_url, permissions=None):
         self.key = token
         self.service_url = service_url.rstrip("/")
+        self.permissions = set(permissions or [])
 
     def delete(self):
         request = urllib.request.Request(
@@ -93,7 +94,7 @@ class AuthServiceTokenAuthentication(BaseAuthentication):
 
         claims = result.get("user") or {}
         user = self._sync_local_projection(claims)
-        return user, AuthServiceToken(raw_token, service_url)
+        return user, AuthServiceToken(raw_token, service_url, claims.get("permissions") or [])
 
     def _sync_local_projection(self, claims):
         try:
