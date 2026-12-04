@@ -119,6 +119,8 @@ export const erpApi = {
     topSellingProducts: <T>(params?: QueryParams) => api.get<T>("/reports/sales/top-products/", { params: query(params) }).then((r) => r.data),
     inventorySummary: <T>() => api.get<T>("/reports/inventory/summary/").then((r) => r.data),
     purchasesSummary: <T>(params?: QueryParams) => api.get<T>("/reports/purchases/summary/", { params: query(params) }).then((r) => r.data),
+    aiStockDemand: <T>(params?: QueryParams) => api.get<T>("/reports/ai/stock-demand/", { params: query(params) }).then((r) => r.data),
+    aiSalesRevenue: <T>(params?: QueryParams) => api.get<T>("/reports/ai/sales-revenue/", { params: query(params) }).then((r) => r.data),
   },
 };
 
