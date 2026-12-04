@@ -1,9 +1,3 @@
-class HealthView(APIView):
-    authentication_classes = []
-    permission_classes = [AllowAny]
-    def get(self, request):
-        return Response({"service": "inventory-service", "status": "ok"})
-
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -30,6 +24,14 @@ from .serializers import (
     StockCountSerializer,
 )
 from .services import stock_in, stock_out, stock_adjustment, stock_out_many, complete_stock_count
+
+
+
+class HealthView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    def get(self, request):
+        return Response({"service": "inventory-service", "status": "ok"})
 
 
 
