@@ -99,7 +99,7 @@ class PurchasesSummaryView(ProtectedReport):
 class DashboardView(ProtectedReport):
     def get(self,request):
         start,end=date_range(request.query_params)
-        sales=SalesOverviewView.as_view()(request._request).data
-        purchases=PurchasesSummaryView.as_view()(request._request).data
-        inventory=InventorySummaryView.as_view()(request._request).data
+        sales=SalesOverviewView().get(request).data
+        purchases=PurchasesSummaryView().get(request).data
+        inventory=InventorySummaryView().get(request).data
         return Response({"date_from":start,"date_to":end,"sales":sales,"inventory":inventory,"purchases":purchases,"projection":"eventually_consistent"})
