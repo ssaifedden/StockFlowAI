@@ -8,11 +8,14 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 ## Extracted on this branch
 - **Auth Service:** independent project/database, login/logout, user administration, RBAC and protected token introspection.
 - **Catalog Service:** independent project/database, category/product CRUD, tenant scoping, SKU uniqueness, price validation, soft deactivation and Auth Service permission validation.
-- **API Gateway:** routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service; remaining API routes still go to the legacy monolith.
+- **CRM Service:** independent project/database, tenant-scoped customer/supplier CRUD and protected customer snapshot contract.
+- **Inventory Service:** independent project/database, warehouses, balances, movements, idempotent stock operations, transfers/counts and protected internal stock orchestration.
+- **Sales Service:** independent project/database, orders, invoices, invoice numbering, idempotent payments and PDF generation; Catalog/CRM reads and Inventory stock mutations use private HTTP contracts.
+- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*` and `/api/sales/*` to their owning services; remaining API routes still go to the legacy monolith.
 - **Controlled imports:** explicit legacy auth and catalog import commands; no automatic destructive migration.
 
 ## Still in the monolith
-CRM, Inventory, Sales, Purchases, Reporting and AI remain to be extracted. Downstream Inventory/Sales/Purchases still have legacy direct model/database dependencies on Catalog and must be converted to Catalog API contracts or local event-fed projections before full catalog cutover. Therefore, the Catalog service is implemented but production traffic must not be switched until data import, downstream compatibility and verification are complete.
+Purchases, Reporting and AI remain to be extracted. The extracted Sales workflow currently uses synchronous private REST calls and stable idempotency keys with pending order states; durable RabbitMQ/outbox/inbox Saga orchestration and compensation are still outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
 
 ## Target ownership
 | Service | Owns | Must not own |
@@ -37,8 +40,8 @@ CRM, Inventory, Sales, Purchases, Reporting and AI remain to be extracted. Downs
 1. Auth and gateway foundation.
 2. Catalog ownership and downstream API/event integration.
 3. CRM ownership and downstream API/event integration.
-4. Inventory ownership with preserved stock locking/idempotency and Catalog validation contract.
-5. Sales and Purchases with durable Saga/outbox/inbox workflows.
+4. Inventory ownership with preserved stock locking/idempotency and protected Catalog validation.
+5. Sales ownership with durable Saga/outbox/inbox workflows, followed by Purchases extraction and cross-domain integration.
 6. Reporting/AI using projections and events.
 7. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
 
