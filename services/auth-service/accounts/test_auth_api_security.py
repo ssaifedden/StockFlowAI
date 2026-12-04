@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
@@ -131,3 +131,38 @@ class AuthApiSecurityTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.is_active)
+
+    def test_deactivating_another_user_revokes_all_their_tokens(self):
+        target_token = Token.objects.create(user=self.other_tenant_user)
+        response = self.client.patch(
+            f"/api/auth/users/{self.other_tenant_user.id}/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Token.objects.filter(user=self.other_tenant_user).exists())
+        self.assertFalse(Token.objects.filter(key=target_token.key).exists())
+
+    def test_introspection_requires_the_internal_service_secret(self):
+        response = self.client.post(
+            "/api/auth/internal/introspect/",
+            {"token": self.token.key},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(SERVICE_SHARED_SECRET="test-internal-secret")
+    def test_introspection_returns_tenant_scoped_identity_for_valid_service_secret(self):
+        response = self.client.post(
+            "/api/auth/internal/introspect/",
+            {"token": self.token.key},
+            format="json",
+            HTTP_X_SERVICE_TOKEN="test-internal-secret",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["active"])
+        self.assertEqual(response.data["user"]["company_id"], self.company_a.id)
+        self.assertIn("MANAGE_USERS", response.data["user"]["permissions"])
