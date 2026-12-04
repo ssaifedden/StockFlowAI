@@ -36,8 +36,8 @@ CRM, Inventory, Sales, Purchases, Reporting and AI remain to be extracted. Downs
 ## Migration order
 1. Auth and gateway foundation.
 2. Catalog ownership and downstream API/event integration.
-3. CRM.
-4. Inventory with preserved stock locking/idempotency.
+3. CRM ownership and downstream API/event integration.
+4. Inventory ownership with preserved stock locking/idempotency and Catalog validation contract.
 5. Sales and Purchases with durable Saga/outbox/inbox workflows.
 6. Reporting/AI using projections and events.
 7. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
