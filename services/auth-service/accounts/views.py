@@ -202,20 +202,25 @@ class UpdateUserView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        role = None
+        if requested_role:
+            try:
+                role = Role.objects.get(name=requested_role)
+            except Role.DoesNotExist:
+                return Response({"role": "Selected role does not exist."}, status=400)
+
         with transaction.atomic():
+            changed_fields = []
             if "full_name" in data:
                 target.full_name = data["full_name"]
+                changed_fields.append("full_name")
             if "is_active" in data:
                 target.is_active = data["is_active"]
-            target.save(update_fields=[
-                field for field in ("full_name", "is_active") if field in data
-            ] or ["email"])
+                changed_fields.append("is_active")
+            if changed_fields:
+                target.save(update_fields=changed_fields)
 
-            if requested_role:
-                try:
-                    role = Role.objects.get(name=requested_role)
-                except Role.DoesNotExist:
-                    return Response({"role": "Selected role does not exist."}, status=400)
+            if role is not None:
                 UserRole.objects.filter(user=target).delete()
                 UserRole.objects.create(user=target, role=role)
 
