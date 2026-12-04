@@ -637,7 +637,6 @@ def stock_out_many(
         # ======================================
 
         enqueue_event(aggregate_type="StockOperation",aggregate_id=operation.pk,event_type="inventory.stock_out.completed",payload={"company_id":company_id,"warehouse_id":warehouse_id,"operation_id":operation.pk,"idempotency_key":idempotency_key,"items":[{"product_id":row["product_id"],"quantity":format(row["quantity"],".3f")} for row in normalized_items]})
-        enqueue_event(aggregate_type="StockOperation",aggregate_id=operation.pk,event_type="inventory.stock_in.completed",payload={"company_id":company_id,"warehouse_id":warehouse_id,"operation_id":operation.pk,"idempotency_key":idempotency_key,"items":[{"product_id":row["product_id"],"quantity":format(row["quantity"],".3f")} for row in normalized_items]})
         return operation, movements, True
 
 
@@ -767,6 +766,7 @@ def stock_in_many(
             )
             movements.append(movement)
 
+        enqueue_event(aggregate_type="StockOperation",aggregate_id=operation.pk,event_type="inventory.stock_in.completed",payload={"company_id":company_id,"warehouse_id":warehouse_id,"operation_id":operation.pk,"idempotency_key":idempotency_key,"items":[{"product_id":row["product_id"],"quantity":format(row["quantity"],".3f")} for row in normalized_items]})
         return operation, movements, True
 
 
