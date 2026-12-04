@@ -1,3 +1,4 @@
+import base64
 import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -10,14 +11,17 @@ class Command(BaseCommand):
     help = "Seed deterministic Atlas Tech demo sales orders, invoices and payments."
     def add_arguments(self, parser):
         parser.add_argument("--company-id", type=int, required=True)
-        parser.add_argument("--customer-map", required=True, help="JSON mapping customer codes to CRM IDs.")
-        parser.add_argument("--product-map", required=True, help="JSON mapping SKUs to catalog IDs.")
+        parser.add_argument("--customer-map", default=None, help="JSON mapping customer codes to CRM IDs.")
+        parser.add_argument("--customer-map-base64", default=None, help="Base64-encoded UTF-8 JSON customer map.")
+        parser.add_argument("--product-map", default=None, help="JSON mapping SKUs to catalog IDs.")
+        parser.add_argument("--product-map-base64", default=None, help="Base64-encoded UTF-8 JSON product map.")
         parser.add_argument("--fixture", default="/app/demo/atlas-tech-demo.json")
     @transaction.atomic
     def handle(self, *args, **o):
         try:
             data=json.load(open(o["fixture"],encoding="utf-8"))
-            customers=json.loads(o["customer_map"]); products=json.loads(o["product_map"])
+            customers=json.loads(base64.b64decode(o["customer_map_base64"]).decode("utf-8")) if o.get("customer_map_base64") else json.loads(o["customer_map"])
+            products=json.loads(base64.b64decode(o["product_map_base64"]).decode("utf-8")) if o.get("product_map_base64") else json.loads(o["product_map"])
         except Exception as exc: raise CommandError(f"Invalid fixture or ID map: {exc}")
         cid=o["company_id"]; product_rows={p["sku"]:p for p in data["products"]}
         for row in data["sales_orders"]:
