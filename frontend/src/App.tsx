@@ -20,15 +20,20 @@ import { useQuery } from "@tanstack/react-query";
 import { erpApi } from "./lib/erpApi";
 import { queryKeys } from "./lib/queryKeys";
 import { useAuth } from "./features/auth/AuthContext";
-import LoginPage from "./features/auth/LoginPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
-import ProductsPage from "./features/catalog/ProductsPage";
-import InventoryPage from "./features/inventory/InventoryPage";
-import WarehousesPage from "./features/inventory/WarehousesPage";
-import ContactsPage from "./features/crm/ContactsPage";
-import SalesPage from "./features/sales/SalesPage";
-import InvoicesPage from "./features/sales/InvoicesPage";
-import PurchasesPage from "./features/purchases/PurchasesPage";
+
+const LoginPage = lazy(() => import("./features/auth/LoginPage"));
+const ProductsPage = lazy(() => import("./features/catalog/ProductsPage"));
+const InventoryPage = lazy(() => import("./features/inventory/InventoryPage"));
+const WarehousesPage = lazy(() => import("./features/inventory/WarehousesPage"));
+const ContactsPage = lazy(() => import("./features/crm/ContactsPage"));
+const SalesPage = lazy(() => import("./features/sales/SalesPage"));
+const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
+const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
+
+function PageLoader() {
+  return <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center text-sm text-slate-500">Loading workspace…</div>;
+}
 
 const navigation = [
   { label: "Overview", to: "/", icon: LayoutDashboard },
@@ -125,6 +130,7 @@ function DashboardLayout() {
           </div>
         </header>
         <main className="mx-auto max-w-[1440px] p-5 sm:p-8">
+          <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/products" element={<ProductsPage />} />
@@ -136,6 +142,7 @@ function DashboardLayout() {
             <Route path="/purchases" element={<PurchasesPage />} />
             <Route path="/payments" element={<InvoicesPage />} />\n            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </main>
       </div>
     </div>
@@ -145,11 +152,13 @@ function DashboardLayout() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<ProtectedRoute />}>
-        <Route path="/*" element={<DashboardLayout />} />
-      </Route>
-    </Routes>
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/*" element={<DashboardLayout />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }
