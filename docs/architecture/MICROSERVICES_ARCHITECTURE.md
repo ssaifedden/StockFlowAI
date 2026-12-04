@@ -16,8 +16,12 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*`, `/api/sales/*`, `/api/purchases/*` and `/api/reports/*` to their owning services; remaining API routes still go to the legacy monolith.
 - **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory, Sales and Purchases; imports are opt-in and do not run automatically.
 
-## Still in the monolith
-AI and legacy Excel report exports remain in the monolith. Sales, Purchases and Inventory share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. The Reporting Service has a durable queue and idempotent Inbox consumer with event-fact read models for invoice issuance/payments/voids, stock movements, purchase submissions/receipts and supplier return requests. These projections are eventually consistent; current inventory output is movement-based rather than a live balance/valuation, and purchase financial totals are not yet projected. Sales order confirmation/cancellation now persist SagaExecution and SagaStep records in the Sales-owned database, use lease-based execution, bounded exponential retry and idempotent Inventory stock mutation/compensation. Purchases goods-receipt/supplier-return workflows still need durable Saga orchestration. Reporting projections, operator replay/reconciliation, deployment-level failure tests and frontend cutover remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
+## Still in the monolith / outstanding boundaries
+The root Django project remains the compatibility runtime for legacy audit-trail endpoints, operational health routes, OpenAPI/schema/docs, Django admin, and any API paths not yet routed to an extracted owner. AI remains planned and has no runnable AI service or model implementation. The API Gateway deliberately keeps a legacy fallback for these routes.
+
+Sales, Purchases and Inventory persist transactional Outbox events in their own databases and publish through dedicated RabbitMQ workers. Reporting consumes Sales, Purchases and Inventory events with a durable queue and idempotent Inbox, then stores event-fact projections in its own database. Sales invoice/order/payment/void, Inventory movement, and Purchases order/receipt/return events are represented in the current projections. Reporting remains eventually consistent and incomplete: inventory summaries are movement-based rather than live balance/valuation reports, and purchase financial projections are partial. Historical completeness requires a trusted event archive; legacy current-state tables must not be used to fabricate event history.
+
+Sales confirmation/cancellation and Purchases goods-receipt/supplier-return workflows now persist SagaExecution/SagaStep records in their respective service databases, use leases and bounded retry backoff, and reuse stable Inventory idempotency keys. Sales cancellation compensates the original stock deduction through an idempotent stock-in operation. Exhausted Sales sagas remain terminal for operator review; Purchases retries are gated by their scheduled retry time. Automated regression tests cover key success, failure, retry, and idempotency paths. Remaining release gates include broader cross-service failure testing, trusted Reporting archive export/backfill and reconciliation, real-data import/reconciliation, frontend browser E2E, monitoring/backup/rollback validation, and an approved gateway cutover. Do not cut over any domain until its import, reconciliation, permission parity, failure recovery and end-to-end verification are complete.
 
 ## Target ownership
 | Service | Owns | Must not own |
@@ -33,19 +37,19 @@ AI and legacy Excel report exports remain in the monolith. Sales, Purchases and 
 
 ## Communication and reliability rules
 1. REST is for immediate request/response commands and validation; RabbitMQ events drive durable projections and asynchronous workflows.
-2. Every event uses a versioned envelope: `event_id`, `event_type`, `event_version`, `occurred_at`, `correlation_id`, `tenant_id`, and `data`.
+2. The current event envelope contains `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `occurred_at`, and `payload`. A future envelope-version/correlation contract must be introduced compatibly before consumers depend on additional fields.
 3. Producers persist domain changes and an Outbox row in the same local transaction. Publishers retry; consumers persist Inbox/idempotency keys.
 4. No distributed DB transactions and no cross-service ORM foreign keys. Use Saga orchestration and compensating actions.
-5. Every service validates tenant scope and permissions. Never trust client-supplied tenant IDs or gateway-only authorization.
+5. Every service validates tenant scope and permissions. Never trust client-supplied tenant IDs or gateway-only authorization. Public gateway routing must block private service-to-service endpoints.
 
 ## Migration order
 1. Auth and gateway foundation.
 2. Catalog ownership and downstream API/event integration.
 3. CRM ownership and downstream API/event integration.
 4. Inventory ownership with preserved stock locking/idempotency and protected Catalog validation.
-5. Sales and Purchases ownership with durable Saga/outbox/inbox workflows and cross-domain integration.
-6. AI extraction if its lifecycle and operational boundaries justify a separate service.
-7. Complete reporting projections, exports, replay/reconciliation and distributed workflow recovery.
-8. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
+5. Sales and Purchases ownership with durable Saga/outbox/inbox workflows and cross-domain integration — code extraction is implemented; broader failure/recovery verification remains a release gate.
+6. Audit AI data readiness and security boundaries before deciding whether a separate AI service is justified; no AI service is currently implemented.
+7. Complete Reporting projections, trusted archive export/backfill, reconciliation, and operator replay procedures.
+8. Validate frontend/browser flows through the gateway, reconcile real data, approve a staged route cutover, then retire legacy modules only after verified migration.
 
-A domain is complete only when its own runtime, database, migrations, API, authorization, inter-service contracts, gateway route, import/reconciliation and rollback path are all implemented. Automated tests are deliberately deferred until the implementation phase is complete, as requested.
+A domain is complete only when its own runtime, database, migrations, API, authorization, inter-service contracts, gateway route, import/reconciliation, automated tests, operational monitoring and rollback path are all verified. Extracted service code is not the same as completed production migration.
