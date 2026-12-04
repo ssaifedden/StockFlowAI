@@ -50,3 +50,27 @@ docker compose -f infra/docker-compose.microservices.yml exec auth-service pytho
 ```
 
 This checks company, user, role, permission and RBAC join rows. Password hashes are compared as stored; token records are intentionally not imported.
+
+
+## Local test accounts
+
+After the Auth service is healthy and its migrations have run, create three isolated
+local demo users (ADMIN, MANAGER and EMPLOYEE). From the repository root in PowerShell:
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.microservices.yml exec -T auth-service python manage.py seed_test_users > test-users-credentials.txt
+```
+
+The command generates strong random passwords and prints them once. The output file
+is excluded by the root `.gitignore`; keep it local and do not commit or share it.
+Existing demo-account passwords are not changed on repeat runs. To rotate only these
+dedicated demo accounts and write the new credentials file:
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.microservices.yml exec -T auth-service python manage.py seed_test_users --reset-passwords > test-users-credentials.txt
+```
+
+Demo emails: `admin.test@stockflow.local`, `manager.test@stockflow.local`,
+and `employee.test@stockflow.local`. The ADMIN receives the implemented
+`MANAGE_USERS` permission; the other two accounts are deliberately lower privilege.
+Do not use these accounts in production.
