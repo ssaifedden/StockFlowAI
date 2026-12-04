@@ -287,10 +287,10 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                     order.status = SalesOrder.Status.CANCELLATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
                     enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
-                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                 elif order.status == SalesOrder.Status.CONFIRMED:
                     order.status = SalesOrder.Status.CANCELLATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                 elif order.status != SalesOrder.Status.CANCELLATION_PENDING:
                     raise ValidationError({
                         "status": f"Cannot cancel an order in {order.status} status."
