@@ -59,7 +59,7 @@ class Command(BaseCommand):
             def append_and_sync(path, record):
                 encoded = (
                     json.dumps(record, ensure_ascii=False, separators=(",", ":"), default=str)
-                    + "\\n"
+                    + "\n"
                 ).encode("utf-8")
                 # One archive worker owns this file. O_APPEND prevents accidental
                 # overwrite; fsync makes the record durable before broker ack.
