@@ -1,6 +1,6 @@
 # Microservices local infrastructure
 
-The migration harness currently runs twenty containers:
+The migration harness currently runs twenty-one containers:
 - `auth-db` and `auth-service`: independently owned identity database and Auth API.
 - `catalog-db` and `catalog-service`: independently owned product/category database and Catalog API.
 - `crm-db` and `crm-service`: independent customer/supplier database and CRM API.
@@ -10,10 +10,11 @@ The migration harness currently runs twenty containers:
 - `reporting-db` and `reporting-service`: isolated event-fed read models and reporting API; the service consumes only broker events, not domain databases.
 - `rabbitmq`: durable topic exchange for domain events.
 - `sales-outbox-worker`, `purchases-outbox-worker`, `inventory-outbox-worker`: publish committed transactional outbox records with persistent delivery and publisher confirms.
+- `sales-saga-reconciler`: resumes durable Sales confirmation/cancellation Sagas using bounded exponential retries and Inventory idempotency keys.
 - `reporting-event-consumer`: idempotently consumes Sales, Purchases and Inventory events into the Reporting database inbox and read model.
 - `api-gateway`: public API entry point.
 
-Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation. Purchase order financial snapshots are projected by currency; historical events created before those snapshots may contribute counts but not complete financial totals. The eventing layer includes bounded outbox retry/backoff, dead-letter handling and manual replay; Reporting consumers use durable retry/DLQ handling. Sales has a periodic reconciler for orders stuck in pending confirmation/cancellation states. These mechanisms require deployment-level failure testing and do not replace full business-level Saga compensation.
+Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation. Purchase order financial snapshots are projected by currency; historical events created before those snapshots may contribute counts but not complete financial totals. The eventing layer includes bounded outbox retry/backoff, dead-letter handling and manual replay; Reporting consumers use durable retry/DLQ handling. Sales confirmation/cancellation now use persisted SagaExecution/SagaStep records, lease-based execution, bounded exponential retries and idempotent Inventory compensation for cancellation. Purchases goods-receipt and supplier-return workflows still need the same durable Saga treatment. These mechanisms require deployment-level failure testing and operator runbooks.
 
 The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service and `/api/sales/*` to Sales Service and `/api/purchases/*` to Purchases Service and `/api/reports/*` to Reporting Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration. Sales, Purchases and Inventory Excel exports have been extracted into Reporting Service and read only its event-fact projection. AI remains in the monolith: the repository currently contains AI architecture/roadmap documentation, not a runnable AI feature or AI microservice.
 
