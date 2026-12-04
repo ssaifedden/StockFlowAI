@@ -16,6 +16,34 @@ from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrder
 from .serializers import PurchaseOrderSerializer
 
 
+def _purchase_order_event_payload(order):
+    """Stable reporting snapshot emitted with purchase-order lifecycle events."""
+    items = list(order.items.values(
+        "product_id", "product_name", "sku", "quantity", "unit_cost", "subtotal"
+    ))
+    return {
+        "company_id": order.company_id,
+        "order_id": order.pk,
+        "order_number": order.order_number,
+        "supplier_id": order.supplier_id,
+        "status": order.status,
+        "order_date": order.order_date.isoformat(),
+        "currency": order.currency,
+        "subtotal": str(order.subtotal),
+        "discount": str(order.discount),
+        "total": str(order.total),
+        "items": [
+            {
+                **item,
+                "quantity": str(item["quantity"]),
+                "unit_cost": str(item["unit_cost"]),
+                "subtotal": str(item["subtotal"]),
+            }
+            for item in items
+        ],
+    }
+
+
 class HealthView(APIView):
     authentication_classes=[]
     permission_classes=[]
@@ -106,7 +134,7 @@ class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
                 raise ValidationError({"items": "Cannot submit an empty purchase order."})
             order.status = PurchaseOrder.Status.SUBMITTED
             order.save(update_fields=["status", "updated_at"])
-            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.submitted",payload={"company_id":order.company_id,"order_id":order.pk,"status":order.status})
+            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.submitted",payload=_purchase_order_event_payload(order))
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
