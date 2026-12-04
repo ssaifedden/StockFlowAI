@@ -11,7 +11,7 @@ class SalesInvoicePDFAPIView(RolePermissionRequiredMixin, APIView):
 
     def get(self, request, pk):
         invoice = (
-            SalesInvoice.objects.using("sales")
+            SalesInvoice.objects
             .filter(pk=pk, company_id=request.user.company_id)
             .prefetch_related("items")
             .first()
