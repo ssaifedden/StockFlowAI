@@ -408,6 +408,25 @@ services:
     command: python manage.py process_sales_sagas --loop --interval 15 --batch-size 100
     restart: unless-stopped
 
+  purchases-saga-reconciler:
+    build: {context: .., dockerfile: services/purchases-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${PURCHASES_DJANGO_SECRET_KEY:?Set PURCHASES_DJANGO_SECRET_KEY}
+      PURCHASES_DB_NAME: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      PURCHASES_DB_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      PURCHASES_DB_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+      PURCHASES_DB_HOST: purchases-db
+      PURCHASES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+    depends_on:
+      purchases-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: python manage.py process_purchase_sagas --loop --interval 15 --batch-size 100
+    restart: unless-stopped
+
   purchases-outbox-worker:
     build: {context: .., dockerfile: services/purchases-service/Dockerfile}
     environment:
