@@ -32,6 +32,8 @@ This is the working execution checklist for the frontend, ERP integration, quali
 - [x] Align dashboard metrics and nullable sections with the Reporting microservice event-projection contract; do not display unsupported live-stock valuation fields.
 - [x] Improve Reports page diagnostics with per-section HTTP/permission/service errors, targeted retries, and timezone-safe local date filters.
 - [x] Improve dashboard diagnostics with actionable HTTP status messages and timezone-safe date boundaries.
+- [x] Add client-side duplicate-SKU and non-negative price validation to product create/edit flows (backend remains authoritative).
+- [x] Use local calendar dates for generated sales and purchase order numbers and purchase-order date defaults.
 - [ ] Add forms, validation, filters, pagination, empty states, and responsive behavior.
 
 ## Phase 3 — Backend integration and security audit
