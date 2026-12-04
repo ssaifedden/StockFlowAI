@@ -73,6 +73,12 @@ services:
       CATALOG_DB_PORT: "5432"
       AUTH_SERVICE_URL: http://auth-service:8000
       AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      LEGACY_CATALOG_DB_NAME: ${LEGACY_CATALOG_DB_NAME:-}
+      LEGACY_CATALOG_DB_USER: ${LEGACY_CATALOG_DB_USER:-}
+      LEGACY_CATALOG_DB_PASSWORD: ${LEGACY_CATALOG_DB_PASSWORD:-}
+      LEGACY_CATALOG_DB_HOST: ${LEGACY_CATALOG_DB_HOST:-host.docker.internal}
+      LEGACY_CATALOG_DB_PORT: ${LEGACY_CATALOG_DB_PORT:-5432}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       catalog-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
