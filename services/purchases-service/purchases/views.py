@@ -1,0 +1,575 @@
+class HealthView(APIView):
+    authentication_classes=[]
+    permission_classes=[]
+    def get(self,request):
+        return Response({"service":"purchases-service","status":"ok"})
+
+from django.db import transaction
+from django.db.models import Sum
+from decimal import Decimal
+import hashlib
+import json
+from django.utils import timezone
+from rest_framework import generics, serializers, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .permissions import RolePermissionRequiredMixin
+from .integrations import inventory_stock_many
+from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
+from .serializers import PurchaseOrderSerializer
+
+
+class PurchaseOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
+    serializer_class = PurchaseOrderSerializer
+    permission_map = {"read": "VIEW_PURCHASES", "write": "MANAGE_PURCHASES"}
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
+    def perform_create(self, serializer):
+        # Tenant ownership must come from the authenticated user, never the request body.
+        serializer.save(
+            company_id=self.request.user.company_id,
+            created_by=self.request.user.id,
+        )
+
+    def get_queryset(self):
+        queryset = PurchaseOrder.objects.filter(
+            company_id=self.request.user.company_id
+        ).prefetch_related("items")
+        status_value = self.request.query_params.get("status")
+        if status_value:
+            valid = {value for value, _label in PurchaseOrder.Status.choices}
+            if status_value not in valid:
+                raise ValidationError({"status": "Unsupported purchase order status."})
+            queryset = queryset.filter(status=status_value)
+        supplier_id = self.request.query_params.get("supplier_id")
+        if supplier_id:
+            try:
+                supplier_id = int(supplier_id)
+                if supplier_id < 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise ValidationError({"supplier_id": "A positive integer is required."})
+            queryset = queryset.filter(supplier_id=supplier_id)
+        return queryset
+
+
+class PurchaseOrderDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = PurchaseOrderSerializer
+    permission_map = {"read": "VIEW_PURCHASES", "write": "MANAGE_PURCHASES"}
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
+    def get_queryset(self):
+        return PurchaseOrder.objects.using("purchases").filter(
+            company_id=self.request.user.company_id
+        ).prefetch_related("items")
+
+    def perform_destroy(self, instance):
+        with transaction.atomic():
+            order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                pk=instance.pk, company_id=self.request.user.company_id
+            )
+            if order.status != PurchaseOrder.Status.DRAFT:
+                raise ValidationError("Only draft purchase orders can be deleted.")
+            order.delete()
+
+
+class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_PURCHASES"}
+
+    def post(self, request, pk):
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=request.user.company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+            if order.status != PurchaseOrder.Status.DRAFT:
+                raise ValidationError({"status": "Only draft orders can be submitted."})
+            if not order.items.using("purchases").exists():
+                raise ValidationError({"items": "Cannot submit an empty purchase order."})
+            order.status = PurchaseOrder.Status.SUBMITTED
+            order.save( update_fields=["status", "updated_at"])
+        return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "APPROVE_PURCHASES"}
+
+    def post(self, request, pk):
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=request.user.company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+            if order.status != PurchaseOrder.Status.SUBMITTED:
+                raise ValidationError({"status": "Only submitted orders can be approved."})
+            order.status = PurchaseOrder.Status.APPROVED
+            order.approved_by = request.user.id
+            order.approved_at = timezone.now()
+            order.save(using="purchases", update_fields=["status", "approved_by", "approved_at", "updated_at"])
+        return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+
+class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_PURCHASES"}
+
+    def post(self, request, pk):
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=request.user.company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+
+            cancellable = {
+                PurchaseOrder.Status.DRAFT,
+                PurchaseOrder.Status.SUBMITTED,
+                PurchaseOrder.Status.APPROVED,
+            }
+            if order.status not in cancellable:
+                raise ValidationError({
+                    "status": "Only draft, submitted, or approved orders with no receipts can be cancelled."
+                })
+            order.status = PurchaseOrder.Status.CANCELLED
+            order.save(using="purchases", update_fields=["status", "updated_at"])
+        return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+class GoodsReceiptLineInputSerializer(serializers.Serializer):
+    purchase_order_item_id = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+
+
+class GoodsReceiptInputSerializer(serializers.Serializer):
+    warehouse_id = serializers.IntegerField(min_value=1)
+    idempotency_key = serializers.CharField(max_length=70, allow_blank=False, trim_whitespace=True)
+    items = GoodsReceiptLineInputSerializer(many=True, allow_empty=False)
+
+    def validate_items(self, items):
+        ids = [item["purchase_order_item_id"] for item in items]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError("A purchase order line may appear only once per receipt.")
+        return items
+
+
+class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
+    """
+    List or post supplier deliveries. Inventory is updated through its
+    idempotent stock-in service; Purchases records the receipt and line quantities.
+    """
+    permission_map = {"read": "VIEW_PURCHASES", "write": "RECEIVE_PURCHASES"}
+
+    def get(self, request, pk):
+        company_id = request.user.company_id
+        if not PurchaseOrder.objects.using("purchases").filter(
+            pk=pk, company_id=company_id
+        ).exists():
+            from rest_framework.exceptions import NotFound
+            raise NotFound("Purchase order not found.")
+        receipts = GoodsReceipt.objects.using("purchases").filter(
+            order_id=pk, company_id=company_id
+        ).prefetch_related("items").order_by("-received_at")
+        return Response([
+            self._receipt_data(receipt) for receipt in receipts
+        ], status=status.HTTP_200_OK)
+
+    def post(self, request, pk):
+        input_serializer = GoodsReceiptInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        payload = input_serializer.validated_data
+        company_id = request.user.company_id
+        key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
+        inventory_key = f"purchase-receipt-{company_id}-{key_digest[:40]}"
+
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+
+            request_lines = sorted(
+                payload["items"], key=lambda row: row["purchase_order_item_id"]
+            )
+            hash_payload = {
+                "company_id": company_id,
+                "order_id": order.pk,
+                "warehouse_id": payload["warehouse_id"],
+                "items": [
+                    {
+                        "purchase_order_item_id": row["purchase_order_item_id"],
+                        "quantity": format(row["quantity"], ".3f"),
+                    }
+                    for row in request_lines
+                ],
+            }
+            request_hash = hashlib.sha256(
+                json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+
+            previous = GoodsReceipt.objects.using("purchases").filter(
+                company_id=company_id, idempotency_key=payload["idempotency_key"]
+            ).prefetch_related("items").first()
+            if previous:
+                if previous.request_hash != request_hash or previous.order_id != order.pk:
+                    raise ValidationError({
+                        "idempotency_key": "This key was already used for a different receipt request."
+                    })
+                return Response(self._receipt_data(previous), status=status.HTTP_200_OK)
+
+            if order.status not in {
+                PurchaseOrder.Status.APPROVED,
+                PurchaseOrder.Status.PARTIALLY_RECEIVED,
+            }:
+                raise ValidationError({
+                    "status": "Only approved or partially received orders can receive goods."
+                })
+
+            order_items = {
+                line.pk: line
+                for line in PurchaseOrderItem.objects.using("purchases").select_for_update().filter(
+                    order_id=order.pk,
+                    id__in=[row["purchase_order_item_id"] for row in request_lines],
+                )
+            }
+            if len(order_items) != len(request_lines):
+                raise ValidationError({
+                    "items": "Every receipt line must belong to this purchase order."
+                })
+
+            stock_quantities = {}
+            receipt_lines = []
+            for row in request_lines:
+                line = order_items[row["purchase_order_item_id"]]
+                outstanding = line.quantity - line.received_quantity
+                quantity = row["quantity"]
+                if quantity > outstanding:
+                    raise ValidationError({
+                        "items": f"Receipt quantity exceeds outstanding quantity for {line.product_name} ({outstanding} remaining)."
+                    })
+                stock_quantities[line.product_id] = (
+                    stock_quantities.get(line.product_id, Decimal("0.000")) + quantity
+                )
+                receipt_lines.append((line, quantity))
+            stock_items = [
+                {"product_id": product_id, "quantity": quantity}
+                for product_id, quantity in sorted(stock_quantities.items())
+            ]
+
+            # Inventory commits independently. Its idempotency key makes a retry
+            # safe if the purchase transaction fails after stock has been posted.
+            try:
+                inventory_stock_many(direction="IN",company_id=company_id,warehouse_id=payload["warehouse_id"],items=stock_items,idempotency_key=inventory_key,created_by=request.user.id,reference=f"PURCHASE:{order.order_number}:{request_hash[:16]}",notes=f"Goods receipt for purchase order {order.order_number}")
+            except Exception as exc:
+                raise ValidationError({"inventory":str(exc)})
+
+            receipt = GoodsReceipt.objects.using("purchases").create(
+                company_id=company_id,
+                order=order,
+                warehouse_id=payload["warehouse_id"],
+                idempotency_key=payload["idempotency_key"],
+                request_hash=request_hash,
+                received_by=request.user.id,
+            )
+            GoodsReceiptItem.objects.using("purchases").bulk_create([
+                GoodsReceiptItem(
+                    receipt=receipt,
+                    purchase_order_item_id=line.pk,
+                    product_id=line.product_id,
+                    product_name=line.product_name,
+                    quantity=quantity,
+                )
+                for line, quantity in receipt_lines
+            ])
+
+            for line, quantity in receipt_lines:
+                line.received_quantity += quantity
+                line.save(using="purchases", update_fields=["received_quantity"])
+
+            all_lines = list(order.items.using("purchases").all())
+            if all(line.received_quantity == line.quantity for line in all_lines):
+                order.status = PurchaseOrder.Status.RECEIVED
+            else:
+                order.status = PurchaseOrder.Status.PARTIALLY_RECEIVED
+            order.save(using="purchases", update_fields=["status", "updated_at"])
+
+        receipt = GoodsReceipt.objects.using("purchases").prefetch_related("items").get(pk=receipt.pk)
+        return Response(self._receipt_data(receipt), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _receipt_data(receipt):
+        return {
+            "id": receipt.pk,
+            "order_id": receipt.order_id,
+            "warehouse_id": receipt.warehouse_id,
+            "status": receipt.status,
+            "idempotency_key": receipt.idempotency_key,
+            "received_by": receipt.received_by,
+            "received_at": receipt.received_at,
+            "items": [
+                {
+                    "purchase_order_item_id": item.purchase_order_item_id,
+                    "product_id": item.product_id,
+                    "product_name": item.product_name,
+                    "quantity": item.quantity,
+                }
+                for item in receipt.items.all()
+            ],
+        }
+
+class SupplierReturnLineInputSerializer(serializers.Serializer):
+    goods_receipt_item_id = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+
+
+class SupplierReturnInputSerializer(serializers.Serializer):
+    return_number = serializers.CharField(max_length=50, allow_blank=False, trim_whitespace=True)
+    warehouse_id = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=500, allow_blank=False, trim_whitespace=True)
+    idempotency_key = serializers.CharField(max_length=70, allow_blank=False, trim_whitespace=True)
+    items = SupplierReturnLineInputSerializer(many=True, allow_empty=False)
+
+    def validate_items(self, items):
+        ids = [item["goods_receipt_item_id"] for item in items]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError("A goods receipt line may appear only once per return.")
+        return items
+
+
+class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
+    """List or create supplier return requests; stock changes only on approval."""
+    permission_map = {"read": "VIEW_PURCHASES", "write": "RETURN_PURCHASES"}
+
+    def get(self, request, pk):
+        company_id = request.user.company_id
+        if not PurchaseOrder.objects.using("purchases").filter(
+            pk=pk, company_id=company_id
+        ).exists():
+            from rest_framework.exceptions import NotFound
+            raise NotFound("Purchase order not found.")
+        returns = SupplierReturn.objects.using("purchases").filter(
+            order_id=pk, company_id=company_id
+        ).prefetch_related("items").order_by("-created_at")
+        return Response([
+            self._return_data(supplier_return) for supplier_return in returns
+        ], status=status.HTTP_200_OK)
+
+    def post(self, request, pk):
+        input_serializer = SupplierReturnInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        payload = input_serializer.validated_data
+        company_id = request.user.company_id
+        with transaction.atomic(using="purchases"):
+            try:
+                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                    pk=pk, company_id=company_id
+                )
+            except PurchaseOrder.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Purchase order not found.")
+
+            rows = sorted(payload["items"], key=lambda row: row["goods_receipt_item_id"])
+            hash_payload = {
+                "company_id": company_id,
+                "order_id": order.pk,
+                "warehouse_id": payload["warehouse_id"],
+                "return_number": payload["return_number"],
+                "reason": payload["reason"],
+                "items": [
+                    {"goods_receipt_item_id": row["goods_receipt_item_id"], "quantity": format(row["quantity"], ".3f")}
+                    for row in rows
+                ],
+            }
+            request_hash = hashlib.sha256(
+                json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+
+            previous = SupplierReturn.objects.using("purchases").filter(
+                company_id=company_id, idempotency_key=payload["idempotency_key"]
+            ).prefetch_related("items").first()
+            if previous:
+                if previous.request_hash != request_hash or previous.order_id != order.pk:
+                    raise ValidationError({"idempotency_key": "This key was already used for a different return."})
+                return Response(self._return_data(previous), status=status.HTTP_200_OK)
+
+            receipt_items = {
+                item.pk: item
+                for item in GoodsReceiptItem.objects.using("purchases").select_for_update().filter(
+                    pk__in=[row["goods_receipt_item_id"] for row in rows],
+                    receipt__company_id=company_id,
+                    receipt__order_id=order.pk,
+                ).select_related("receipt")
+            }
+            if len(receipt_items) != len(rows):
+                raise ValidationError({"items": "Every return line must belong to a goods receipt for this purchase order."})
+
+            return_lines = []
+            for row in rows:
+                receipt_item = receipt_items[row["goods_receipt_item_id"]]
+                if receipt_item.receipt.warehouse_id != payload["warehouse_id"]:
+                    raise ValidationError({"warehouse_id": "Goods must be returned from the warehouse where they were received."})
+                already_reserved = SupplierReturnItem.objects.using("purchases").filter(
+                    goods_receipt_item_id=receipt_item.pk,
+                    supplier_return__company_id=company_id,
+                    supplier_return__status__in=[
+                        SupplierReturn.Status.PENDING_APPROVAL,
+                        SupplierReturn.Status.COMPLETED,
+                    ],
+                ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
+                available_to_return = receipt_item.quantity - already_reserved
+                if row["quantity"] > available_to_return:
+                    raise ValidationError({
+                        "items": f"Return quantity exceeds unreturned received quantity for {receipt_item.product_name} ({available_to_return} remaining)."
+                    })
+                return_lines.append((receipt_item, row["quantity"]))
+
+            supplier_return = SupplierReturn.objects.using("purchases").create(
+                company_id=company_id,
+                order=order,
+                warehouse_id=payload["warehouse_id"],
+                return_number=payload["return_number"],
+                reason=payload["reason"],
+                idempotency_key=payload["idempotency_key"],
+                request_hash=request_hash,
+                status=SupplierReturn.Status.PENDING_APPROVAL,
+                created_by=request.user.id,
+            )
+            SupplierReturnItem.objects.using("purchases").bulk_create([
+                SupplierReturnItem(
+                    supplier_return=supplier_return,
+                    goods_receipt_item_id=item.pk,
+                    product_id=item.product_id,
+                    product_name=item.product_name,
+                    quantity=quantity,
+                )
+                for item, quantity in return_lines
+            ])
+
+        supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+        return Response(self._return_data(supplier_return), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _return_data(supplier_return):
+        return {
+            "id": supplier_return.pk,
+            "order_id": supplier_return.order_id,
+            "return_number": supplier_return.return_number,
+            "warehouse_id": supplier_return.warehouse_id,
+            "reason": supplier_return.reason,
+            "status": supplier_return.status,
+            "idempotency_key": supplier_return.idempotency_key,
+            "created_by": supplier_return.created_by,
+            "approved_by": supplier_return.approved_by,
+            "approved_at": supplier_return.approved_at,
+            "created_at": supplier_return.created_at,
+            "items": [
+                {
+                    "goods_receipt_item_id": item.goods_receipt_item_id,
+                    "product_id": item.product_id,
+                    "product_name": item.product_name,
+                    "quantity": item.quantity,
+                }
+                for item in supplier_return.items.all()
+            ],
+        }
+
+
+class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "APPROVE_PURCHASE_RETURNS"}
+
+    def post(self, request, pk, return_id):
+        with transaction.atomic(using="purchases"):
+            try:
+                supplier_return = SupplierReturn.objects.using("purchases").select_for_update().get(
+                    pk=return_id, order_id=pk, company_id=request.user.company_id
+                )
+            except SupplierReturn.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Supplier return not found.")
+
+            if supplier_return.status == SupplierReturn.Status.COMPLETED:
+                return Response(PurchaseOrderSupplierReturnAPIView._return_data(
+                    SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+                ), status=status.HTTP_200_OK)
+            if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
+                raise ValidationError({"status": "Only pending supplier returns can be approved."})
+
+            lines = list(supplier_return.items.using("purchases").all().order_by("product_id"))
+            quantities = {}
+            for line in lines:
+                quantities[line.product_id] = quantities.get(line.product_id, Decimal("0.000")) + line.quantity
+            inventory_items = [
+                {"product_id": product_id, "quantity": quantity}
+                for product_id, quantity in sorted(quantities.items())
+            ]
+            key_digest = hashlib.sha256(supplier_return.idempotency_key.encode("utf-8")).hexdigest()
+            inventory_key = f"supplier-return-{supplier_return.company_id}-{key_digest[:40]}"
+            try:
+                inventory_stock_many(direction="OUT",company_id=supplier_return.company_id,warehouse_id=supplier_return.warehouse_id,items=inventory_items,idempotency_key=inventory_key,created_by=request.user.id,reference=f"SUPPLIER-RETURN:{supplier_return.return_number}:{supplier_return.request_hash[:16]}",notes=supplier_return.reason)
+            except Exception as exc:
+                raise ValidationError({"inventory":str(exc)})
+
+            supplier_return.status = SupplierReturn.Status.COMPLETED
+            supplier_return.approved_by = request.user.id
+            supplier_return.approved_at = timezone.now()
+            supplier_return.save(using="purchases", update_fields=["status", "approved_by", "approved_at"])
+            supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+            return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=status.HTTP_200_OK)
+
+
+class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
+    """Cancel a pending supplier return and release its reserved quantities."""
+    permission_map = {"write": "RETURN_PURCHASES"}
+
+    def post(self, request, pk, return_id):
+        with transaction.atomic(using="purchases"):
+            try:
+                supplier_return = SupplierReturn.objects.using("purchases").select_for_update().get(
+                    pk=return_id,
+                    order_id=pk,
+                    company_id=request.user.company_id,
+                )
+            except SupplierReturn.DoesNotExist:
+                from rest_framework.exceptions import NotFound
+                raise NotFound("Supplier return not found.")
+
+            if supplier_return.status == SupplierReturn.Status.CANCELLED:
+                return Response(
+                    PurchaseOrderSupplierReturnAPIView._return_data(supplier_return),
+                    status=status.HTTP_200_OK,
+                )
+            if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
+                raise ValidationError({
+                    "status": "Only pending supplier returns can be cancelled."
+                })
+
+            supplier_return.status = SupplierReturn.Status.CANCELLED
+            supplier_return.save(using="purchases", update_fields=["status"])
+
+        supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(
+            pk=supplier_return.pk
+        )
+        return Response(
+            PurchaseOrderSupplierReturnAPIView._return_data(supplier_return),
+            status=status.HTTP_200_OK,
+        )
