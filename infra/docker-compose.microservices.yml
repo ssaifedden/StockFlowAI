@@ -242,6 +242,7 @@ services:
       LEGACY_SALES_DB_PASSWORD: ${LEGACY_SALES_DB_PASSWORD:-}
       LEGACY_SALES_DB_HOST: ${LEGACY_SALES_DB_HOST:-host.docker.internal}
       LEGACY_SALES_DB_PORT: ${LEGACY_SALES_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       sales-db: {condition: service_healthy}
@@ -296,6 +297,7 @@ services:
       LEGACY_PURCHASES_DB_PASSWORD: ${LEGACY_PURCHASES_DB_PASSWORD:-}
       LEGACY_PURCHASES_DB_HOST: ${LEGACY_PURCHASES_DB_HOST:-host.docker.internal}
       LEGACY_PURCHASES_DB_PORT: ${LEGACY_PURCHASES_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       purchases-db: {condition: service_healthy}
