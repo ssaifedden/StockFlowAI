@@ -1,0 +1,3 @@
+from django.urls import path
+from reporting.views import DashboardView, SalesOverviewView, SalesTrendView, TopProductsView, InventorySummaryView, PurchasesSummaryView, HealthView
+urlpatterns = [path("health/", HealthView.as_view()), path("api/reports/dashboard/", DashboardView.as_view()), path("api/reports/sales/overview/", SalesOverviewView.as_view()), path("api/reports/sales/trends/", SalesTrendView.as_view()), path("api/reports/sales/top-products/", TopProductsView.as_view()), path("api/reports/inventory/summary/", InventorySummaryView.as_view()), path("api/reports/purchases/summary/", PurchasesSummaryView.as_view())]
