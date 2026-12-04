@@ -175,6 +175,20 @@ def execute_sales_order_saga(saga_id):
 
 
 def process_due_sales_sagas(batch_size=50):
+    # Backfill durable saga rows for orders that were already pending before
+    # this orchestrator version was deployed.
+    pending_orders = SalesOrder.objects.filter(
+        status__in=[
+            SalesOrder.Status.CONFIRMATION_PENDING,
+            SalesOrder.Status.CANCELLATION_PENDING,
+        ]
+    ).order_by("updated_at", "pk")[:batch_size]
+    for order in pending_orders:
+        action = "CONFIRM" if order.status == SalesOrder.Status.CONFIRMATION_PENDING else "CANCEL"
+        start_sales_order_saga(
+            order=order, company_id=order.company_id, user_id=order.created_by, action=action
+        )
+
     now = timezone.now()
     ids = list(
         SagaExecution.objects.filter(
