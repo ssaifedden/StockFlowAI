@@ -156,7 +156,7 @@ class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
             order.approved_by = request.user.id
             order.approved_at = timezone.now()
             order.save(update_fields=["status", "approved_by", "approved_at", "updated_at"])
-            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.approved",payload={"company_id":order.company_id,"order_id":order.pk,"status":order.status})
+            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.approved",payload=_purchase_order_event_payload(order))
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -185,7 +185,7 @@ class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
                 })
             order.status = PurchaseOrder.Status.CANCELLED
             order.save(update_fields=["status", "updated_at"])
-            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.cancelled",payload={"company_id":order.company_id,"order_id":order.pk,"status":order.status})
+            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.cancelled",payload=_purchase_order_event_payload(order))
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
