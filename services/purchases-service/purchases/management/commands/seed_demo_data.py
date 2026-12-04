@@ -15,8 +15,7 @@ class Command(BaseCommand):
         parser.add_argument("--warehouse-id", type=int, required=True)
         parser.add_argument("--fixture", default="/app/demo/atlas-tech-demo.json")
     @transaction.atomic
-    def handle(self,*args,o=None,**opts):
-        o=opts or o
+    def handle(self,*args,**o):
         try:
             data=json.load(open(o["fixture"],encoding="utf-8")); suppliers=json.loads(o["supplier_map"]); products=json.loads(o["product_map"])
         except Exception as exc: raise CommandError(f"Invalid fixture or ID map: {exc}")
