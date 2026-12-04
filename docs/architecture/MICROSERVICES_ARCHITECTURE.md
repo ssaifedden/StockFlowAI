@@ -8,6 +8,15 @@ The current backend is a **Django modular monolith with six PostgreSQL database 
 
 The current codebase is preserved as the migration source of truth. No existing business workflow or database is deleted by this migration foundation.
 
+## Migration progress on this branch
+
+- **Auth Service:** extracted into an independent Django project with its own PostgreSQL schema, migrations, login/logout and user/RBAC APIs, protected token introspection, explicit legacy-data import, and Docker runtime.
+- **API Gateway:** Nginx routes Auth endpoints to the new service and temporarily forwards all other API routes to the legacy monolith.
+- **Compatibility bridge:** the legacy monolith can introspect Auth Service tokens and maintain a minimal local user/role projection so existing business ORM relations continue to work during extraction.
+- **Not yet extracted:** Catalog, CRM, Inventory, Sales, Purchases, Reporting and AI. No full-project microservices cutover is claimed.
+
+The Auth Service data import and environment configuration are operator-controlled. Do not send real frontend traffic through the new gateway until the legacy auth data has been imported and the monolith's `AUTH_SERVICE_URL` and shared secret are configured.
+
 ## Target runtime
 
 ```text
