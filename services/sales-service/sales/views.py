@@ -194,6 +194,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
 
             locked.status = SalesOrder.Status.CONFIRMED
             locked.save(update_fields=["status", "updated_at"])
+            enqueue_event(aggregate_type="SalesOrder",aggregate_id=locked.pk,event_type="sales.order.confirmed",payload={"company_id":company_id,"order_id":locked.pk,"status":locked.status})
             return locked
 
     def _cancel_order(self, order, company_id, user_id):
@@ -229,6 +230,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
 
             locked.status = SalesOrder.Status.CANCELLED
             locked.save(update_fields=["status", "updated_at"])
+            enqueue_event(aggregate_type="SalesOrder",aggregate_id=locked.pk,event_type="sales.order.cancelled",payload={"company_id":company_id,"order_id":locked.pk,"status":locked.status})
             return locked
 
     def post(self, request, *args, **kwargs):
@@ -243,9 +245,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 if order.status == SalesOrder.Status.DRAFT:
                     order.status = SalesOrder.Status.CONFIRMATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
-                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                     enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.confirmation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
-                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancelled",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                 elif order.status != SalesOrder.Status.CONFIRMATION_PENDING:
                     raise ValidationError({
                         "status": f"Cannot confirm an order in {order.status} status."
@@ -268,6 +268,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 if order.status == SalesOrder.Status.DRAFT:
                     order.status = SalesOrder.Status.CANCELLED
                     order.save(update_fields=["status", "updated_at"])
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancelled",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                     return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
                 if order.status == SalesOrder.Status.CONFIRMATION_PENDING:
                     confirm_key = f"sales-order-{order.pk}-confirm-v1"
@@ -284,6 +285,8 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                         return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
                     order.status = SalesOrder.Status.CANCELLATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
+                    enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancellation_pending",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                 elif order.status == SalesOrder.Status.CONFIRMED:
                     order.status = SalesOrder.Status.CANCELLATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
