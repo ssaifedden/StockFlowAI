@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   Activity,
   Bell,
@@ -147,7 +148,8 @@ function DashboardLayout() {
             <Route path="/suppliers" element={<ContactsPage kind="suppliers" />} />
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
-            <Route path="/payments" element={<InvoicesPage />} />\n            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/payments" element={<InvoicesPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
         </main>
