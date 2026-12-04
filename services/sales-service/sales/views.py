@@ -175,7 +175,10 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 idempotency_key=operation_key,
             )
             if warehouse_id is None:
-                warehouse = inventory_default_warehouse(company_id)
+                try:
+                    warehouse = inventory_default_warehouse(company_id)
+                except DjangoValidationError as exc:
+                    raise ValidationError({"inventory":exc.messages})
                 warehouse_id = warehouse.get("warehouse_id")
                 if not warehouse_id:
                     raise ValidationError({"inventory":"No active default warehouse is configured for this company."})
@@ -352,7 +355,7 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
             invoice = SalesInvoice.objects.create(
                 company_id=company_id,
                 order=order,
-                customer_id=customer.pk,
+                customer_id=customer.get('id',order.customer_id),
                 invoice_number=invoice_number,
                 status=SalesInvoice.Status.ISSUED,
                 currency="MAD",
