@@ -1,6 +1,6 @@
 # Microservices local infrastructure
 
-The migration harness currently runs twenty-one containers:
+The migration harness currently runs twenty-two containers:
 - `auth-db` and `auth-service`: independently owned identity database and Auth API.
 - `catalog-db` and `catalog-service`: independently owned product/category database and Catalog API.
 - `crm-db` and `crm-service`: independent customer/supplier database and CRM API.
@@ -14,7 +14,7 @@ The migration harness currently runs twenty-one containers:
 - `reporting-event-consumer`: idempotently consumes Sales, Purchases and Inventory events into the Reporting database inbox and read model.
 - `api-gateway`: public API entry point.
 
-Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation. Purchase order financial snapshots are projected by currency; historical events created before those snapshots may contribute counts but not complete financial totals. The eventing layer includes bounded outbox retry/backoff, dead-letter handling and manual replay; Reporting consumers use durable retry/DLQ handling. Sales confirmation/cancellation now use persisted SagaExecution/SagaStep records, lease-based execution, bounded exponential retries and idempotent Inventory compensation for cancellation. Purchases goods-receipt and supplier-return workflows still need the same durable Saga treatment. These mechanisms require deployment-level failure testing and operator runbooks.
+Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation. Purchase order financial snapshots are projected by currency; historical events created before those snapshots may contribute counts but not complete financial totals. The eventing layer includes bounded outbox retry/backoff, dead-letter handling and manual replay; Reporting consumers use durable retry/DLQ handling. Sales confirmation/cancellation now use persisted SagaExecution/SagaStep records, lease-based execution, bounded exponential retries and idempotent Inventory compensation for cancellation. Purchases goods-receipt and supplier-return workflows now use durable SagaExecution/SagaStep records, stable Inventory idempotency keys, pending states, bounded exponential retries and a dedicated reconciler worker. These mechanisms require deployment-level failure testing and operator runbooks.
 
 The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service and `/api/sales/*` to Sales Service and `/api/purchases/*` to Purchases Service and `/api/reports/*` to Reporting Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration. Sales, Purchases and Inventory Excel exports have been extracted into Reporting Service and read only its event-fact projection. AI remains in the monolith: the repository currently contains AI architecture/roadmap documentation, not a runnable AI feature or AI microservice.
 
@@ -80,7 +80,7 @@ Configure `LEGACY_PURCHASES_DB_NAME/USER/PASSWORD/HOST/PORT` with a read-only ac
 docker compose -f infra/docker-compose.microservices.yml exec purchases-service python manage.py import_legacy_purchases --dry-run
 docker compose -f infra/docker-compose.microservices.yml exec purchases-service python manage.py import_legacy_purchases
 ```
-Purchases uses protected Catalog/CRM snapshots and private Inventory stock-in/stock-out operations. Do not cut over until receipt/return idempotency and recovery are verified.
+Purchases uses protected Catalog/CRM snapshots and private Inventory stock-in/stock-out operations. Goods receipts and supplier-return approvals persist durable Sagas before calling Inventory; the Purchases Saga reconciler resumes retries and lease-expired executions. Do not cut over until imports, cross-service reconciliation and failure recovery are verified.
 
 ### Sales
 Configure `LEGACY_SALES_DB_NAME/USER/PASSWORD/HOST/PORT` with a read-only account. Preview and explicitly import:
