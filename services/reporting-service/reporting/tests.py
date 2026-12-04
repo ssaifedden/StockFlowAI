@@ -1,12 +1,17 @@
 import json
+from datetime import datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from eventing.consumer import process_delivery
 from eventing.models import InboxEvent
 from reporting.handlers import handle_event
 from reporting.models import EventFact
+from reporting.views import SalesOverviewView, SalesTrendView, TopProductsView
 
 
 class EventConsumerTests(TestCase):
@@ -67,3 +72,59 @@ class ReportingProjectionTests(TestCase):
     def test_handler_ignores_events_without_tenant(self):
         handle_event("system.heartbeat", {}, {"event_id": str(uuid4())})
         self.assertEqual(EventFact.objects.count(), 0)
+
+
+
+class ReportingHistoricalVoidTests(TestCase):
+    def test_invoice_voided_after_period_is_excluded_from_sales_reports(self):
+        issued_at = timezone.make_aware(datetime(2026, 12, 4, 10, 0, 0))
+        voided_at = timezone.make_aware(datetime(2026, 12, 5, 10, 0, 0))
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="sales.invoice.issued",
+            company_id=41,
+            occurred_at=issued_at,
+            payload={
+                "invoice_id": 700,
+                "total": "125.00",
+                "subtotal": "100.00",
+                "items": [{
+                    "product_id": 9,
+                    "product_name": "Widget",
+                    "sku": "W-9",
+                    "quantity": "2",
+                    "subtotal": "100.00",
+                }],
+            },
+        )
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="sales.invoice.voided",
+            company_id=41,
+            occurred_at=voided_at,
+            payload={"invoice_id": 700},
+        )
+
+        user = SimpleNamespace(
+            is_authenticated=True,
+            company_id=41,
+            permissions={"VIEW_INVOICES"},
+        )
+        factory = APIRequestFactory()
+
+        for view in (SalesOverviewView, SalesTrendView, TopProductsView):
+            request = factory.get(
+                "/api/reports/test/",
+                {"date_from": "2026-12-04", "date_to": "2026-12-04"},
+            )
+            force_authenticate(request, user=user)
+            response = view.as_view()(request)
+            self.assertEqual(response.status_code, 200)
+
+            if view is SalesOverviewView:
+                self.assertEqual(response.data["invoice_count"], 0)
+                self.assertEqual(response.data["invoiced"], 0)
+            elif view is SalesTrendView:
+                self.assertEqual(response.data["results"], [])
+            else:
+                self.assertEqual(response.data["results"], [])
