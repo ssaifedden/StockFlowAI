@@ -1,6 +1,6 @@
 import json
 import logging
-from importlib import import_string
+from django.utils.module_loading import import_string
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
