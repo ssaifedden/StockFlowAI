@@ -11,7 +11,17 @@ This map is maintained against the extracted service URL configurations on `feat
 - Generic API service wrappers live in `frontend/src/lib/erpApi.ts`. Response types are caller-supplied generics until the matching serializer contract is modeled and validated.
 - List endpoints may have different pagination envelopes. Do not assume every list returns a bare array.
 
-## Authentication — `/api/auth/`\n\n| Method | Endpoint | Operation |\n|---|---|---|\n| POST | `login/` | Authenticate and issue a token |\n| GET | `me/` | Validate token and retrieve current identity |\n| POST | `logout/` | Revoke current token |\n\nThe frontend validates persisted sessions through `GET /api/auth/me/`. Do not use the legacy `/api/auth/protected/` route.\n\n## Catalog — `/api/catalog/`
+## Authentication — `/api/auth/`
+
+| Method | Endpoint | Operation |
+|---|---|---|
+| POST | `login/` | Authenticate and issue a token |
+| GET | `me/` | Validate token and retrieve current identity |
+| POST | `logout/` | Revoke current token |
+
+The frontend validates persisted sessions through `GET /api/auth/me/`. Do not use the legacy `/api/auth/protected/` route.
+
+## Catalog — `/api/catalog/`
 
 | Method | Endpoint | Operation |
 |---|---|---|
