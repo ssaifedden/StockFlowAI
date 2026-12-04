@@ -4,9 +4,9 @@ param(
 $ErrorActionPreference = "Stop"
 $Compose = @("compose", "--env-file", ".env", "-f", "infra/docker-compose.microservices.yml")
 function Invoke-Compose {
-    param([string[]]$Args)
-    & docker @Compose @Args
-    if ($LASTEXITCODE -ne 0) { throw "Docker Compose command failed: docker $($Compose -join ' ') $($Args -join ' ')" }
+    param([string[]]$ComposeArgs)
+    & docker @Compose @ComposeArgs
+    if ($LASTEXITCODE -ne 0) { throw "Docker Compose command failed: docker $($Compose -join ' ') $($ComposeArgs -join ' ')" }
 }
 Write-Host "1/4 Seeding catalog categories and products..."
 Invoke-Compose @("exec","-T","catalog-service","python","manage.py","seed_demo_data","--company-id",$CompanyId)
