@@ -46,3 +46,21 @@ class CreateUserSerializer(serializers.Serializer):
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
         return value
+
+
+
+class UpdateUserSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=150, trim_whitespace=True, required=False)
+    is_active = serializers.BooleanField(required=False)
+    role = serializers.ChoiceField(choices=["ADMIN", "MANAGER", "EMPLOYEE"], required=False)
+
+    def validate_full_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Full name cannot be empty.")
+        return value
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("At least one field must be provided.")
+        return attrs
