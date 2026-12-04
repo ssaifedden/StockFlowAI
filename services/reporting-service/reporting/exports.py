@@ -4,11 +4,9 @@ These are event-ledger exports, not live operational database snapshots. In
 particular, the inventory export is a movement ledger and must not be presented
 as current on-hand stock or inventory valuation.
 """
-from datetime import timedelta
 from decimal import Decimal
 
 from django.http import HttpResponse
-from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
