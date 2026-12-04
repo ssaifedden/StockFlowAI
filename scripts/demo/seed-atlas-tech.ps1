@@ -43,14 +43,17 @@ Invoke-Compose @("exec","-T","crm-service","python","manage.py","seed_demo_data"
 $customerMap = Get-ComposeValue "crm-service" "import json; from crm.models import Customer; emails={'CUS-001':'achats@novatek.demo','CUS-002':'contact@pixel-office.demo','CUS-003':'orders@nextgen-gaming.demo','CUS-004':'info@alamal-it.demo'}; rows={x.email:x.id for x in Customer.objects.filter(company_id=$CompanyId,email__in=list(emails.values()))}; print('CUSTOMER_MAP='+json.dumps({k:rows[v] for k,v in emails.items() if v in rows}))" "CUSTOMER_MAP"
 $supplierMap = Get-ComposeValue "crm-service" "import json; from crm.models import Supplier; emails={'SUP-TECH-001':'sales@maghreb-supply.demo','SUP-DIGI-002':'orders@digital-components.demo'}; rows={x.email:x.id for x in Supplier.objects.filter(company_id=$CompanyId,email__in=list(emails.values()))}; print('SUPPLIER_MAP='+json.dumps({k:rows[v] for k,v in emails.items() if v in rows}))" "SUPPLIER_MAP"
 Write-Host "[4/10] Inventory: warehouses, opening balances and movements"
-Invoke-Compose @("exec","-T","inventory-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--product-map",$productMap)
+$productMapB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($productMap))
+$customerMapB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($customerMap))
+$supplierMapB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($supplierMap))
+Invoke-Compose @("exec","-T","inventory-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--product-map-base64",$productMapB64)
 $warehouseId = Get-ComposeValue "inventory-service" "from inventory.models import Warehouse; w=Warehouse.objects.get(company_id=$CompanyId,name='Depot principal - Casablanca'); print('WAREHOUSE_ID='+str(w.id))" "WAREHOUSE_ID"
 Write-Host "[5/10] Sales: orders, invoices and payments"
-Invoke-Compose @("exec","-T","sales-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--customer-map",$customerMap,"--product-map",$productMap)
+Invoke-Compose @("exec","-T","sales-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--customer-map-base64",$customerMapB64,"--product-map-base64",$productMapB64)
 Write-Host "[6/10] Purchases: purchase orders and goods receipt history"
-Invoke-Compose @("exec","-T","purchases-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--supplier-map",$supplierMap,"--product-map",$productMap,"--warehouse-id",$warehouseId)
+Invoke-Compose @("exec","-T","purchases-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--supplier-map-base64",$supplierMapB64,"--product-map-base64",$productMapB64,"--warehouse-id",$warehouseId)
 Write-Host "[7/10] Reporting: sales, purchases and inventory projections"
-Invoke-Compose @("exec","-T","reporting-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--product-map",$productMap)
+Invoke-Compose @("exec","-T","reporting-service","python","manage.py","seed_demo_data","--company-id",$CompanyId,"--product-map-base64",$productMapB64)
 Write-Host "[8/10] Verifying seeded row counts"
 Invoke-Compose @("exec","-T","catalog-service","python","manage.py","shell","-c","from catalog.models import Product,Category; print('Catalog:',Category.objects.filter(company_id=$CompanyId).count(),'categories,',Product.objects.filter(company_id=$CompanyId,sku__startswith='AT-').count(),'demo products')")
 Invoke-Compose @("exec","-T","crm-service","python","manage.py","shell","-c","from crm.models import Customer,Supplier; print('CRM:',Customer.objects.filter(company_id=$CompanyId,email__endswith='.demo').count(),'demo customers,',Supplier.objects.filter(company_id=$CompanyId,email__endswith='.demo').count(),'demo suppliers')")
