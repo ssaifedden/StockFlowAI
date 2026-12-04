@@ -1,5 +1,5 @@
 import { Globe2, Monitor, Languages } from "lucide-react";
-import { LanguageSwitcher, useLanguage } from "../lib/i18n";
+import { LanguageSwitcher, useLanguage } from "../../lib/i18n";
 
 export default function SettingsPage() {
   const { t } = useLanguage();
