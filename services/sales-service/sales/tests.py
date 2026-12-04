@@ -11,9 +11,11 @@ class ServiceHealthTests(SimpleTestCase):
         self.assertEqual(response.data["status"], "ok")
 
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 
 from eventing.models import OutboxEvent, SagaExecution
 from sales.models import SalesOrder, SalesOrderItem
@@ -122,3 +124,42 @@ class SalesOrderSagaTests(TestCase):
         self.assertEqual(processed, 1)
         self.assertEqual(saga.status, SagaExecution.Status.PENDING)
         execute_saga.assert_called_once_with(saga.pk)
+
+
+    @patch("sales.sagas.inventory_stock_many")
+    def test_retry_backoff_cannot_be_bypassed_by_direct_execution(self, stock_many):
+        order = self.make_pending_order()
+        saga = start_sales_order_saga(
+            order=order, company_id=41, user_id=7, action="CONFIRM"
+        )
+        saga.status = SagaExecution.Status.RETRY
+        saga.attempts = 2
+        saga.next_attempt_at = timezone.now() + timedelta(hours=1)
+        saga.save(update_fields=["status", "attempts", "next_attempt_at"])
+
+        result = execute_sales_order_saga(saga.pk)
+
+        self.assertEqual(result.status, SagaExecution.Status.RETRY)
+        self.assertEqual(result.attempts, 2)
+        stock_many.assert_not_called()
+
+    @patch("sales.sagas.execute_sales_order_saga")
+    def test_reconciler_does_not_reset_exhausted_failed_saga(self, execute_saga):
+        order = self.make_pending_order()
+        saga = start_sales_order_saga(
+            order=order, company_id=41, user_id=7, action="CONFIRM"
+        )
+        saga.status = SagaExecution.Status.FAILED
+        saga.attempts = 12
+        saga.last_error = "retry budget exhausted"
+        saga.save(update_fields=["status", "attempts", "last_error"])
+
+        from sales.sagas import process_due_sales_sagas
+        processed = process_due_sales_sagas(batch_size=10)
+
+        saga.refresh_from_db()
+        self.assertEqual(processed, 0)
+        self.assertEqual(saga.status, SagaExecution.Status.FAILED)
+        self.assertEqual(saga.attempts, 12)
+        self.assertEqual(saga.last_error, "retry budget exhausted")
+        execute_saga.assert_not_called()
