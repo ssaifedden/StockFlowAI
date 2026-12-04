@@ -77,6 +77,7 @@ class GoodsReceipt(models.Model):
 
     class Status(models.TextChoices):
         PENDING_APPROVAL = "PENDING_APPROVAL", "Pending approval"
+        PENDING_INVENTORY = "PENDING_INVENTORY", "Pending inventory"
         COMPLETED = "COMPLETED", "Completed"
 
     company_id = models.BigIntegerField(db_index=True)
@@ -84,7 +85,7 @@ class GoodsReceipt(models.Model):
     warehouse_id = models.BigIntegerField()
     idempotency_key = models.CharField(max_length=100)
     request_hash = models.CharField(max_length=64)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.COMPLETED)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.COMPLETED)
     received_by = models.BigIntegerField(null=True, blank=True)
     received_at = models.DateTimeField(auto_now_add=True)
 
@@ -124,6 +125,7 @@ class GoodsReceiptItem(models.Model):
 class SupplierReturn(models.Model):
     class Status(models.TextChoices):
         PENDING_APPROVAL = "PENDING_APPROVAL", "Pending approval"
+        PENDING_INVENTORY = "PENDING_INVENTORY", "Pending inventory"
         COMPLETED = "COMPLETED", "Completed"
         CANCELLED = "CANCELLED", "Cancelled"
 
