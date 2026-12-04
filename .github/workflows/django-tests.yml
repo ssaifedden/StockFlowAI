@@ -5,9 +5,11 @@ on:
     branches:
       - feat/sales-inventory-integration
       - feat/frontend-live-dashboard-v2
+      - feat/frontend-workflow-polish
   push:
     branches:
       - fix/multidb-router-unsaved-relations
+      - feat/microservices-migration-foundation
 
 permissions:
   contents: read
