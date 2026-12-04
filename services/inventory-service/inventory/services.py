@@ -124,7 +124,6 @@ def stock_in(
         # Update stock balance.
         balance.quantity = quantity_after
         balance.save(
-            using='inventory',
             update_fields=['quantity', 'updated_at']
         )
 
@@ -204,7 +203,6 @@ def stock_out(
         # Update stock balance.
         balance.quantity = quantity_after
         balance.save(
-            using='inventory',
             update_fields=['quantity', 'updated_at']
         )
 
@@ -282,7 +280,6 @@ def stock_adjustment(
 
         balance.quantity = new_quantity
         balance.save(
-            using='inventory',
             update_fields=['quantity', 'updated_at']
         )
 
@@ -606,7 +603,6 @@ def stock_out_many(
             balance.quantity = quantity_after
 
             balance.save(
-                using="inventory",
                 update_fields=[
                     "quantity",
                     "updated_at"
@@ -750,7 +746,7 @@ def stock_in_many(
             before = balance.quantity
             after = before + item["quantity"]
             balance.quantity = after
-            balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+            balance.save(update_fields=["quantity", "updated_at"])
             movement = StockMovement.objects.create(
                 company_id=company_id,
                 operation=operation,
@@ -912,8 +908,8 @@ def transfer_stock(
             destination_before = destination_balance.quantity
             source_balance.quantity -= quantity
             destination_balance.quantity += quantity
-            source_balance.save(using="inventory", update_fields=["quantity", "updated_at"])
-            destination_balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+            source_balance.save(update_fields=["quantity", "updated_at"])
+            destination_balance.save(update_fields=["quantity", "updated_at"])
 
             StockTransferItem.objects.create(
                 transfer=transfer, product_id=product_id, quantity=quantity
@@ -1028,7 +1024,7 @@ def complete_stock_count(
             )
             if variance:
                 balance.quantity = counted
-                balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+                balance.save(update_fields=["quantity", "updated_at"])
                 StockMovement.objects.create(
                     company_id=company_id, warehouse=warehouse, product_id=row["product_id"],
                     movement_type=StockMovement.MovementType.ADJUSTMENT,
