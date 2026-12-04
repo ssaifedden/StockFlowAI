@@ -398,6 +398,25 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                 )
                 for line in order_items
             ])
+            enqueue_event(
+                aggregate_type="SalesInvoice", aggregate_id=invoice.pk,
+                event_type="sales.invoice.issued",
+                payload={
+                    "company_id": company_id, "invoice_id": invoice.pk,
+                    "order_id": order.pk, "invoice_number": invoice.invoice_number,
+                    "issue_date": invoice.issue_date.isoformat(),
+                    "currency": invoice.currency, "subtotal": str(invoice.subtotal),
+                    "discount": str(invoice.discount), "tax_total": str(invoice.tax_total),
+                    "total": str(invoice.total), "amount_paid": str(invoice.amount_paid),
+                    "items": [
+                        {"product_id": line.product_id,
+                         "product_name": products[line.product_id].get("name", ""),
+                         "sku": products[line.product_id].get("sku", ""),
+                         "quantity": str(line.quantity), "subtotal": str(line.subtotal)}
+                        for line in order_items
+                    ],
+                },
+            )
         invoice = SalesInvoice.objects.prefetch_related("items").get(pk=invoice.pk)
         return Response(self.serialize_invoice(invoice), status=status.HTTP_201_CREATED)
 
@@ -493,6 +512,7 @@ class SalesInvoiceVoidAPIView(RolePermissionRequiredMixin, APIView):
 
             invoice.status = SalesInvoice.Status.VOID
             invoice.save(update_fields=["status"])
+            enqueue_event(aggregate_type="SalesInvoice",aggregate_id=invoice.pk,event_type="sales.invoice.voided",payload={"company_id":company_id,"invoice_id":invoice.pk,"total":str(invoice.total),"currency":invoice.currency})
 
         # Audit events are emitted through the Sales service's own event stream.
 
@@ -593,6 +613,7 @@ class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
                 else SalesInvoice.Status.PARTIALLY_PAID
             )
             invoice.save(update_fields=["amount_paid", "status"])
+            enqueue_event(aggregate_type="InvoicePayment",aggregate_id=payment.pk,event_type="sales.invoice.payment_recorded",payload={"company_id":company_id,"invoice_id":invoice.pk,"payment_id":payment.pk,"amount":str(payment.amount),"currency":invoice.currency,"received_at":payment.received_at.isoformat(),"amount_paid":str(invoice.amount_paid),"invoice_total":str(invoice.total),"invoice_status":invoice.status})
         return Response(self.payment_data(payment), status=status.HTTP_201_CREATED)
 
     @staticmethod
