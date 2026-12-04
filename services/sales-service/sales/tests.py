@@ -78,3 +78,32 @@ class SalesOrderSagaTests(TestCase):
         self.assertEqual(retrying.attempts, 1)
         self.assertIn("Inventory timeout", retrying.last_error)
         self.assertEqual(order.status, SalesOrder.Status.CONFIRMATION_PENDING)
+
+
+    @patch("sales.sagas.inventory_stock_many", return_value={"operation_id": 502})
+    @patch("sales.sagas.inventory_stock_operation", return_value={"found": True, "warehouse_id": 3})
+    def test_cancellation_saga_compensates_inventory_and_completes(
+        self, stock_operation, stock_many
+    ):
+        order = self.make_pending_order()
+        order.status = SalesOrder.Status.CANCELLATION_PENDING
+        order.save(update_fields=["status", "updated_at"])
+        saga = start_sales_order_saga(
+            order=order, company_id=41, user_id=7, action="CANCEL"
+        )
+
+        completed = execute_sales_order_saga(saga.pk)
+
+        order.refresh_from_db()
+        self.assertEqual(completed.status, SagaExecution.Status.COMPLETED)
+        self.assertEqual(order.status, SalesOrder.Status.CANCELLED)
+        stock_many.assert_called_once()
+        self.assertEqual(stock_many.call_args.kwargs["direction"], "IN")
+        self.assertEqual(
+            stock_many.call_args.kwargs["idempotency_key"],
+            f"sales-order-{order.pk}-cancel-v1",
+        )
+        self.assertTrue(OutboxEvent.objects.filter(
+            event_type="sales.order.cancelled",
+            payload__order_id=order.pk,
+        ).exists())
