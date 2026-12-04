@@ -87,33 +87,45 @@ class InventorySummaryView(ProtectedReport):
             "inventory.stock_in.completed",
             "inventory.stock_out.completed",
             "inventory.stock_adjustment.completed",
+            "inventory.stock_transfer.completed",
+            "inventory.stock_count.completed",
         ])
         units_in=Decimal("0")
         units_out=Decimal("0")
         adjustment_net=Decimal("0")
+        transfer_units=Decimal("0")
+        count_variance_net=Decimal("0")
         products=set()
         for event_type,payload in qs.values_list("event_type","payload"):
-            # Bulk stock operations carry an items array; single-item
-            # movements carry product_id and quantity at the top level.
+            # Bulk operations carry an items array; single-item movements
+            # carry product_id and quantity at the top level.
             items=payload.get("items") or [payload]
             for item in items:
                 product_id=item.get("product_id")
                 if product_id is not None:
                     products.add(product_id)
-                qty=Decimal(str(item.get("quantity","0")))
                 if event_type=="inventory.stock_in.completed":
-                    units_in+=qty
+                    units_in+=Decimal(str(item.get("quantity","0")))
                 elif event_type=="inventory.stock_out.completed":
-                    units_out+=qty
-                else:
+                    units_out+=Decimal(str(item.get("quantity","0")))
+                elif event_type=="inventory.stock_adjustment.completed":
                     adjustment_net+=Decimal(str(item.get("delta","0")))
+                elif event_type=="inventory.stock_transfer.completed":
+                    transfer_units+=Decimal(str(item.get("quantity","0")))
+                elif event_type=="inventory.stock_count.completed":
+                    count_variance_net+=(
+                        Decimal(str(item.get("counted_quantity","0")))
+                        - Decimal(str(item.get("system_quantity","0")))
+                    )
         return Response({
             "units_received":units_in,
             "units_issued":units_out,
             "net_adjustment":adjustment_net,
+            "transferred_units":transfer_units,
+            "stock_count_variance_net":count_variance_net,
             "tracked_products":len(products),
             "projection":"eventually_consistent",
-            "note":"Movement-based projection includes stock adjustments; current stock balances and valuation are not yet represented.",
+            "note":"Movement-based projection includes stock adjustments, transfers and physical-count variances; current stock balances and valuation are not yet represented.",
         })
 
 class PurchasesSummaryView(ProtectedReport):
