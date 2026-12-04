@@ -34,6 +34,9 @@ Historical completeness depends on event retention/backfill: legacy records crea
 
 ## Historical event archive import
 
+The Compose stack runs a dedicated `reporting-archive-worker` that drains `stockflow.events.archive` into the persistent `reporting-archive-data` volume using `archive_events`. Operational checks, snapshot/export steps, backup requirements, and retention limitations are documented in [`docs/REPORTING_ARCHIVE_OPERATIONS.md`](../../docs/REPORTING_ARCHIVE_OPERATIONS.md). The worker does not provide automatic rotation, off-host replication, or retention management; those remain production operations requirements.
+
+
 The event publisher declares a durable `stockflow.events.archive` queue bound to the domain-event exchange. It captures events published after that binding is active; it does **not** reconstruct events from legacy tables or recover messages published before the queue existed. Export an approved, immutable snapshot of the queue as UTF-8 JSON Lines (one original event envelope per line, preserving `event_id`, `event_type`, `occurred_at` and `payload`). Do not synthesize timestamps or derive lifecycle events from current-state rows.
 
 Import is intentionally dry-run by default:
