@@ -2,7 +2,6 @@ import hmac
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
