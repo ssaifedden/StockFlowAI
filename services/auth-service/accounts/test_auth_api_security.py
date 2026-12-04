@@ -133,15 +133,23 @@ class AuthApiSecurityTests(TestCase):
         self.assertTrue(self.admin.is_active)
 
     def test_deactivating_another_user_revokes_all_their_tokens(self):
-        target_token = Token.objects.create(user=self.other_tenant_user)
+        target = User.objects.create_user(
+            email="colleague-a@example.test",
+            password="Strong-Test-Password-456!",
+            full_name="Tenant A Colleague",
+            company=self.company_a,
+        )
+        UserRole.objects.create(user=target, role=self.employee_role)
+        target_token = Token.objects.create(user=target)
+
         response = self.client.patch(
-            f"/api/auth/users/{self.other_tenant_user.id}/",
+            f"/api/auth/users/{target.id}/",
             {"is_active": False},
             format="json",
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(Token.objects.filter(user=self.other_tenant_user).exists())
+        self.assertFalse(Token.objects.filter(user=target).exists())
         self.assertFalse(Token.objects.filter(key=target_token.key).exists())
 
     def test_introspection_requires_the_internal_service_secret(self):
