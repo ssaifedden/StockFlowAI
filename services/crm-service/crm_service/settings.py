@@ -1,0 +1,20 @@
+import os
+from pathlib import Path
+BASE_DIR = Path(__file__).resolve().parent.parent
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+if not SECRET_KEY: raise RuntimeError("DJANGO_SECRET_KEY must be configured")
+DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
+ALLOWED_HOSTS = [x.strip() for x in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,crm-service").split(",") if x.strip()]
+INSTALLED_APPS = ["django.contrib.contenttypes", "django.contrib.auth", "rest_framework", "crm"]
+MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.middleware.common.CommonMiddleware"]
+ROOT_URLCONF = "crm_service.urls"
+WSGI_APPLICATION = "crm_service.wsgi.application"
+DATABASES = {"default": {"ENGINE":"django.db.backends.postgresql","NAME":os.getenv("CRM_DB_NAME","stockflow_crm"),"USER":os.getenv("CRM_DB_USER","stockflow_crm"),"PASSWORD":os.getenv("CRM_DB_PASSWORD",""),"HOST":os.getenv("CRM_DB_HOST","localhost"),"PORT":os.getenv("CRM_DB_PORT","5432"),"CONN_MAX_AGE":60}}
+if os.getenv("LEGACY_CRM_DB_NAME"):
+    DATABASES["legacy_crm"] = {"ENGINE":"django.db.backends.postgresql","NAME":os.getenv("LEGACY_CRM_DB_NAME"),"USER":os.getenv("LEGACY_CRM_DB_USER",""),"PASSWORD":os.getenv("LEGACY_CRM_DB_PASSWORD",""),"HOST":os.getenv("LEGACY_CRM_DB_HOST","host.docker.internal"),"PORT":os.getenv("LEGACY_CRM_DB_PORT","5432"),"CONN_MAX_AGE":0,"OPTIONS":{"options":"-c default_transaction_read_only=on"}}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
+TIME_ZONE = "UTC"
+REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["crm.authentication.AuthServiceAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_RENDERER_CLASSES":["rest_framework.renderers.JSONRenderer"]}
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL","http://auth-service:8000").rstrip("/")
+AUTH_SERVICE_SHARED_SECRET = os.getenv("AUTH_SERVICE_SHARED_SECRET","")
