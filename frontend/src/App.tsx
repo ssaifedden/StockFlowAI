@@ -129,6 +129,13 @@ function DashboardLayout() {
             <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700">{initials || "U"}</button>
           </div>
         </header>
+        <nav aria-label="Mobile workspace navigation" className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden">
+          {navigation.map(({ label, to, icon: Icon }) => (
+            <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50"}`}>
+              <Icon size={15} /><span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
         <main className="mx-auto max-w-[1440px] p-5 sm:p-8">
           <Suspense fallback={<PageLoader />}>
           <Routes>
