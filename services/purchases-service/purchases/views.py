@@ -271,8 +271,6 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                     raise ValidationError({
                         "idempotency_key": "This key was already used for a different receipt request."
                     })
-                previous_key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
-                execute_purchase_saga(f"goods-receipt-{company_id}-{previous_key_digest}")
                 previous.refresh_from_db()
                 previous_status = status.HTTP_200_OK if previous.status == GoodsReceipt.Status.COMPLETED else status.HTTP_202_ACCEPTED
                 return Response(self._receipt_data(previous), status=previous_status)
