@@ -105,24 +105,46 @@ class Command(BaseCommand):
             suppliers.append(obj)
             count("suppliers", made)
 
-        warehouses = list(Warehouse.objects.using("inventory").filter(
-            company_id=cid, is_active=True).order_by("-is_default", "id")[:2])
-        if not warehouses:
-            w, made = Warehouse.objects.using("inventory").get_or_create(
-                company_id=cid, name="DEMO Main Warehouse",
-                defaults={"address": "Demo warehouse, Morocco", "is_default": True, "is_active": True})
-            warehouses.append(w)
-            count("warehouses", made)
-        if len(warehouses) == 1:
-            w, made = Warehouse.objects.using("inventory").get_or_create(
-                company_id=cid, name="DEMO Secondary Warehouse",
-                defaults={"address": "Demo secondary warehouse, Morocco", "is_default": False, "is_active": True})
-            warehouses.append(w)
-            count("warehouses", made)
+        # Resolve/create a default warehouse before writing stock or orders.
         default_wh = Warehouse.objects.using("inventory").filter(
-            company_id=cid, is_active=True, is_default=True).first()
+            company_id=cid, is_active=True, is_default=True
+        ).first()
         if default_wh is None:
-            raise CommandError("No active default warehouse. Configure one in Inventory before seeding.")
+            default_wh, made = Warehouse.objects.using("inventory").get_or_create(
+                company_id=cid,
+                name="DEMO Main Warehouse",
+                defaults={
+                    "address": "Demo warehouse, Morocco",
+                    "is_default": True,
+                    "is_active": True,
+                },
+            )
+            if not default_wh.is_active or not default_wh.is_default:
+                raise CommandError(
+                    "DEMO Main Warehouse already exists but is not the active default; "
+                    "refusing to change an existing warehouse."
+                )
+            count("warehouses", made)
+
+        warehouses = list(
+            Warehouse.objects.using("inventory").filter(
+                company_id=cid, is_active=True
+            ).order_by("-is_default", "id")[:2]
+        )
+        if default_wh.pk not in {warehouse.pk for warehouse in warehouses}:
+            warehouses = [default_wh, *warehouses[:1]]
+        if len(warehouses) == 1:
+            secondary, made = Warehouse.objects.using("inventory").get_or_create(
+                company_id=cid,
+                name="DEMO Secondary Warehouse",
+                defaults={
+                    "address": "Demo secondary warehouse, Morocco",
+                    "is_default": False,
+                    "is_active": True,
+                },
+            )
+            warehouses.append(secondary)
+            count("warehouses", made)
 
         for p in products.values():
             for w in warehouses:
@@ -142,6 +164,9 @@ class Command(BaseCommand):
                 defaults={"supplier_id": supplier.id, "status": PurchaseOrder.Status.DRAFT,
                           "order_date": today, "expected_delivery_date": today + timedelta(days=7),
                           "currency": "MAD", "notes": "DEMO DATA — draft for workflow testing"})
+            if po.supplier_id != supplier.id:
+                raise CommandError(f"{number} already exists with a different supplier; refusing to reuse it.")
+            expected_lines = {(products[sku].id, Decimal(qty)) for sku, qty in lines}
             if made:
                 rows, subtotal = [], Decimal("0.00")
                 for sku, qty in lines:
@@ -154,6 +179,11 @@ class Command(BaseCommand):
                 po.subtotal = po.total = subtotal
                 po.save(using="purchases", update_fields=["subtotal", "total", "updated_at"])
                 PurchaseOrderItem.objects.using("purchases").bulk_create(rows)
+            else:
+                actual_lines = set(PurchaseOrderItem.objects.using("purchases")
+                    .filter(order=po).values_list("product_id", "quantity"))
+                if actual_lines != expected_lines:
+                    raise CommandError(f"{number} already exists with different lines; refusing to alter it.")
             count("purchase_orders", made)
 
         sales_specs = [
@@ -178,6 +208,14 @@ class Command(BaseCommand):
                 so.subtotal = so.total = subtotal
                 so.save(using="sales", update_fields=["subtotal", "total", "updated_at"])
                 SalesOrderItem.objects.using("sales").bulk_create(rows)
+            if so.customer_id != customer.id:
+                raise CommandError(f"{number} already exists for a different customer; refusing to reuse it.")
+            expected_lines = {(products[sku].id, Decimal(qty)) for sku, qty in lines}
+            if not made:
+                actual_lines = set(SalesOrderItem.objects.using("sales")
+                    .filter(order=so).values_list("product_id", "quantity"))
+                if actual_lines != expected_lines:
+                    raise CommandError(f"{number} already exists with different lines; refusing to confirm it.")
             count("sales_orders", made)
 
             if confirm and so.status == SalesOrder.Status.DRAFT:
