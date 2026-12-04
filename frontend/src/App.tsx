@@ -166,7 +166,7 @@ function DashboardLayout() {
         <nav aria-label="Mobile workspace navigation" className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden">
           {navigation.map(({ label, to, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50"}`}>
-              <Icon size={15} /><span>{t(({ "Overview":"overview", "Products":"products", "Inventory":"inventory", "Warehouses":"warehouses", "Customers":"customers", "Suppliers":"suppliers", "Sales":"sales", "Purchases":"purchases", "Invoices & Payments":"payments" } as Record<string,string>)[label] ?? label)}</span>
+              <Icon size={15} /><span>{t(({ "Overview":"overview", "Products":"products", "Inventory":"inventory", "Warehouses":"warehouses", "Customers":"customers", "Suppliers":"suppliers", "Sales":"sales", "Purchases":"purchases", "Invoices & Payments":"payments", "AI Insights":"aiInsights" } as Record<string,string>)[label] ?? label)}</span>
             </NavLink>
           ))}
         </nav>
