@@ -41,9 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     validateSession()
-      .then(() => {
+      .then((session) => {
         if (!active) return;
-        setUser(storedUser);
+        const validatedUser: AuthUser = {
+          id: session.id,
+          email: session.email,
+          full_name: session.full_name,
+          company_id: session.company_id,
+        };
+        storeSession(token, validatedUser);
+        setUser(validatedUser);
         setStatus("authenticated");
       })
       .catch(() => {
