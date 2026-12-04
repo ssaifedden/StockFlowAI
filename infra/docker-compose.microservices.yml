@@ -389,6 +389,25 @@ services:
     command: python manage.py publish_outbox --loop
     restart: unless-stopped
 
+  sales-saga-reconciler:
+    build: {context: .., dockerfile: services/sales-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${SALES_DJANGO_SECRET_KEY:?Set SALES_DJANGO_SECRET_KEY}
+      SALES_DB_NAME: ${SALES_DB_NAME:-stockflow_sales}
+      SALES_DB_USER: ${SALES_DB_USER:-stockflow_sales}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
+      SALES_DB_HOST: sales-db
+      SALES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+    depends_on:
+      sales-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: sh -c "while true; do python manage.py reconcile_sales_sagas --limit 100; sleep 15; done"
+    restart: unless-stopped
+
   purchases-outbox-worker:
     build: {context: .., dockerfile: services/purchases-service/Dockerfile}
     environment:
