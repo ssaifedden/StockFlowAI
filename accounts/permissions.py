@@ -16,7 +16,7 @@ class HasRolePermission(BasePermission):
 
         # Tokens issued by the extracted Auth Service carry the authoritative
         # permission catalogue. Legacy tokens continue to use the local RBAC tables.
-        auth_permissions = getattr(request.auth, "permissions", None)
+        auth_permissions = getattr(getattr(request, "auth", None), "permissions", None)
         if auth_permissions is not None:
             return required_permission in auth_permissions
 
