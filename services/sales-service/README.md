@@ -5,7 +5,7 @@ Standalone Django bounded context owning orders, invoice snapshots, invoice numb
 ## API
 The existing routes are preserved under `/api/sales/`: orders, order confirmation/cancellation, invoices, invoice voiding, payments and invoice PDF.
 
-Catalog and CRM references are resolved through their HTTP APIs. Inventory mutations use private machine-to-machine endpoints protected by the internal shared credential. Confirmation and cancellation use stable idempotency keys and explicit pending states so a retry can safely finish after a remote stock commit.
+Catalog and CRM references are resolved through their HTTP APIs. Inventory mutations use private machine-to-machine endpoints protected by the internal shared credential. Confirmation and cancellation are durable local Sagas. Each workflow writes a SagaExecution and SagaStep in the Sales database before calling Inventory, records attempts and lease expiry, and uses stable Inventory idempotency keys. A background worker resumes due or lease-expired Sagas after process crashes or ambiguous remote timeouts. A completed Saga and the Sales status/outbox event are committed locally.
 
 Configure `LEGACY_SALES_DB_*` with a read-only database account, then preview and explicitly import:
 
@@ -18,12 +18,7 @@ Keep the public gateway route on the legacy monolith until the data import/recon
 
 ## Pending saga recovery
 
-Order confirmation and cancellation persist explicit pending states before calling
-Inventory. The `sales-saga-reconciler` Compose worker retries orders left in
-`CONFIRMATION_PENDING` or `CANCELLATION_PENDING` every 15 seconds. The
-Inventory operation idempotency keys make retries safe after an Inventory
-commit whose response was lost. Failed orders remain pending and are logged for
-operator investigation; the worker does not force a terminal status.
+Order confirmation and cancellation persist a SagaExecution and its Inventory SagaStep before making the remote call. The `sales-saga-reconciler` runs `process_sales_sagas --loop` every 15 seconds. It processes PENDING/RETRY executions and reclaims RUNNING executions after their lease expires. Retries use exponential backoff, a bounded attempt count (12), and the same Inventory idempotency key. Terminal failures remain visible in `saga_executions` with the last error for operator review; the worker never invents a successful business status.
 
 For a one-off/manual recovery run:
 
