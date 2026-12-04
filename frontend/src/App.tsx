@@ -88,10 +88,12 @@ interface DashboardData {
 }
 interface TrendData { results: { period: string; invoice_count: number; invoiced: string; collected: string }[] }
 function money(value:string){return Number(value).toLocaleString(undefined,{style:"currency",currency:"MAD",maximumFractionDigits:2});}
+function localDateValue(date:Date){const year=date.getFullYear();const month=String(date.getMonth()+1).padStart(2,"0");const day=String(date.getDate()).padStart(2,"0");return `${year}-${month}-${day}`;}
+function dashboardErrorMessage(error:unknown){const response=(error as {response?:{status?:number;data?:{detail?:string;message?:string}}})?.response;const status=response?.status;const detail=response?.data?.detail??response?.data?.message;if(status===401)return "Your session has expired. Sign in again.";if(status===403)return detail??"Your account does not have the VIEW_REPORTS permission.";if(status===502||status===503||status===504)return "The Reporting service is unavailable. Check the microservices stack.";return detail??`Dashboard request failed${status?` (HTTP ${status})`:""}. Retry the request.`;}
 function Overview() {
   const today=new Intl.DateTimeFormat(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"}).format(new Date());
   const end=new Date();const start=new Date();start.setDate(start.getDate()-29);
-  const dateFrom=start.toISOString().slice(0,10);const dateTo=end.toISOString().slice(0,10);
+  const dateFrom=localDateValue(start);const dateTo=localDateValue(end);
   const dashboardQuery=useQuery({queryKey:queryKeys.reports.dashboard({date_from:dateFrom,date_to:dateTo}),queryFn:()=>erpApi.reports.dashboard<DashboardData>({date_from:dateFrom,date_to:dateTo})});
   const trendQuery=useQuery({queryKey:queryKeys.reports.salesTrends({date_from:dateFrom,date_to:dateTo,period:"day"}),queryFn:()=>erpApi.reports.salesTrends<TrendData>({date_from:dateFrom,date_to:dateTo,period:"day"})});
   const data=dashboardQuery.data;const maxRevenue=Math.max(1,...(trendQuery.data?.results??[]).map(row=>Number(row.invoiced)));
@@ -103,7 +105,7 @@ function Overview() {
   ];
   return <div className="space-y-7">
     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-slate-500">{today}</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Good morning 👋</h1><p className="mt-1 text-sm text-slate-500">Your live business snapshot for the last 30 days.</p></div><button type="button" onClick={()=>{void dashboardQuery.refetch();void trendQuery.refetch();}} disabled={dashboardQuery.isFetching||trendQuery.isFetching} className="btn-secondary disabled:cursor-wait disabled:opacity-60">{dashboardQuery.isFetching||trendQuery.isFetching?"Refreshing…":"Refresh dashboard"}</button></div>
-    {dashboardQuery.isError&&<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"><span>Dashboard data could not be loaded. Your account may not have all reporting permissions, or the reports API is unavailable.</span><button type="button" onClick={()=>void dashboardQuery.refetch()} className="font-semibold underline underline-offset-2">Retry dashboard</button></div>}
+    {dashboardQuery.isError&&<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"><span>{dashboardErrorMessage(dashboardQuery.error)}</span><button type="button" onClick={()=>void dashboardQuery.refetch()} className="font-semibold underline underline-offset-2">Retry dashboard</button></div>}
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{cards.map(({label,value,detail,icon:Icon})=><article className="card p-5" key={label}><div className="flex items-center justify-between"><span className="text-sm font-medium text-slate-500">{label}</span><span className="rounded-xl bg-brand-50 p-2.5 text-brand-600"><Icon size={18}/></span></div><div className="mt-5"><strong className="text-2xl font-semibold tracking-tight text-slate-950">{dashboardQuery.isLoading?"…":value}</strong><p className="mt-1 text-xs text-slate-400">{detail}</p></div></article>)}</section>
     <section className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
       <article className="card p-5 sm:p-6"><h2 className="font-semibold text-slate-900">Revenue trend</h2><p className="mt-1 text-sm text-slate-500">Daily invoiced totals · last 30 days</p>
