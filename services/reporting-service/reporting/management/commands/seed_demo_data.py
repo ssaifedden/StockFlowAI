@@ -1,4 +1,4 @@
-import json, uuid
+import base64, json, uuid
 from datetime import datetime, time, timezone
 from decimal import Decimal
 from django.core.management.base import BaseCommand, CommandError
@@ -10,12 +10,14 @@ class Command(BaseCommand):
     help="Build deterministic reporting projections for the Atlas Tech demo tenant."
     def add_arguments(self,parser):
         parser.add_argument("--company-id",type=int,required=True)
-        parser.add_argument("--product-map",required=True)
+        parser.add_argument("--product-map",default=None)
+        parser.add_argument("--product-map-base64",default=None)
         parser.add_argument("--fixture",default="/app/demo/atlas-tech-demo.json")
     @transaction.atomic
     def handle(self,*args,**o):
         try:
-            data=json.load(open(o["fixture"],encoding="utf-8")); products=json.loads(o["product_map"])
+            data=json.load(open(o["fixture"],encoding="utf-8"))
+            products=json.loads(base64.b64decode(o["product_map_base64"]).decode("utf-8")) if o.get("product_map_base64") else json.loads(o["product_map"])
         except Exception as exc: raise CommandError(f"Invalid fixture or product map: {exc}")
         cid=o["company_id"]; facts=[]
         def add(key,kind,day,payload):
