@@ -128,3 +128,86 @@ class ReportingHistoricalVoidTests(TestCase):
                 self.assertEqual(response.data["results"], [])
             else:
                 self.assertEqual(response.data["results"], [])
+
+import json
+import tempfile
+from pathlib import Path
+from django.core.management import call_command, CommandError
+from io import StringIO
+
+
+class ReportingArchiveImportTests(TestCase):
+    def _archive(self, envelope):
+        temporary = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".jsonl", delete=False)
+        temporary.write(json.dumps(envelope) + "\\n")
+        temporary.close()
+        self.addCleanup(Path(temporary.name).unlink, missing_ok=True)
+        return temporary.name
+
+    def _envelope(self, **overrides):
+        envelope = {
+            "event_id": str(uuid4()),
+            "event_type": "sales.invoice.issued",
+            "occurred_at": "2026-12-04T10:00:00+00:00",
+            "payload": {"company_id": 41, "invoice_id": 700, "total": "125.00"},
+        }
+        envelope.update(overrides)
+        return envelope
+
+    def test_archive_import_defaults_to_read_only_dry_run(self):
+        envelope = self._envelope()
+        path = self._archive(envelope)
+        output = StringIO()
+
+        call_command("import_reporting_event_archive", path, stdout=output)
+
+        self.assertEqual(EventFact.objects.count(), 0)
+        self.assertIn("DRY RUN", output.getvalue())
+        self.assertIn("eligible=1", output.getvalue())
+
+    def test_archive_import_is_idempotent_and_preserves_original_timestamp(self):
+        envelope = self._envelope()
+        path = self._archive(envelope)
+
+        call_command("import_reporting_event_archive", path, "--commit")
+        call_command("import_reporting_event_archive", path, "--commit")
+
+        fact = EventFact.objects.get(event_id=envelope["event_id"])
+        self.assertEqual(fact.company_id, 41)
+        self.assertEqual(fact.occurred_at.isoformat(), "2026-12-04T10:00:00+00:00")
+        self.assertEqual(EventFact.objects.count(), 1)
+
+    def test_archive_import_rejects_naive_timestamps(self):
+        envelope = self._envelope(occurred_at="2026-12-04T10:00:00")
+        path = self._archive(envelope)
+
+        with self.assertRaises(CommandError):
+            call_command("import_reporting_event_archive", path, "--commit")
+
+        self.assertEqual(EventFact.objects.count(), 0)
+
+    def test_archive_import_ignores_non_reporting_event_types(self):
+        envelope = self._envelope(event_type="auth.user.created")
+        path = self._archive(envelope)
+        output = StringIO()
+
+        call_command("import_reporting_event_archive", path, "--commit", stdout=output)
+
+        self.assertEqual(EventFact.objects.count(), 0)
+        self.assertIn("ignored_non_reporting=1", output.getvalue())
+
+    def test_archive_import_rejects_conflicting_existing_event_id(self):
+        envelope = self._envelope()
+        path = self._archive(envelope)
+        EventFact.objects.create(
+            event_id=envelope["event_id"],
+            event_type="sales.invoice.issued",
+            company_id=41,
+            occurred_at=timezone.make_aware(datetime(2026, 12, 4, 10, 0, 0)),
+            payload={"company_id": 41, "invoice_id": 700, "total": "100.00"},
+        )
+
+        with self.assertRaises(CommandError):
+            call_command("import_reporting_event_archive", path, "--commit")
+
+        self.assertEqual(EventFact.objects.count(), 1)
