@@ -1,0 +1,94 @@
+from django.test import TestCase
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APIClient
+
+from accounts.models import Company, Permission, Role, RolePermission, User, UserRole
+
+
+class AuthApiSecurityTests(TestCase):
+    def setUp(self):
+        self.company_a = Company.objects.create(name="Tenant A")
+        self.company_b = Company.objects.create(name="Tenant B")
+        self.admin_role = Role.objects.create(name="ADMIN")
+        self.manager_role = Role.objects.create(name="MANAGER")
+        self.employee_role = Role.objects.create(name="EMPLOYEE")
+        manage_users = Permission.objects.create(code="MANAGE_USERS")
+        RolePermission.objects.create(role=self.admin_role, permission=manage_users)
+        self.admin = User.objects.create_user(
+            email="admin-a@example.test",
+            password="Strong-Test-Password-123!",
+            full_name="Tenant A Admin",
+            company=self.company_a,
+        )
+        UserRole.objects.create(user=self.admin, role=self.admin_role)
+        self.other_tenant_user = User.objects.create_user(
+            email="user-b@example.test",
+            password="Strong-Test-Password-123!",
+            full_name="Tenant B User",
+            company=self.company_b,
+        )
+        UserRole.objects.create(user=self.other_tenant_user, role=self.employee_role)
+        self.client = APIClient()
+        self.token = Token.objects.create(user=self.admin)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+
+    def test_users_list_is_scoped_to_authenticated_company(self):
+        response = self.client.get("/api/auth/users/")
+
+        self.assertEqual(response.status_code, 200)
+        emails = {item["email"] for item in response.data["users"]}
+        self.assertEqual(emails, {"admin-a@example.test"})
+        self.assertNotIn("user-b@example.test", emails)
+
+    def test_admin_cannot_update_user_from_another_company(self):
+        response = self.client.patch(
+            f"/api/auth/users/{self.other_tenant_user.id}/",
+            {"full_name": "Compromised"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.other_tenant_user.refresh_from_db()
+        self.assertEqual(self.other_tenant_user.full_name, "Tenant B User")
+
+    def test_created_user_always_belongs_to_authenticated_company(self):
+        response = self.client.post(
+            "/api/auth/users/create/",
+            {
+                "email": "new-user@example.test",
+                "full_name": "New Tenant A User",
+                "password": "Another-Strong-Password-123!",
+                "role": "EMPLOYEE",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        created = User.objects.get(email="new-user@example.test")
+        self.assertEqual(created.company_id, self.company_a.id)
+        self.assertTrue(
+            UserRole.objects.filter(user=created, role=self.employee_role).exists()
+        )
+
+    def test_logout_revokes_current_token(self):
+        response = self.client.post("/api/auth/logout/")
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Token.objects.filter(key=self.token.key).exists())
+        follow_up = self.client.get("/api/auth/me/")
+        self.assertEqual(follow_up.status_code, 401)
+
+    def test_login_returns_token_for_valid_credentials(self):
+        self.client.credentials()
+        response = self.client.post(
+            "/api/auth/login/",
+            {
+                "email": "admin-a@example.test",
+                "password": "Strong-Test-Password-123!",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["token"])
+        self.assertEqual(response.data["user"]["company_id"], self.company_a.id)
