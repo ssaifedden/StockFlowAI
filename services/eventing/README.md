@@ -35,3 +35,18 @@ perform non-transactional side effects from a handler; use a local outbox for
 follow-up work. Apply the eventing migrations independently in every service
 database that installs this shared package, including migration 0002 for the
 outbox retry schedule.
+
+## Dead-letter inspection and replay
+
+Terminally failed producer events remain queryable in the local `event_outbox`
+table. Inspect the event UUID, `attempts`, `last_error`, and
+`dead_lettered_at` before replaying. After correcting the broker or routing
+problem, run:
+
+```bash
+python manage.py replay_outbox <event-uuid>
+```
+
+This resets the retry counter and schedules that single event for the next
+outbox worker run. Replay is deliberately explicit; it does not bulk-requeue
+all failed events.
