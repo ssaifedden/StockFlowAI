@@ -29,6 +29,9 @@ This is the working execution checklist for the frontend, ERP integration, quali
 - [ ] Implement Sales orders, invoices, and payments.
 - [ ] Implement Purchase orders, receipts, and returns.
 - [ ] Connect dashboard metrics only to verified endpoints; remove demo values when live data is available.
+- [x] Align dashboard metrics and nullable sections with the Reporting microservice event-projection contract; do not display unsupported live-stock valuation fields.
+- [x] Improve Reports page diagnostics with per-section HTTP/permission/service errors, targeted retries, and timezone-safe local date filters.
+- [x] Improve dashboard diagnostics with actionable HTTP status messages and timezone-safe date boundaries.
 - [ ] Add forms, validation, filters, pagination, empty states, and responsive behavior.
 
 ## Phase 3 — Backend integration and security audit
