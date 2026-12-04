@@ -93,3 +93,41 @@ class AuthApiSecurityTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["token"])
         self.assertEqual(response.data["user"]["company_id"], self.company_a.id)
+
+    def test_non_admin_manager_cannot_create_privileged_account(self):
+        manage_users = Permission.objects.get(code="MANAGE_USERS")
+        RolePermission.objects.create(role=self.manager_role, permission=manage_users)
+        manager = User.objects.create_user(
+            email="manager-a@example.test",
+            password="Another-Strong-Password-456!",
+            full_name="Tenant A Manager",
+            company=self.company_a,
+        )
+        UserRole.objects.create(user=manager, role=self.manager_role)
+        manager_token = Token.objects.create(user=manager)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {manager_token.key}")
+
+        response = self.client.post(
+            "/api/auth/users/create/",
+            {
+                "email": "new-admin@example.test",
+                "full_name": "Attempted Admin",
+                "password": "Yet-Another-Strong-Password-789!",
+                "role": "ADMIN",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(User.objects.filter(email="new-admin@example.test").exists())
+
+    def test_user_cannot_deactivate_themselves(self):
+        response = self.client.patch(
+            f"/api/auth/users/{self.admin.id}/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
