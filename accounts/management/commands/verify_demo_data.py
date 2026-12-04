@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand, CommandError
 from accounts.models import Company
 from catalog.models import Category, Product
 from crm.models import Customer, Supplier
-from inventory.models import StockBalance, StockOperation
+from inventory.models import StockBalance, StockOperation, Warehouse
 from purchases.models import PurchaseOrder
 from sales.models import SalesOrder
 
@@ -91,9 +91,7 @@ class Command(BaseCommand):
             f"actual={purchase_map}",
         )
 
-        default_warehouse = __import__(
-            "inventory.models", fromlist=["Warehouse"]
-        ).Warehouse.objects.using("inventory").filter(
+        default_warehouse = Warehouse.objects.using("inventory").filter(
             company_id=company_id, is_active=True, is_default=True
         ).first()
         check("Active default warehouse", default_warehouse is not None)
