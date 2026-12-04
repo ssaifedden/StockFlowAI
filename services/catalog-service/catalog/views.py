@@ -79,3 +79,18 @@ class InternalProductValidationView(APIView):
         if require_active and not product.is_active:
             return Response({"valid": False}, status=409)
         return Response({"valid": True, "product_id": product.id, "company_id": product.company_id, "is_active": product.is_active})
+
+class InternalProductSnapshotView(APIView):
+    authentication_classes=[]
+    permission_classes=[AllowAny]
+    def get(self,request,product_id):
+        import hmac
+        from django.conf import settings
+        from rest_framework.exceptions import PermissionDenied
+        supplied=request.headers.get("X-Service-Token","")
+        expected=settings.AUTH_SERVICE_SHARED_SECRET
+        if not expected or not supplied or not hmac.compare_digest(supplied,expected):
+            raise PermissionDenied("Invalid service credentials.")
+        product=Product.objects.filter(pk=product_id).first()
+        if product is None: return Response({"detail":"Product not found."},status=404)
+        return Response({"id":product.pk,"company_id":product.company_id,"name":product.name,"sku":product.sku,"selling_price":product.selling_price,"purchase_price":product.purchase_price,"is_active":product.is_active})
