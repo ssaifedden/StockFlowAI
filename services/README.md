@@ -9,9 +9,9 @@ This directory contains independently runnable domain services. Each extracted s
 - `inventory-service/` — owns warehouses, balances, movements, idempotent stock operations, transfers and stock counts. It validates scalar product references through protected Catalog contracts.
 - `sales-service/` — owns sales orders, invoice snapshots, invoice numbering and idempotent invoice payments. It uses private Catalog/CRM lookups and Inventory stock orchestration APIs.
 - `purchases-service/` — owns purchase orders, goods receipts and supplier returns; it uses private Catalog/CRM snapshots and idempotent Inventory stock APIs.
+- `reporting-service/` — owns event-fed read models and reporting APIs; it consumes Sales, Purchases and Inventory events through RabbitMQ and never reads domain databases directly. Its current inventory/purchase projections are intentionally partial and eventually consistent.
 
 ## Planned extractions
-- `reporting-service/`
 - `ai-service/` (only if its lifecycle warrants a separate service)
 
 The root Django project remains the legacy monolith for domains not yet extracted. Do not describe the whole application as fully migrated.
