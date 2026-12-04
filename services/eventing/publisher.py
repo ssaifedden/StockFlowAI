@@ -5,6 +5,7 @@ from datetime import timedelta
 import pika
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import OutboxEvent
@@ -31,25 +32,17 @@ def publish_pending(batch_size=100):
         base_delay = max(1, int(getattr(settings, "EVENT_OUTBOX_RETRY_BASE_SECONDS", 5)))
         now = timezone.now()
 
+        # Keep row locks until broker confirmation so concurrent workers cannot
+        # publish the same row. The batch is deliberately bounded.
         with transaction.atomic():
-            rows = list(
-                OutboxEvent.objects.select_for_update(skip_locked=True)
-                .filter(published_at__isnull=True, dead_lettered_at__isnull=True)
-                .filter(next_attempt_at__isnull=True)
-                .order_by("occurred_at")[:batch_size]
-            )
-            due_ids = [row.pk for row in rows]
+            rows = OutboxEvent.objects.select_for_update(skip_locked=True).filter(
+                published_at__isnull=True,
+                dead_lettered_at__isnull=True,
+            ).filter(
+                Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now)
+            ).order_by("occurred_at")[:batch_size]
 
-        for event_id in due_ids:
-            with transaction.atomic():
-                event = OutboxEvent.objects.select_for_update().filter(
-                    pk=event_id, published_at__isnull=True, dead_lettered_at__isnull=True
-                ).first()
-                if event is None:
-                    continue
-                if event.next_attempt_at and event.next_attempt_at > timezone.now():
-                    continue
-
+            for event in rows:
                 body = json.dumps({
                     "event_id": str(event.event_id),
                     "event_type": event.event_type,
