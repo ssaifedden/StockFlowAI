@@ -2,7 +2,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db.models import Sum
-from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -167,10 +166,9 @@ class SalesRevenueForecastAPIView(RolePermissionRequiredMixin, APIView):
                     SalesInvoice.Status.PAID,
                 ],
             )
-            .annotate(day=TruncDate("issue_date"))
-            .values("day")
+            .values("issue_date")
             .annotate(revenue=Sum("total"))
-            .order_by("day")
+            .order_by("issue_date")
         )
         historical_revenue = sum(
             (row["revenue"] or Decimal("0.00") for row in daily_rows),
@@ -200,7 +198,10 @@ class SalesRevenueForecastAPIView(RolePermissionRequiredMixin, APIView):
                 if average_daily_revenue is not None else None
             ),
             "projected_revenue": projected_revenue,
-            "daily_history": daily_rows,
+            "daily_history": [
+                {"date": row["issue_date"], "revenue": row["revenue"] or Decimal("0.00")}
+                for row in daily_rows
+            ],
             "limitations": [
                 "Uses issued, partially paid, and paid invoices; void and draft invoices are excluded.",
                 "Uses a flat calendar-day average and does not model seasonality or market changes.",
