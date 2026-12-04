@@ -71,6 +71,11 @@ class Command(BaseCommand):
         (SupplierReturn, "purchases", "order_id", PurchaseOrder, "purchases", "company_id"),
     )
 
+    TARGET_COMPANY_PATHS = {
+        PurchaseOrderItem: "order__company_id",
+        GoodsReceiptItem: "receipt__company_id",
+    }
+
     COMPANY_SCOPED_MODELS = (
         (AuditEvent, "default"),
         (Category, "catalog"),
@@ -142,8 +147,11 @@ class Command(BaseCommand):
         # belong to the same company as the source record.
         for source, source_alias, field, target, target_alias, company_path in self.REFERENCES:
             checks += 1
+            target_company_path = self.TARGET_COMPANY_PATHS.get(
+                target, "company_id"
+            )
             target_rows = target.objects.using(target_alias).values_list(
-                "id", "company_id"
+                "id", target_company_path
             )
             target_map = dict(target_rows.iterator(chunk_size=2000))
             source_values = [field, "id"]
