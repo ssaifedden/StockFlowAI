@@ -67,10 +67,10 @@ Switch one bounded context at a time. Keep a documented rollback route to the le
 ## 6. Current known gaps
 
 - Exact row-level reconciliation commands cover Auth, Catalog, CRM, Inventory, Sales and Purchases.
-- Auth, Inventory, Sales and Purchases need equivalent read-only reconciliation reports.
+
 - Reporting needs historical event backfill and projection rebuild/reconciliation.
 - AI Service is documented as a proposal/roadmap; no AI microservice is implemented.
-- Excel exports remain in the legacy monolith.
+- Sales, Inventory-movement and Purchases Excel export endpoints have been extracted into Reporting and read only Reporting's event-fact database. The Inventory workbook is a movement ledger, not a live balance/valuation report. Historical completeness remains dependent on event backfill.
 - Frontend gateway cutover and full end-to-end verification remain outstanding.
 - The legacy gateway fallback must remain until all domain cutover gates pass.
 
