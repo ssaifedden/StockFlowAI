@@ -282,6 +282,7 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                         # posting stock concurrently.
                         order.status = SalesOrder.Status.CANCELLED
                         order.save(update_fields=["status", "updated_at"])
+                        enqueue_event(aggregate_type="SalesOrder",aggregate_id=order.pk,event_type="sales.order.cancelled",payload={"company_id":company_id,"order_id":order.pk,"status":order.status})
                         return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
                     order.status = SalesOrder.Status.CANCELLATION_PENDING
                     order.save(update_fields=["status", "updated_at"])
