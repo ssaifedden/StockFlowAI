@@ -32,13 +32,13 @@ class Command(BaseCommand):
             SalesOrderItem.objects.filter(order=order).delete()
             SalesOrderItem.objects.bulk_create([SalesOrderItem(order=order,product_id=x[0],quantity=x[3],unit_price=x[4],subtotal=x[5]) for x in lines])
             invoice,_=SalesInvoice.objects.update_or_create(company_id=cid,invoice_number=row["invoice"],defaults={
-                "order":order,"customer_id":customer_id,"status":SalesInvoice.Status.ISSUED,
+                "order":order,"customer_id":customer_id,"status":(SalesInvoice.Status.PAID if Decimal(row["payment_amount"]) == subtotal else (SalesInvoice.Status.PARTIALLY_PAID if Decimal(row["payment_amount"]) > 0 else SalesInvoice.Status.ISSUED)),
                 "currency":"MAD","customer_name":next(c["name"] for c in data["customers"] if c["code"]==row["customer"]),
                 "customer_email":next(c["email"] for c in data["customers"] if c["code"]==row["customer"]),
                 "issue_date":date.fromisoformat(row["date"]),"due_date":date.fromisoformat(row["date"]),
                 "subtotal":subtotal,"discount":Decimal("0"),"tax_total":Decimal("0"),"total":subtotal,
                 "amount_paid":Decimal(row["payment_amount"]),"notes":"Atlas Tech demo invoice",
-                "issued_at=dj_timezone.now()"})
+                "issued_at":dj_timezone.now()})
             SalesInvoiceItem.objects.filter(invoice=invoice).delete()
             SalesInvoiceItem.objects.bulk_create([SalesInvoiceItem(invoice=invoice,product_id=x[0],product_name=x[1],sku=x[2],quantity=x[3],unit_price=x[4],subtotal=x[5]) for x in lines])
             if Decimal(row["payment_amount"])>0:
