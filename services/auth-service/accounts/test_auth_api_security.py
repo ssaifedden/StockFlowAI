@@ -1,4 +1,5 @@
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -7,8 +8,8 @@ from accounts.models import Company, Permission, Role, RolePermission, User, Use
 
 class AuthApiSecurityTests(TestCase):
     def setUp(self):
-        self.company_a = Company.objects.create(name="Tenant A")
-        self.company_b = Company.objects.create(name="Tenant B")
+        self.company_a = Company.objects.create(name="Tenant A", created_at=timezone.now())
+        self.company_b = Company.objects.create(name="Tenant B", created_at=timezone.now())
         self.admin_role = Role.objects.create(name="ADMIN")
         self.manager_role = Role.objects.create(name="MANAGER")
         self.employee_role = Role.objects.create(name="EMPLOYEE")
