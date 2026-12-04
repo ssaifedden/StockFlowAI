@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from .permissions import RolePermissionRequiredMixin
 from .integrations import inventory_stock_many
+from eventing.models import enqueue_event
 from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
 from .serializers import PurchaseOrderSerializer
 
@@ -104,7 +105,8 @@ class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
             if not order.items.exists():
                 raise ValidationError({"items": "Cannot submit an empty purchase order."})
             order.status = PurchaseOrder.Status.SUBMITTED
-            order.save( update_fields=["status", "updated_at"])
+            order.save(update_fields=["status", "updated_at"])
+            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.submitted",payload={"company_id":order.company_id,"order_id":order.pk,"status":order.status})
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -125,7 +127,8 @@ class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
             order.status = PurchaseOrder.Status.APPROVED
             order.approved_by = request.user.id
             order.approved_at = timezone.now()
-            order.save( update_fields=["status", "approved_by", "approved_at", "updated_at"])
+            order.save(update_fields=["status", "approved_by", "approved_at", "updated_at"])
+            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.approved",payload={"company_id":order.company_id,"order_id":order.pk,"status":order.status})
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -153,7 +156,8 @@ class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
                     "status": "Only draft, submitted, or approved orders with no receipts can be cancelled."
                 })
             order.status = PurchaseOrder.Status.CANCELLED
-            order.save( update_fields=["status", "updated_at"])
+            order.save(update_fields=["status", "updated_at"])
+            enqueue_event(aggregate_type="PurchaseOrder",aggregate_id=order.pk,event_type="purchases.order.cancelled",payload={"company_id":order.company_id,"order_id":order.pk,"status":order.status})
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -305,6 +309,8 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                 )
                 for line, quantity in receipt_lines
             ])
+
+            enqueue_event(aggregate_type="GoodsReceipt",aggregate_id=receipt.pk,event_type="purchases.goods_receipt.completed",payload={"company_id":company_id,"order_id":order.pk,"receipt_id":receipt.pk,"warehouse_id":receipt.warehouse_id,"items":stock_items})
 
             for line, quantity in receipt_lines:
                 line.received_quantity += quantity
@@ -469,6 +475,8 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 for item, quantity in return_lines
             ])
 
+            enqueue_event(aggregate_type="SupplierReturn",aggregate_id=supplier_return.pk,event_type="purchases.supplier_return.requested",payload={"company_id":company_id,"order_id":order.pk,"return_id":supplier_return.pk,"status":supplier_return.status})
+
         supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
         return Response(self._return_data(supplier_return), status=status.HTTP_201_CREATED)
 
@@ -536,7 +544,8 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
             supplier_return.status = SupplierReturn.Status.COMPLETED
             supplier_return.approved_by = request.user.id
             supplier_return.approved_at = timezone.now()
-            supplier_return.save( update_fields=["status", "approved_by", "approved_at"])
+            supplier_return.save(update_fields=["status", "approved_by", "approved_at"])
+            enqueue_event(aggregate_type="SupplierReturn",aggregate_id=supplier_return.pk,event_type="purchases.supplier_return.completed",payload={"company_id":supplier_return.company_id,"order_id":supplier_return.order_id,"return_id":supplier_return.pk,"status":supplier_return.status})
             supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
             return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=status.HTTP_200_OK)
 
