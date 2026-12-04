@@ -17,7 +17,7 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory, Sales and Purchases; imports are opt-in and do not run automatically.
 
 ## Still in the monolith
-AI and legacy Excel report exports remain in the monolith. Sales, Purchases and Inventory share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. The Reporting Service has a durable queue and idempotent Inbox consumer with event-fact read models for invoice issuance/payments/voids, stock movements, purchase submissions/receipts and supplier return requests. These projections are eventually consistent; current inventory output is movement-based rather than a live balance/valuation, and purchase financial totals are not yet projected. Bounded retry/dead-letter policies, replay/reconciliation, full Saga orchestration/compensation and frontend cutover remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
+AI and legacy Excel report exports remain in the monolith. Sales, Purchases and Inventory share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. The Reporting Service has a durable queue and idempotent Inbox consumer with event-fact read models for invoice issuance/payments/voids, stock movements, purchase submissions/receipts and supplier return requests. These projections are eventually consistent; current inventory output is movement-based rather than a live balance/valuation, and purchase financial totals are not yet projected. Sales order confirmation/cancellation now persist SagaExecution and SagaStep records in the Sales-owned database, use lease-based execution, bounded exponential retry and idempotent Inventory stock mutation/compensation. Purchases goods-receipt/supplier-return workflows still need durable Saga orchestration. Reporting projections, operator replay/reconciliation, deployment-level failure tests and frontend cutover remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
 
 ## Target ownership
 | Service | Owns | Must not own |
@@ -43,7 +43,7 @@ AI and legacy Excel report exports remain in the monolith. Sales, Purchases and 
 2. Catalog ownership and downstream API/event integration.
 3. CRM ownership and downstream API/event integration.
 4. Inventory ownership with preserved stock locking/idempotency and protected Catalog validation.
-5. Sales ownership with durable Saga/outbox/inbox workflows, followed by durable distributed workflows and cross-domain integration.
+5. Sales ownership with durable Saga/outbox/inbox workflows, followed by Purchases Saga adoption and cross-domain integration.
 6. AI extraction if its lifecycle and operational boundaries justify a separate service.
 7. Complete reporting projections, exports, replay/reconciliation and distributed workflow recovery.
 8. Gateway cutover, reconciliation, then retire legacy modules only after verified migration.
