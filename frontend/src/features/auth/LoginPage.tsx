@@ -4,6 +4,7 @@ import { Boxes, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import axios from "axios";
+import { LanguageSwitcher } from "../../lib/i18n";
 
 export default function LoginPage() {
   const { signIn, status } = useAuth();
@@ -34,7 +35,8 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+    <main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+      <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
       <section className="w-full max-w-md">
         <div className="mb-8 flex items-center justify-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white"><Boxes size={25} /></div>
