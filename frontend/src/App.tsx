@@ -21,6 +21,9 @@ import { erpApi } from "./lib/erpApi";
 import { queryKeys } from "./lib/queryKeys";
 import { useAuth } from "./features/auth/AuthContext";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
+import SettingsPage from "./features/settings/SettingsPage";
+import HelpPage from "./features/help/HelpPage";
+import { LanguageSwitcher, useLanguage } from "./lib/i18n";
 
 const LoginPage = lazy(() => import("./features/auth/LoginPage"));
 const ProductsPage = lazy(() => import("./features/catalog/ProductsPage"));
@@ -64,15 +67,15 @@ function PageLoader() {
 }
 
 const navigation = [
-  { label: "Overview", to: "/", icon: LayoutDashboard },
-  { label: "Products", to: "/products", icon: Package },
-  { label: "Inventory", to: "/inventory", icon: Boxes },
-  { label: "Warehouses", to: "/warehouses", icon: Warehouse },
-  { label: "Customers", to: "/customers", icon: Users },
-  { label: "Suppliers", to: "/suppliers", icon: Truck },
-  { label: "Sales", to: "/sales", icon: ShoppingCart },
-  { label: "Purchases", to: "/purchases", icon: ShoppingBag },
-  { label: "Invoices & Payments", to: "/payments", icon: CreditCard },
+  { key: "overview", to: "/", icon: LayoutDashboard },
+  { key: "products", to: "/products", icon: Package },
+  { key: "inventory", to: "/inventory", icon: Boxes },
+  { key: "warehouses", to: "/warehouses", icon: Warehouse },
+  { key: "customers", to: "/customers", icon: Users },
+  { key: "suppliers", to: "/suppliers", icon: Truck },
+  { key: "sales", to: "/sales", icon: ShoppingCart },
+  { key: "purchases", to: "/purchases", icon: ShoppingBag },
+  { key: "payments", to: "/payments", icon: CreditCard },
 ];
 
 interface DashboardData {
@@ -112,6 +115,7 @@ function Overview() {
 
 function DashboardLayout() {
   const { user, signOut } = useAuth();
+  const { t } = useLanguage();
   const displayName = user?.full_name?.trim() || user?.email || "Workspace user";
   const initials = displayName
     .split(/[\s@._-]+/)
@@ -130,16 +134,16 @@ function DashboardLayout() {
         <div className="px-4 pt-6">
           <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Workspace</p>
           <nav className="mt-3 space-y-1">
-            {navigation.map(({ label, to, icon: Icon }) => (
+            {navigation.map(({ key, to, icon: Icon }) => (
               <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}>
-                <Icon size={18} /><span>{label}</span>
+                <Icon size={18} /><span>{t(key)}</span>
               </NavLink>
             ))}
           </nav>
         </div>
         <div className="mt-auto space-y-1 border-t border-slate-100 p-4">
-          <button type="button" disabled title="Settings are not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><Settings2 size={18} />Settings · soon</button>
-          <button type="button" disabled title="Help center is not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><CircleHelp size={18} />Help center · soon</button>
+          <NavLink to="/settings" className={({isActive}) => `nav-link ${isActive ? "nav-link-active" : ""}`}><Settings2 size={18}/>{t("settings")}</NavLink>
+          <NavLink to="/help" className={({isActive}) => `nav-link ${isActive ? "nav-link-active" : ""}`}><CircleHelp size={18}/>{t("help")}</NavLink>
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">{initials || "U"}</div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{displayName}</p><p className="truncate text-xs text-slate-400">{user?.email}</p></div>
@@ -152,14 +156,14 @@ function DashboardLayout() {
         <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white lg:hidden"><Boxes size={19} /></div><div><p className="text-sm font-semibold text-slate-900">My workspace</p><p className="text-xs text-slate-400">Business overview</p></div></div>
           <div className="flex items-center gap-2 sm:gap-4">
-            
+            <LanguageSwitcher />
             <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700">{initials || "U"}</button>
           </div>
         </header>
         <nav aria-label="Mobile workspace navigation" className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden">
           {navigation.map(({ label, to, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50"}`}>
-              <Icon size={15} /><span>{label}</span>
+              <Icon size={15} /><span>{t(key)}</span>
             </NavLink>
           ))}
         </nav>
@@ -175,6 +179,8 @@ function DashboardLayout() {
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
             <Route path="/payments" element={<InvoicesPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/help" element={<HelpPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
