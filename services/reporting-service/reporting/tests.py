@@ -5,6 +5,7 @@ from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -352,3 +353,127 @@ class ReportingTenantIsolationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["order_count"], 0)
         self.assertEqual(response.data["ordered_totals_by_currency"], [])
+
+
+class ReportingArchiveWorkerTests(TestCase):
+    @override_settings(
+        RABBITMQ_URL="amqp://guest:guest@localhost:5672/%2F",
+        EVENT_EXCHANGE="stockflow.events",
+    )
+    def test_archive_worker_persists_event_before_acknowledging_delivery(self):
+        class FakeChannel:
+            def __init__(self):
+                self.callback = None
+                self.acknowledged = []
+
+            def exchange_declare(self, **kwargs):
+                pass
+
+            def queue_declare(self, **kwargs):
+                pass
+
+            def queue_bind(self, **kwargs):
+                pass
+
+            def confirm_delivery(self):
+                pass
+
+            def basic_qos(self, **kwargs):
+                pass
+
+            def basic_consume(self, queue, on_message_callback):
+                self.callback = on_message_callback
+
+            def start_consuming(self):
+                method = SimpleNamespace(delivery_tag=17)
+                properties = SimpleNamespace(message_id="archive-test")
+                envelope = {
+                    "event_id": str(uuid4()),
+                    "event_type": "sales.invoice.issued",
+                    "occurred_at": "2026-12-04T10:00:00+00:00",
+                    "payload": {"company_id": 41, "invoice_id": 7},
+                }
+                self.callback(self, method, properties, json.dumps(envelope).encode())
+                self.envelope = envelope
+                raise KeyboardInterrupt
+
+            def basic_ack(self, delivery_tag):
+                self.acknowledged.append(delivery_tag)
+
+            def basic_nack(self, **kwargs):
+                raise AssertionError("A successfully persisted event must not be requeued")
+
+        channel = FakeChannel()
+        connection = SimpleNamespace(
+            channel=lambda: channel,
+            is_open=True,
+            close=lambda: None,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "events.jsonl"
+            with patch("eventing.management.commands.archive_events.pika.BlockingConnection", return_value=connection):
+                call_command("archive_events", "--path", str(archive), stdout=StringIO())
+
+            self.assertEqual(channel.acknowledged, [17])
+            records = [json.loads(line) for line in archive.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(records, [channel.envelope])
+
+    @override_settings(
+        RABBITMQ_URL="amqp://guest:guest@localhost:5672/%2F",
+        EVENT_EXCHANGE="stockflow.events",
+    )
+    def test_archive_worker_retains_malformed_delivery_separately(self):
+        class FakeChannel:
+            def __init__(self):
+                self.callback = None
+                self.acknowledged = []
+
+            def exchange_declare(self, **kwargs):
+                pass
+
+            def queue_declare(self, **kwargs):
+                pass
+
+            def queue_bind(self, **kwargs):
+                pass
+
+            def confirm_delivery(self):
+                pass
+
+            def basic_qos(self, **kwargs):
+                pass
+
+            def basic_consume(self, queue, on_message_callback):
+                self.callback = on_message_callback
+
+            def start_consuming(self):
+                self.callback(
+                    self,
+                    SimpleNamespace(delivery_tag=18),
+                    SimpleNamespace(message_id="malformed"),
+                    b"not-json",
+                )
+                raise KeyboardInterrupt
+
+            def basic_ack(self, delivery_tag):
+                self.acknowledged.append(delivery_tag)
+
+            def basic_nack(self, **kwargs):
+                raise AssertionError("Malformed event was durably retained")
+
+        channel = FakeChannel()
+        connection = SimpleNamespace(
+            channel=lambda: channel,
+            is_open=True,
+            close=lambda: None,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "events.jsonl"
+            invalid_archive = archive.with_suffix(".jsonl.invalid.jsonl")
+            with patch("eventing.management.commands.archive_events.pika.BlockingConnection", return_value=connection):
+                call_command("archive_events", "--path", str(archive), stdout=StringIO())
+
+            self.assertEqual(channel.acknowledged, [18])
+            record = json.loads(invalid_archive.read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(record["message_id"], "malformed")
+            self.assertEqual(record["raw_base64"], "bm90LWpzb24=")
