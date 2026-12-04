@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from accounts.models import Company, Permission, Role, RolePermission, User, UserRole
+from accounts.management.commands.sync_permission_codes import PERMISSIONS
 
 
 class Command(BaseCommand):
@@ -39,13 +40,16 @@ class Command(BaseCommand):
                 name=name, defaults={"description": description}
             )
 
-        manage_users, _ = Permission.objects.get_or_create(
-            code="MANAGE_USERS",
-            defaults={"description": "Create, list and manage company users."},
-        )
-        RolePermission.objects.get_or_create(
-            role=roles["ADMIN"], permission=manage_users
-        )
+        # Keep the local ADMIN account usable across every extracted service.
+        # Synchronize definitions and grant the full catalog only to ADMIN;
+        # MANAGER and EMPLOYEE retain their intentionally restricted access.
+        for code, description in PERMISSIONS.items():
+            permission, _ = Permission.objects.get_or_create(
+                code=code, defaults={"description": description}
+            )
+            RolePermission.objects.get_or_create(
+                role=roles["ADMIN"], permission=permission
+            )
 
         accounts = [
             ("admin.test@stockflow.local", "StockFlow Test Admin", "ADMIN", True),
