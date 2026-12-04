@@ -33,7 +33,7 @@ The Vite development proxy forwards `/api/*` to Django at `http://127.0.0.1:8000
 
 Expected endpoints:
 - `POST /api/auth/login/`
-- `GET /api/auth/protected/`
+- `GET /api/auth/me/`
 - `POST /api/auth/logout/`
 
 ## 3. Product catalogue test
