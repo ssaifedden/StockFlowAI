@@ -147,7 +147,7 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
         items = validated_data.pop("items", None)
         requested_discount = validated_data.pop("discount", None)
         from django.db import transaction
-        with transaction.atomic()
+        with transaction.atomic():
             order = PurchaseOrder.objects.select_for_update().get(
                 pk=instance.pk, company_id=self.context["company_id"]
             )
