@@ -14,3 +14,13 @@ docker compose -f infra/docker-compose.microservices.yml exec purchases-service 
 ```
 
 The importer preserves IDs for purchase orders, lines, goods receipts, receipt lines, supplier returns and return lines. Keep `/api/purchases/` on the legacy monolith until import reconciliation and distributed retry/recovery workflows are verified. No production cutover is automatic.
+
+## Import reconciliation
+
+After import, run the read-only row-level comparison:
+
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec purchases-service python manage.py audit_legacy_purchases
+```
+
+This compares all concrete fields for purchase orders, lines, goods receipts, receipt lines, supplier returns and return lines. Keep the legacy route active if any row differs.
