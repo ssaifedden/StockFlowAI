@@ -1,0 +1,24 @@
+import os
+from pathlib import Path
+BASE_DIR=Path(__file__).resolve().parent.parent
+SECRET_KEY=os.getenv("DJANGO_SECRET_KEY")
+if not SECRET_KEY: raise RuntimeError("DJANGO_SECRET_KEY must be configured")
+DEBUG=os.getenv("DJANGO_DEBUG","false").lower()=="true"
+ALLOWED_HOSTS=[x.strip() for x in os.getenv("DJANGO_ALLOWED_HOSTS","localhost,127.0.0.1,sales-service").split(",") if x.strip()]
+INSTALLED_APPS=["django.contrib.contenttypes","django.contrib.auth","rest_framework","sales"]
+MIDDLEWARE=["django.middleware.security.SecurityMiddleware","django.middleware.common.CommonMiddleware"]
+ROOT_URLCONF="sales_service.urls"
+WSGI_APPLICATION="sales_service.wsgi.application"
+DATABASES={"default":{"ENGINE":"django.db.backends.postgresql","NAME":os.getenv("SALES_DB_NAME","stockflow_sales"),"USER":os.getenv("SALES_DB_USER","stockflow_sales"),"PASSWORD":os.getenv("SALES_DB_PASSWORD",""),"HOST":os.getenv("SALES_DB_HOST","localhost"),"PORT":os.getenv("SALES_DB_PORT","5432"),"CONN_MAX_AGE":60}}
+if os.getenv("LEGACY_SALES_DB_NAME"):
+ DATABASES["legacy_sales"]={"ENGINE":"django.db.backends.postgresql","NAME":os.getenv("LEGACY_SALES_DB_NAME"),"USER":os.getenv("LEGACY_SALES_DB_USER",""),"PASSWORD":os.getenv("LEGACY_SALES_DB_PASSWORD",""),"HOST":os.getenv("LEGACY_SALES_DB_HOST","host.docker.internal"),"PORT":os.getenv("LEGACY_SALES_DB_PORT","5432"),"CONN_MAX_AGE":0,"OPTIONS":{"options":"-c default_transaction_read_only=on"}}
+DEFAULT_AUTO_FIELD="django.db.models.BigAutoField"
+USE_TZ=True
+TIME_ZONE="UTC"
+REST_FRAMEWORK={"DEFAULT_AUTHENTICATION_CLASSES":["sales.authentication.AuthServiceAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_RENDERER_CLASSES":["rest_framework.renderers.JSONRenderer"]}
+AUTH_SERVICE_URL=os.getenv("AUTH_SERVICE_URL","http://auth-service:8000").rstrip("/")
+AUTH_SERVICE_SHARED_SECRET=os.getenv("AUTH_SERVICE_SHARED_SECRET","")
+CATALOG_SERVICE_URL=os.getenv("CATALOG_SERVICE_URL","http://catalog-service:8000").rstrip("/")
+CRM_SERVICE_URL=os.getenv("CRM_SERVICE_URL","http://crm-service:8000").rstrip("/")
+INVENTORY_SERVICE_URL=os.getenv("INVENTORY_SERVICE_URL","http://inventory-service:8000").rstrip("/")
+SERVICE_SHARED_SECRET=os.getenv("SERVICE_SHARED_SECRET",AUTH_SERVICE_SHARED_SECRET)
