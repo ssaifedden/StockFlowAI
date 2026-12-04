@@ -1,6 +1,6 @@
 # Frontend integration test plan
 
-This checklist validates the React frontend against the local Django REST API. Run it with a non-production company account and test data.
+This checklist validates the React frontend against the extracted StockFlowAI microservices through the API Gateway. Use a non-production company account and isolated test data. The gateway deliberately retains a legacy `/api/` fallback for routes not yet extracted; the core ERP paths below must resolve to their owning services.
 
 ## 1. Start the services
 
@@ -27,7 +27,7 @@ The Vite development proxy forwards `/api/*` to Django at `http://127.0.0.1:8000
 
 1. Open the login page and sign in with an existing active user.
 2. Confirm the browser navigates to the workspace.
-3. Refresh the page. The frontend should validate the stored token through `GET /api/auth/protected/`.
+3. Refresh the page. The frontend should validate the stored token through `GET /api/auth/me/`.
 4. Sign out and confirm the app returns to `/login`.
 5. Try an incorrect password and confirm a readable error appears without entering the workspace.
 
@@ -38,7 +38,7 @@ Expected endpoints:
 
 ## 3. Product catalogue test
 
-The Products page uses the existing company-scoped catalogue endpoints.
+The Products page uses the company-scoped Catalog Service through the gateway.
 
 1. Navigate to Products.
 2. Confirm products and active categories load.
