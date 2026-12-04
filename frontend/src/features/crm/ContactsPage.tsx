@@ -40,11 +40,11 @@ function errorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-export default function ContactsPage({
-  const { t } = useI18n(); kind }: { kind: ContactKind }) {
+export default function ContactsPage({ kind }: { kind: ContactKind }) {
+  const { t } = useI18n();
   const isCustomer = kind === "customers";
-  const title = isCustomer ? "Customers" : "Suppliers";
-  const singular = isCustomer ? "customer" : "supplier";
+  const title = isCustomer ? t("customers") : t("suppliers");
+  const singular = isCustomer ? t("customer") : t("supplier");
   const Icon = isCustomer ? Users : Truck;
   const client = useQueryClient();
   const [search, setSearch] = useState("");
