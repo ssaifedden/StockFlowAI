@@ -210,6 +210,24 @@ export default function ProductsPage() {
       setFormError("Create or activate a category before adding a product.");
       return;
     }
+    if (!payload.name || !payload.sku) {
+      setFormError("Product name and SKU are required.");
+      return;
+    }
+    const duplicateSku = products.some((product) =>
+      product.sku.trim().toLocaleLowerCase() === payload.sku.toLocaleLowerCase()
+      && product.id !== editingProduct?.id,
+    );
+    if (duplicateSku) {
+      setFormError("This SKU is already used by another product. Each product must have a unique SKU.");
+      return;
+    }
+    const purchasePrice = Number(payload.purchase_price);
+    const sellingPrice = Number(payload.selling_price);
+    if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || !Number.isFinite(sellingPrice) || sellingPrice < 0) {
+      setFormError("Purchase and selling prices must be valid non-negative amounts.");
+      return;
+    }
     saveMutation.mutate({ id: editingProduct?.id, payload });
   }
 
