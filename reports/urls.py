@@ -5,6 +5,7 @@ from .exports import (
     InventoryReportExcelExportAPIView,
     PurchasesReportExcelExportAPIView,
 )
+from .ai_forecasts import StockDemandForecastAPIView, SalesRevenueForecastAPIView
 from .views import (
     DashboardReportAPIView,
     SalesOverviewReportAPIView,
@@ -24,4 +25,6 @@ urlpatterns = [
     path("sales/top-products/", TopSellingProductsReportAPIView.as_view(), name="reports-sales-top-products"),
     path("inventory/summary/", InventorySummaryReportAPIView.as_view(), name="reports-inventory-summary"),
     path("purchases/summary/", PurchasesSummaryReportAPIView.as_view(), name="reports-purchases-summary"),
+    path("ai/stock-demand/", StockDemandForecastAPIView.as_view(), name="reports-ai-stock-demand"),
+    path("ai/sales-revenue/", SalesRevenueForecastAPIView.as_view(), name="reports-ai-sales-revenue"),
 ]
