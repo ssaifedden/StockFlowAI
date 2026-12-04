@@ -29,12 +29,15 @@ def process_delivery(body, handler=None):
 
     with transaction.atomic():
         try:
-            inbox = InboxEvent.objects.create(
-                event_id=event_id,
-                consumer=consumer_name,
-                event_type=envelope["event_type"],
-                payload=envelope["payload"],
-            )
+            # Isolate the uniqueness race in a savepoint so the outer
+            # projection transaction remains usable after a duplicate.
+            with transaction.atomic():
+                inbox = InboxEvent.objects.create(
+                    event_id=event_id,
+                    consumer=consumer_name,
+                    event_type=envelope["event_type"],
+                    payload=envelope["payload"],
+                )
         except IntegrityError:
             # A previously committed delivery is an acknowledged duplicate.
             return False
