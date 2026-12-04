@@ -84,7 +84,7 @@ class Permission(models.Model):
 class UserRole(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="role_assignments")
     role = models.ForeignKey(Role, on_delete=models.CASCADE, related_name="user_assignments")
-    assigned_at = models.DateTimeField(default=__import__("django.utils.timezone", fromlist=["now"]).now)
+    assigned_at = models.DateTimeField(null=True, blank=True, default=timezone.now)
 
     class Meta:
         db_table = "user_roles"
