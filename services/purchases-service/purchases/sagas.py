@@ -145,6 +145,10 @@ def execute_purchase_saga(idempotency_key):
             return saga
         if saga.status == SagaExecution.Status.FAILED:
             return saga
+        # Enforce backoff here as well as in the worker query so direct calls
+        # and duplicate workers cannot bypass a scheduled retry delay.
+        if saga.next_attempt_at and saga.next_attempt_at > now:
+            return saga
         if saga.lease_expires_at and saga.lease_expires_at > now:
             return saga
         saga.status = SagaExecution.Status.RUNNING
