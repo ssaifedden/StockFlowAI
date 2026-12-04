@@ -276,7 +276,7 @@ export default function ProductsPage() {
           </button>
         </div>
 
-        {productsQuery.isPending ? (
+        {productsQuery.isError ? <div role="alert" className="p-8 text-center text-sm text-rose-700">{errorMessage(productsQuery.error)}<div><button type="button" onClick={() => void productsQuery.refetch()} className="btn-secondary mt-3">Retry products</button></div></div> : productsQuery.isPending ? (
           <div className="flex min-h-56 items-center justify-center text-sm text-slate-500">Loading products…</div>
         ) : productsQuery.isError ? (
           <div className="flex min-h-56 flex-col items-center justify-center gap-3 p-6 text-center">
