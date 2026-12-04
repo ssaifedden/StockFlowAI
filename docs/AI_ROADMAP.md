@@ -171,7 +171,9 @@ An AI feature is not complete merely because a model returns output. It is compl
 ## 12. Current status
 
 - AI roadmap and proposed scope: documented.
-- AI service implementation: **not started**.
-- Model selection: **not finalized**.
-- Historical-data suitability: **not yet audited for AI use**.
-- AI frontend: **not implemented**.
+- Baseline stock demand endpoint: **implemented** at `GET /api/reports/ai/stock-demand/`. It uses confirmed sales-order quantities, active company products, active-warehouse stock balances, and a configurable calendar-day moving average. It returns explicit insufficient-history states and stock coverage estimates.
+- Baseline sales revenue endpoint: **implemented** at `GET /api/reports/ai/sales-revenue/`. It uses issued, partially paid, and paid non-void invoices with a configurable calendar-day moving average.
+- AI Insights frontend page: **implemented** at `/ai`, consuming both endpoints and displaying stock coverage/risk and revenue baseline results.
+- These endpoints are transparent statistical baselines, **not trained machine-learning models**. They do not yet model seasonality, supplier lead times, safety stock, promotions, or uncertainty.
+- Smart replenishment recommendations, model training/evaluation pipelines, a separately deployable FastAPI service, and the read-only Business Assistant: **not implemented yet**.
+- Historical-data suitability and forecast quality: **not yet audited or evaluated**. Do not treat forecasts as production-grade until the chronological evaluation and security/reliability work in this roadmap is completed.
