@@ -3,7 +3,8 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from accounts.models import Permission, User, UserRole
+from accounts.models import Permission, RolePermission, User, UserRole
+from accounts.management.commands.sync_permission_codes import PERMISSIONS
 
 
 class SeedTestUsersCommandTests(TestCase):
@@ -36,9 +37,14 @@ class SeedTestUsersCommandTests(TestCase):
             )
 
         admin = User.objects.get(email="admin.test@stockflow.local")
+        admin_permission_codes = set(
+            RolePermission.objects.filter(role__user_assignments__user=admin)
+            .values_list("permission__code", flat=True)
+        )
+        self.assertEqual(admin_permission_codes, set(PERMISSIONS))
         self.assertTrue(
             Permission.objects.filter(
-                code="MANAGE_USERS",
+                code="VIEW_PRODUCTS",
                 role_assignments__role__user_assignments__user=admin,
             ).exists()
         )
