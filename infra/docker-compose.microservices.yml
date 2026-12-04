@@ -309,6 +309,69 @@ services:
     restart: unless-stopped
 
 
+  reporting-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stockflow_reporting
+      POSTGRES_USER: stockflow_reporting
+      POSTGRES_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+    volumes: [reporting-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockflow_reporting -d stockflow_reporting"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  reporting-service:
+    build:
+      context: ..
+      dockerfile: services/reporting-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${REPORTING_DJANGO_SECRET_KEY:?Set REPORTING_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "reporting-service,localhost,127.0.0.1"
+      REPORTING_DB_NAME: stockflow_reporting
+      REPORTING_DB_USER: stockflow_reporting
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      REPORTING_DB_HOST: reporting-db
+      REPORTING_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+    depends_on:
+      reporting-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn reporting_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  reporting-event-consumer:
+    build: {context: .., dockerfile: services/reporting-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${REPORTING_DJANGO_SECRET_KEY:?Set REPORTING_DJANGO_SECRET_KEY}
+      REPORTING_DB_NAME: stockflow_reporting
+      REPORTING_DB_USER: stockflow_reporting
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      REPORTING_DB_HOST: reporting-db
+      REPORTING_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+      EVENT_QUEUE: stockflow.reporting
+      EVENT_CONSUMER_NAME: reporting-projections-v1
+      EVENT_ROUTING_KEYS: "sales.#,purchases.#,inventory.#"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+    depends_on:
+      reporting-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py consume_events
+    restart: unless-stopped
+
+
   sales-outbox-worker:
     build: {context: .., dockerfile: services/sales-service/Dockerfile}
     environment:
@@ -382,3 +445,4 @@ volumes:
   inventory-db-data:
   sales-db-data:
   purchases-db-data:
+  reporting-db-data:
