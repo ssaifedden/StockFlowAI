@@ -5,7 +5,7 @@ SECRET_KEY=os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY: raise RuntimeError("DJANGO_SECRET_KEY must be configured")
 DEBUG=os.getenv("DJANGO_DEBUG","false").lower()=="true"
 ALLOWED_HOSTS=[x.strip() for x in os.getenv("DJANGO_ALLOWED_HOSTS","localhost,127.0.0.1,purchases-service").split(",") if x.strip()]
-INSTALLED_APPS=["django.contrib.contenttypes","django.contrib.auth","rest_framework","purchases"]
+INSTALLED_APPS=["django.contrib.contenttypes","django.contrib.auth","rest_framework","purchases","eventing"]
 MIDDLEWARE=["django.middleware.security.SecurityMiddleware","django.middleware.common.CommonMiddleware"]
 ROOT_URLCONF="purchases_service.urls"
 WSGI_APPLICATION="purchases_service.wsgi.application"
@@ -26,3 +26,6 @@ SERVICE_SHARED_SECRET=os.getenv("SERVICE_SHARED_SECRET",AUTH_SERVICE_SHARED_SECR
 SUPPLIER_SERVICE_URL=os.getenv("CRM_SERVICE_URL","http://crm-service:8000").rstrip("/")
 INVENTORY_SERVICE_URL=os.getenv("INVENTORY_SERVICE_URL","http://inventory-service:8000").rstrip("/")
 SERVICE_SHARED_SECRET=os.getenv("SERVICE_SHARED_SECRET",AUTH_SERVICE_SHARED_SECRET)
+
+RABBITMQ_URL=os.getenv("RABBITMQ_URL","amqp://guest:guest@rabbitmq:5672/%2F")
+EVENT_EXCHANGE=os.getenv("EVENT_EXCHANGE","stockflow.events")
