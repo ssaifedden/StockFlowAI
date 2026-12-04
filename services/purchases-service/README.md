@@ -24,3 +24,10 @@ docker compose -f infra/docker-compose.microservices.yml exec purchases-service 
 ```
 
 This compares all concrete fields for purchase orders, lines, goods receipts, receipt lines, supplier returns and return lines. Keep the legacy route active if any row differs.
+
+
+## Durable Inventory workflows
+
+Goods receipt and supplier-return approval now create a durable Purchases Saga in the same local transaction as the pending aggregate state. The Saga invokes Inventory with a stable idempotency key, records its Inventory step, and only then marks the receipt/return complete and emits the completion event. Transient failures remain pending with exponential retry scheduling; the reconciler resumes due or lease-expired executions.
+
+The `purchases-saga-reconciler` worker runs `python manage.py process_purchase_sagas --loop`. A request may return HTTP 202 while Inventory is unavailable; clients should refresh the receipt/return resource to observe its final state. No distributed transaction is assumed.
