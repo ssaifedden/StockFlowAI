@@ -278,12 +278,7 @@ export default function ProductsPage() {
 
         {productsQuery.isError ? <div role="alert" className="p-8 text-center text-sm text-rose-700">{errorMessage(productsQuery.error)}<div><button type="button" onClick={() => void productsQuery.refetch()} className="btn-secondary mt-3">Retry products</button></div></div> : productsQuery.isPending ? (
           <div className="flex min-h-56 items-center justify-center text-sm text-slate-500">Loading products…</div>
-        ) : productsQuery.isError ? (
-          <div className="flex min-h-56 flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-sm text-rose-600">{errorMessage(productsQuery.error)}</p>
-            <button type="button" onClick={() => void productsQuery.refetch()} className="btn-secondary">Try again</button>
-          </div>
-        ) : filteredProducts.length === 0 ? (
+        ) :         ) : filteredProducts.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center p-8 text-center">
             <div className="rounded-2xl bg-brand-50 p-4 text-brand-600"><PackagePlus size={25} /></div>
             <h2 className="mt-4 font-semibold text-slate-900">{products.length === 0 ? "Your catalogue is empty" : "No matching products"}</h2>
