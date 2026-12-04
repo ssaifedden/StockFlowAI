@@ -1,13 +1,14 @@
 # Microservices local infrastructure
 
-The migration harness currently runs eight containers:
+The migration harness currently runs eleven containers:
 - `auth-db` and `auth-service`: independently owned identity database and Auth API.
 - `catalog-db` and `catalog-service`: independently owned product/category database and Catalog API.
 - `crm-db` and `crm-service`: independent customer/supplier database and CRM API.
 - `inventory-db` and `inventory-service`: isolated stock ledger, warehouses, movements, transfers and count API.
+- `sales-db` and `sales-service`: isolated sales orders, invoices, payments and stock orchestration API.
 - `api-gateway`: public API entry point.
 
-The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration; CRM, Inventory, Sales, Purchases, Reporting and AI are not extracted yet.
+The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service and `/api/sales/*` to Sales Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration; Purchases, Reporting and AI remain in the monolith.
 
 ## Start
 
@@ -17,6 +18,9 @@ From repository root, set unique high-entropy values:
 - `AUTH_SERVICE_SHARED_SECRET`
 - `CATALOG_DB_PASSWORD`
 - `CATALOG_DJANGO_SECRET_KEY`
+- `CRM_DB_PASSWORD` and `CRM_DJANGO_SECRET_KEY`
+- `INVENTORY_DB_PASSWORD` and `INVENTORY_DJANGO_SECRET_KEY`
+- `SALES_DB_PASSWORD` and `SALES_DJANGO_SECRET_KEY`
 
 Then run:
 
@@ -59,6 +63,14 @@ docker compose -f infra/docker-compose.microservices.yml exec inventory-service 
 \`\`\`
 The importer copies warehouses, balances, operations, movements, transfers and stock counts while preserving IDs. Catalog validation is a private service-to-service endpoint and is blocked by the public gateway.
 
+### Sales
+Configure `LEGACY_SALES_DB_NAME/USER/PASSWORD/HOST/PORT` with a read-only account. Preview and explicitly import:
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec sales-service python manage.py import_legacy_sales --dry-run
+docker compose -f infra/docker-compose.microservices.yml exec sales-service python manage.py import_legacy_sales
+```
+The importer preserves sales order, line, invoice, invoice line, invoice sequence and payment IDs. Sales uses private internal contracts with Catalog, CRM and Inventory; those paths are blocked at the public gateway.
+
 ### Catalog
 Configure `LEGACY_CATALOG_DB_NAME/USER/PASSWORD/HOST/PORT` using a read-only account. Preview and then explicitly run:
 ```bash
@@ -67,6 +79,6 @@ docker compose -f infra/docker-compose.microservices.yml exec catalog-service py
 ```
 The importer preserves category/product IDs, SKU values and product/category relationships. It uses upsert-by-primary-key; back up both databases and review counts before the real import.
 
-Do not switch real traffic to either extracted service until import/reconciliation, downstream compatibility, and verification are complete. In particular, legacy Inventory/Sales/Purchases still rely on Catalog IDs and database-level assumptions; convert those dependencies to service APIs/events before full Catalog cutover.
+Do not switch real traffic to either extracted service until import/reconciliation, downstream compatibility, and verification are complete. In particular, legacy Purchases still relies on Catalog/CRM/Inventory assumptions and must be converted to service APIs/events before full cutover. Sales is extracted but must not be switched until its imports and cross-service stock saga behavior are reconciled and verified.
 
 This is a development migration harness, not a production topology. No service is allowed to query or write another service's database.
