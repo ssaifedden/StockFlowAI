@@ -16,7 +16,6 @@ export interface LoginResponse {
   user: AuthUser;
 }
 
-export interface ProtectedResponse {
-  message: string;
-  user: string;
+export interface SessionResponse extends AuthUser {
+  roles: string[];
 }
