@@ -5,6 +5,7 @@ This directory contains independently runnable domain services. Each extracted s
 ## Extracted services
 - `auth-service/` — owns companies, users, roles, permissions, token lifecycle and RBAC.
 - `catalog-service/` — owns categories and product master data, with its own PostgreSQL database and CRUD API. It authenticates principals through Auth Service introspection and enforces permission claims.
+- `crm-service/` — owns customers and suppliers, with its own PostgreSQL database, tenant-scoped APIs, and Auth Service permission validation.
 
 ## Planned extractions
 - `crm-service/`
