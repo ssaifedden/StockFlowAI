@@ -36,7 +36,13 @@ class SalesOverviewView(ProtectedReport):
     required_permission="VIEW_INVOICES"
     def get(self,request):
         start,end=date_range(request.query_params); rows=facts(request,["sales.invoice.issued","sales.invoice.voided"],start,end)
-        issued=list(rows.filter(event_type="sales.invoice.issued").values_list("payload",flat=True)); voided=set(rows.filter(event_type="sales.invoice.voided").values_list("payload__invoice_id",flat=True))
+        issued=list(rows.filter(event_type="sales.invoice.issued").values_list("payload",flat=True))
+        invoice_ids=[p.get("invoice_id") for p in issued if p.get("invoice_id") is not None]
+        voided=set(EventFact.objects.filter(
+            company_id=request.user.company_id,
+            event_type="sales.invoice.voided",
+            payload__invoice_id__in=invoice_ids,
+        ).values_list("payload__invoice_id",flat=True))
         issued=[p for p in issued if p.get("invoice_id") not in voided]
         total=sum((Decimal(p.get("total","0")) for p in issued),Decimal("0"));subtotal=sum((Decimal(p.get("subtotal","0")) for p in issued),Decimal("0"));discount=sum((Decimal(p.get("discount","0")) for p in issued),Decimal("0"));tax=sum((Decimal(p.get("tax_total","0")) for p in issued),Decimal("0"))
         invoice_ids={p.get("invoice_id") for p in issued}
@@ -51,7 +57,12 @@ class SalesTrendView(ProtectedReport):
         if period not in {"day","month"}:raise ValidationError({"period":"Choose day or month."})
         qs=facts(request,["sales.invoice.issued","sales.invoice.voided"],start,end)
         issued={p.get("invoice_id"):(occurred,p) for occurred,p in qs.filter(event_type="sales.invoice.issued").values_list("occurred_at","payload")}
-        voided=set(qs.filter(event_type="sales.invoice.voided").values_list("payload__invoice_id",flat=True))
+        invoice_ids=[invoice_id for invoice_id in issued if invoice_id is not None]
+        voided=set(EventFact.objects.filter(
+            company_id=request.user.company_id,
+            event_type="sales.invoice.voided",
+            payload__invoice_id__in=invoice_ids,
+        ).values_list("payload__invoice_id",flat=True))
         buckets={}
         for invoice_id,(occurred,payload) in issued.items():
             if invoice_id in voided:
@@ -70,9 +81,17 @@ class TopProductsView(ProtectedReport):
         try:limit=int(request.query_params.get("limit",10))
         except (TypeError,ValueError):raise ValidationError({"limit":"A valid integer is required."})
         if not 1<=limit<=50:raise ValidationError({"limit":"Must be between 1 and 50."})
-        payloads=facts(request,["sales.invoice.issued"],start,end).values_list("payload",flat=True)
+        payloads=list(facts(request,["sales.invoice.issued"],start,end).values_list("payload",flat=True))
+        invoice_ids=[p.get("invoice_id") for p in payloads if p.get("invoice_id") is not None]
+        voided=set(EventFact.objects.filter(
+            company_id=request.user.company_id,
+            event_type="sales.invoice.voided",
+            payload__invoice_id__in=invoice_ids,
+        ).values_list("payload__invoice_id",flat=True))
         products={}
         for p in payloads:
+            if p.get("invoice_id") in voided:
+                continue
             for item in p.get("items",[]):
                 key=(item.get("product_id"),item.get("product_name"),item.get("sku"))
                 current=products.setdefault(key,{"product_id":key[0],"product_name":key[1],"sku":key[2],"quantity_sold":Decimal("0"),"sales_total":Decimal("0")})
