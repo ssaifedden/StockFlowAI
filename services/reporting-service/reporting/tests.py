@@ -213,3 +213,43 @@ class ReportingArchiveImportTests(TestCase):
 
 
 
+
+
+class InventorySummaryDateRangeTests(TestCase):
+    def test_inventory_summary_respects_requested_date_range(self):
+        from datetime import datetime
+        from types import SimpleNamespace
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from django.utils import timezone
+        from reporting.views import InventorySummaryView
+
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="inventory.stock_in.completed",
+            company_id=41,
+            occurred_at=timezone.make_aware(datetime(2026, 12, 3, 12, 0, 0)),
+            payload={"product_id": 1, "quantity": "5"},
+        )
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="inventory.stock_in.completed",
+            company_id=41,
+            occurred_at=timezone.make_aware(datetime(2026, 12, 4, 12, 0, 0)),
+            payload={"product_id": 1, "quantity": "7"},
+        )
+        user = SimpleNamespace(
+            is_authenticated=True,
+            company_id=41,
+            permissions={"VIEW_STOCK"},
+        )
+        request = APIRequestFactory().get(
+            "/api/reports/inventory/summary/",
+            {"date_from": "2026-12-04", "date_to": "2026-12-04"},
+        )
+        force_authenticate(request, user=user)
+
+        response = InventorySummaryView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["units_received"], 7)
+        self.assertEqual(response.data["date_from"].isoformat(), "2026-12-04")
