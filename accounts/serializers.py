@@ -73,3 +73,34 @@ class CreateUserSerializer(serializers.Serializer):
         if not Role.objects.filter(name=value).exists():
             raise serializers.ValidationError("Invalid role.")
         return value
+
+
+class UpdateUserSerializer(serializers.Serializer):
+    full_name = serializers.CharField(
+        max_length=150,
+        required=False,
+        trim_whitespace=True,
+    )
+    is_active = serializers.BooleanField(required=False)
+    role = serializers.ChoiceField(
+        choices=["ADMIN", "MANAGER", "EMPLOYEE"],
+        required=False,
+    )
+
+    def validate_full_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Full name cannot be empty.")
+        return value
+
+    def validate_role(self, value):
+        if not Role.objects.filter(name__iexact=value).exists():
+            raise serializers.ValidationError("Invalid role.")
+        return value
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                "Provide at least one field to update."
+            )
+        return attrs
