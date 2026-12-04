@@ -15,7 +15,7 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory and Sales; imports are opt-in and do not run automatically.
 
 ## Still in the monolith
-Reporting and AI remain to be extracted. The extracted Sales workflow currently uses synchronous private REST calls and stable idempotency keys with pending order states; durable RabbitMQ/outbox/inbox Saga orchestration and compensation are still outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
+Reporting and AI remain to be extracted. Sales, Purchases and Inventory now share transactional Outbox/Inbox persistence and RabbitMQ topic publishing workers. Sales and Purchases emit key lifecycle/stock events inside their local transactions. Consumer bindings, event-fed reporting projections, retry/dead-letter policies and full Saga orchestration/compensation remain outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
 
 ## Target ownership
 | Service | Owns | Must not own |
