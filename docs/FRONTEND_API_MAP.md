@@ -11,6 +11,19 @@ This map was checked against the Django URL configuration and domain URL modules
 - Generic API service wrappers live in `frontend/src/lib/erpApi.ts`. Response types are caller-supplied generics until the matching serializer contract is modeled and validated.
 - List endpoints may have different pagination envelopes. Do not assume every list returns a bare array.
 
+
+## Authentication and user administration — `/api/auth/`
+
+| Method | Endpoint | Operation |
+|---|---|---|
+| POST | `login/` | Authenticate and issue a DRF token |
+| POST | `logout/` | Revoke the current token |
+| GET | `users/` | List users in the authenticated user's company, including their primary role |
+| POST | `users/create/` | Create a company-scoped user and assign one primary role |
+| PATCH | `users/{id}/` | Update a user's name, active status, or primary role |
+
+User administration requires `MANAGE_USERS`. Only an ADMIN may assign ADMIN/MANAGER roles or change the role/status of an existing ADMIN/MANAGER. Users cannot deactivate themselves or change their own role. Deactivation revokes existing DRF tokens. The user update endpoint scopes target lookups to the caller's company and returns 404 for users outside that company.
+
 ## Catalog — `/api/catalog/`
 
 | Method | Endpoint | Operation |
