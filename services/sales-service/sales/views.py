@@ -12,7 +12,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from .permissions import RolePermissionRequiredMixin
-from eventing.models import enqueue_event
+from eventing.models import enqueue_event, SagaExecution
+from .sagas import start_sales_order_saga, execute_sales_order_saga
 from .integrations import catalog_product, crm_customer, inventory_default_warehouse, inventory_stock_operation, inventory_stock_many
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
@@ -296,12 +297,29 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                         "status": f"Cannot cancel an order in {order.status} status."
                     })
 
-        if self.target_status == SalesOrder.Status.CONFIRMED:
-            order = self._confirm_order(order, company_id, request.user.id)
-        else:
-            order = self._cancel_order(order, company_id, request.user.id)
+            if order.status in {
+                SalesOrder.Status.CONFIRMATION_PENDING,
+                SalesOrder.Status.CANCELLATION_PENDING,
+            }:
+                action = "CONFIRM" if order.status == SalesOrder.Status.CONFIRMATION_PENDING else "CANCEL"
+                saga = start_sales_order_saga(
+                    order=order, company_id=company_id, user_id=request.user.id, action=action
+                )
 
-        return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
+        # The saga is committed before the remote Inventory call. If this API
+        # process dies or Inventory times out after committing, the durable
+        # saga worker resumes using the same Inventory idempotency key.
+        saga = execute_sales_order_saga(saga.pk)
+        order = SalesOrder.objects.get(pk=order.pk, company_id=company_id)
+        response_data = self.get_serializer(order).data
+        response_data["saga"] = {
+            "id": str(saga.saga_id),
+            "status": saga.status,
+            "attempts": saga.attempts,
+            "retry_at": saga.next_attempt_at,
+        }
+        response_status = status.HTTP_200_OK if saga.status == SagaExecution.Status.COMPLETED else status.HTTP_202_ACCEPTED
+        return Response(response_data, status=response_status)
 
 
 class SalesOrderConfirmAPIView(SalesOrderStatusAPIView):
