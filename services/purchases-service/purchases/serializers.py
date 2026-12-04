@@ -147,8 +147,8 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
         items = validated_data.pop("items", None)
         requested_discount = validated_data.pop("discount", None)
         from django.db import transaction
-        with transaction.atomic(using="purchases"):
-            order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+        with transaction.atomic()
+            order = PurchaseOrder.objects.select_for_update().get(
                 pk=instance.pk, company_id=self.context["company_id"]
             )
             if order.status != PurchaseOrder.Status.DRAFT:
@@ -163,8 +163,8 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                 setattr(order, key, value)
             for key, value in totals.items():
                 setattr(order, key, value)
-            order.save(using="purchases")
+            order.save()
             if "items" in self.initial_data:
-                order.items.using("purchases").all().delete()
-                PurchaseOrderItem.objects.using("purchases").bulk_create(self._line_instances(order, items))
+                order.items.all().delete()
+                PurchaseOrderItem.objects.bulk_create(self._line_instances(order, items))
         return order
