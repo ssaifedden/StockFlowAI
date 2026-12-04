@@ -140,6 +140,19 @@ def stock_in(
             reference=reference,
             notes=notes
         )
+        enqueue_event(
+            aggregate_type="StockMovement",
+            aggregate_id=movement.pk,
+            event_type="inventory.stock_in.completed",
+            payload={
+                "company_id": company_id,
+                "warehouse_id": warehouse.id,
+                "movement_id": movement.pk,
+                "product_id": product_id,
+                "quantity": format(quantity, ".3f"),
+                "reference": reference,
+            },
+        )
 
         return movement
 
@@ -219,6 +232,19 @@ def stock_out(
             reference=reference,
             notes=notes
         )
+        enqueue_event(
+            aggregate_type="StockMovement",
+            aggregate_id=movement.pk,
+            event_type="inventory.stock_out.completed",
+            payload={
+                "company_id": company_id,
+                "warehouse_id": warehouse.id,
+                "movement_id": movement.pk,
+                "product_id": product_id,
+                "quantity": format(quantity, ".3f"),
+                "reference": reference,
+            },
+        )
 
         return movement
 
@@ -294,6 +320,22 @@ def stock_adjustment(
             created_by=created_by,
             reference=reference,
             notes=notes
+        )
+        enqueue_event(
+            aggregate_type="StockMovement",
+            aggregate_id=movement.pk,
+            event_type="inventory.stock_adjustment.completed",
+            payload={
+                "company_id": company_id,
+                "warehouse_id": warehouse.id,
+                "movement_id": movement.pk,
+                "product_id": product_id,
+                "quantity": format(abs(difference), ".3f"),
+                "delta": format(difference, ".3f"),
+                "quantity_before": format(quantity_before, ".3f"),
+                "quantity_after": format(new_quantity, ".3f"),
+                "reference": reference,
+            },
         )
 
         return movement
