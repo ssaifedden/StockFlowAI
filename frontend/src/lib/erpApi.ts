@@ -122,7 +122,13 @@ export const erpApi = {
   },
 };
 
-export async function downloadReport(path: "sales" | "inventory" | "purchases"): Promise<Blob> {
-  const response = await api.get<Blob>(`/reports/exports/${path}.xlsx`, { responseType: "blob" });
+export async function downloadReport(
+  path: "sales" | "inventory" | "purchases",
+  params?: QueryParams,
+): Promise<Blob> {
+  const response = await api.get<Blob>(`/reports/exports/${path}.xlsx`, {
+    params: query(params),
+    responseType: "blob",
+  });
   return response.data;
 }
