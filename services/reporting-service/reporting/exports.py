@@ -76,22 +76,26 @@ class SalesExcelExportView(ReportExportBaseView):
             request, ["sales.invoice.issued", "sales.invoice.voided",
                       "sales.invoice.payment_recorded"]
         )
-        voided = {
-            event.payload.get("invoice_id") for event in events
-            if event.event_type == "sales.invoice.voided"
-        }
+        issued_events = [event for event in events if event.event_type == "sales.invoice.issued"]
+        invoice_ids = [event.payload.get("invoice_id") for event in issued_events
+                       if event.payload.get("invoice_id") is not None]
+        voided = set(EventFact.objects.filter(
+            company_id=request.user.company_id,
+            event_type="sales.invoice.voided",
+            payload__invoice_id__in=invoice_ids,
+        ).values_list("payload__invoice_id", flat=True))
         payments = {}
-        for event in events:
-            if event.event_type == "sales.invoice.payment_recorded":
-                payload = event.payload
-                invoice_id = payload.get("invoice_id")
-                payments[invoice_id] = payments.get(invoice_id, Decimal("0")) + Decimal(
-                    str(payload.get("amount", "0"))
-                )
+        for payload in EventFact.objects.filter(
+            company_id=request.user.company_id,
+            event_type="sales.invoice.payment_recorded",
+            payload__invoice_id__in=invoice_ids,
+        ).values_list("payload", flat=True):
+            invoice_id = payload.get("invoice_id")
+            payments[invoice_id] = payments.get(invoice_id, Decimal("0")) + Decimal(
+                str(payload.get("amount", "0"))
+            )
         rows = []
-        for event in events:
-            if event.event_type != "sales.invoice.issued":
-                continue
+        for event in issued_events:
             payload = event.payload
             if payload.get("invoice_id") in voided:
                 continue
@@ -123,14 +127,16 @@ class PurchasesExcelExportView(ReportExportBaseView):
         _start, _end, events = self._facts(
             request, ["purchases.order.submitted", "purchases.order.cancelled"]
         )
-        cancelled = {
-            event.payload.get("order_id") for event in events
-            if event.event_type == "purchases.order.cancelled"
-        }
+        submitted_events = [event for event in events if event.event_type == "purchases.order.submitted"]
+        order_ids = [event.payload.get("order_id") for event in submitted_events
+                     if event.payload.get("order_id") is not None]
+        cancelled = set(EventFact.objects.filter(
+            company_id=request.user.company_id,
+            event_type="purchases.order.cancelled",
+            payload__order_id__in=order_ids,
+        ).values_list("payload__order_id", flat=True))
         rows = []
-        for event in events:
-            if event.event_type != "purchases.order.submitted":
-                continue
+        for event in submitted_events:
             payload = event.payload
             if payload.get("order_id") in cancelled:
                 continue
