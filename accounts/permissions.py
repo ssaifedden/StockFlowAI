@@ -14,6 +14,12 @@ class HasRolePermission(BasePermission):
         if not required_permission:
             return False
 
+        # Tokens issued by the extracted Auth Service carry the authoritative
+        # permission catalogue. Legacy tokens continue to use the local RBAC tables.
+        auth_permissions = getattr(request.auth, "permissions", None)
+        if auth_permissions is not None:
+            return required_permission in auth_permissions
+
         return RolePermission.objects.filter(
             role__userrole__user=request.user,
             permission__code=required_permission,
