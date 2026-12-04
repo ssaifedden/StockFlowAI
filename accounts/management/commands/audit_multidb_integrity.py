@@ -40,6 +40,14 @@ class Command(BaseCommand):
     # (model, database alias, field containing the referenced ID,
     #  target model, target alias, path to source company ID or None)
     REFERENCES = (
+        # Inventory-internal references and warehouse tenant boundaries.
+        (StockMovement, "inventory", "operation_id", StockOperation, "inventory", "company_id"),
+        (StockTransfer, "inventory", "source_warehouse_id", Warehouse, "inventory", "company_id"),
+        (StockTransfer, "inventory", "destination_warehouse_id", Warehouse, "inventory", "company_id"),
+        (StockCount, "inventory", "warehouse_id", Warehouse, "inventory", "company_id"),
+        # Receipt and return line IDs are scalar cross-model references.
+        (GoodsReceiptItem, "purchases", "purchase_order_item_id", PurchaseOrderItem, "purchases", "receipt__company_id"),
+        (SupplierReturnItem, "purchases", "goods_receipt_item_id", GoodsReceiptItem, "purchases", "supplier_return__company_id"),
         (Product, "catalog", "category_id", Category, "catalog", "company_id"),
         (StockBalance, "inventory", "product_id", Product, "catalog", "company_id"),
         (StockMovement, "inventory", "product_id", Product, "catalog", "company_id"),
