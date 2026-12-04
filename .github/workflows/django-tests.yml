@@ -3,6 +3,7 @@ name: Django backend tests
 on:
   pull_request:
     branches:
+      - feat/frontend-workflow-polish
       - feat/sales-inventory-integration
       - feat/frontend-live-dashboard-v2
   push:
