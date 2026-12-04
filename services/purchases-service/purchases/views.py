@@ -1,9 +1,3 @@
-class HealthView(APIView):
-    authentication_classes=[]
-    permission_classes=[]
-    def get(self,request):
-        return Response({"service":"purchases-service","status":"ok"})
-
 from django.db import transaction
 from django.db.models import Sum
 from decimal import Decimal
@@ -19,6 +13,14 @@ from .permissions import RolePermissionRequiredMixin
 from .integrations import inventory_stock_many
 from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
 from .serializers import PurchaseOrderSerializer
+
+
+class HealthView(APIView):
+    authentication_classes=[]
+    permission_classes=[]
+    def get(self,request):
+        return Response({"service":"purchases-service","status":"ok"})
+
 
 
 class PurchaseOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
@@ -69,13 +71,13 @@ class PurchaseOrderDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveU
         return context
 
     def get_queryset(self):
-        return PurchaseOrder.objects.using("purchases").filter(
+        return PurchaseOrder.objects.filter(
             company_id=self.request.user.company_id
         ).prefetch_related("items")
 
     def perform_destroy(self, instance):
         with transaction.atomic():
-            order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+            order = PurchaseOrder.objects.select_for_update().get(
                 pk=instance.pk, company_id=self.request.user.company_id
             )
             if order.status != PurchaseOrder.Status.DRAFT:
@@ -87,9 +89,9 @@ class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_PURCHASES"}
 
     def post(self, request, pk):
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                order = PurchaseOrder.objects.select_for_update().get(
                     pk=pk, company_id=request.user.company_id
                 )
             except PurchaseOrder.DoesNotExist:
@@ -97,7 +99,7 @@ class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
                 raise NotFound("Purchase order not found.")
             if order.status != PurchaseOrder.Status.DRAFT:
                 raise ValidationError({"status": "Only draft orders can be submitted."})
-            if not order.items.using("purchases").exists():
+            if not order.items.exists():
                 raise ValidationError({"items": "Cannot submit an empty purchase order."})
             order.status = PurchaseOrder.Status.SUBMITTED
             order.save( update_fields=["status", "updated_at"])
@@ -108,9 +110,9 @@ class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "APPROVE_PURCHASES"}
 
     def post(self, request, pk):
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                order = PurchaseOrder.objects.select_for_update().get(
                     pk=pk, company_id=request.user.company_id
                 )
             except PurchaseOrder.DoesNotExist:
@@ -121,7 +123,7 @@ class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
             order.status = PurchaseOrder.Status.APPROVED
             order.approved_by = request.user.id
             order.approved_at = timezone.now()
-            order.save(using="purchases", update_fields=["status", "approved_by", "approved_at", "updated_at"])
+            order.save( update_fields=["status", "approved_by", "approved_at", "updated_at"])
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -130,9 +132,9 @@ class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_PURCHASES"}
 
     def post(self, request, pk):
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                order = PurchaseOrder.objects.select_for_update().get(
                     pk=pk, company_id=request.user.company_id
                 )
             except PurchaseOrder.DoesNotExist:
@@ -149,7 +151,7 @@ class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
                     "status": "Only draft, submitted, or approved orders with no receipts can be cancelled."
                 })
             order.status = PurchaseOrder.Status.CANCELLED
-            order.save(using="purchases", update_fields=["status", "updated_at"])
+            order.save( update_fields=["status", "updated_at"])
         return Response(PurchaseOrderSerializer(order).data, status=status.HTTP_200_OK)
 
 
@@ -179,12 +181,12 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
 
     def get(self, request, pk):
         company_id = request.user.company_id
-        if not PurchaseOrder.objects.using("purchases").filter(
+        if not PurchaseOrder.objects.filter(
             pk=pk, company_id=company_id
         ).exists():
             from rest_framework.exceptions import NotFound
             raise NotFound("Purchase order not found.")
-        receipts = GoodsReceipt.objects.using("purchases").filter(
+        receipts = GoodsReceipt.objects.filter(
             order_id=pk, company_id=company_id
         ).prefetch_related("items").order_by("-received_at")
         return Response([
@@ -199,9 +201,9 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
         key_digest = hashlib.sha256(payload["idempotency_key"].encode("utf-8")).hexdigest()
         inventory_key = f"purchase-receipt-{company_id}-{key_digest[:40]}"
 
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                order = PurchaseOrder.objects.select_for_update().get(
                     pk=pk, company_id=company_id
                 )
             except PurchaseOrder.DoesNotExist:
@@ -227,7 +229,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                 json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
 
-            previous = GoodsReceipt.objects.using("purchases").filter(
+            previous = GoodsReceipt.objects.filter(
                 company_id=company_id, idempotency_key=payload["idempotency_key"]
             ).prefetch_related("items").first()
             if previous:
@@ -247,7 +249,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
 
             order_items = {
                 line.pk: line
-                for line in PurchaseOrderItem.objects.using("purchases").select_for_update().filter(
+                for line in PurchaseOrderItem.objects.select_for_update().filter(
                     order_id=order.pk,
                     id__in=[row["purchase_order_item_id"] for row in request_lines],
                 )
@@ -283,7 +285,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
             except Exception as exc:
                 raise ValidationError({"inventory":str(exc)})
 
-            receipt = GoodsReceipt.objects.using("purchases").create(
+            receipt = GoodsReceipt.objects.create(
                 company_id=company_id,
                 order=order,
                 warehouse_id=payload["warehouse_id"],
@@ -291,7 +293,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                 request_hash=request_hash,
                 received_by=request.user.id,
             )
-            GoodsReceiptItem.objects.using("purchases").bulk_create([
+            GoodsReceiptItem.objects.bulk_create([
                 GoodsReceiptItem(
                     receipt=receipt,
                     purchase_order_item_id=line.pk,
@@ -304,16 +306,16 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
 
             for line, quantity in receipt_lines:
                 line.received_quantity += quantity
-                line.save(using="purchases", update_fields=["received_quantity"])
+                line.save( update_fields=["received_quantity"])
 
-            all_lines = list(order.items.using("purchases").all())
+            all_lines = list(order.items.all())
             if all(line.received_quantity == line.quantity for line in all_lines):
                 order.status = PurchaseOrder.Status.RECEIVED
             else:
                 order.status = PurchaseOrder.Status.PARTIALLY_RECEIVED
-            order.save(using="purchases", update_fields=["status", "updated_at"])
+            order.save( update_fields=["status", "updated_at"])
 
-        receipt = GoodsReceipt.objects.using("purchases").prefetch_related("items").get(pk=receipt.pk)
+        receipt = GoodsReceipt.objects.prefetch_related("items").get(pk=receipt.pk)
         return Response(self._receipt_data(receipt), status=status.HTTP_201_CREATED)
 
     @staticmethod
@@ -362,12 +364,12 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
 
     def get(self, request, pk):
         company_id = request.user.company_id
-        if not PurchaseOrder.objects.using("purchases").filter(
+        if not PurchaseOrder.objects.filter(
             pk=pk, company_id=company_id
         ).exists():
             from rest_framework.exceptions import NotFound
             raise NotFound("Purchase order not found.")
-        returns = SupplierReturn.objects.using("purchases").filter(
+        returns = SupplierReturn.objects.filter(
             order_id=pk, company_id=company_id
         ).prefetch_related("items").order_by("-created_at")
         return Response([
@@ -379,9 +381,9 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
         input_serializer.is_valid(raise_exception=True)
         payload = input_serializer.validated_data
         company_id = request.user.company_id
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                order = PurchaseOrder.objects.using("purchases").select_for_update().get(
+                order = PurchaseOrder.objects.select_for_update().get(
                     pk=pk, company_id=company_id
                 )
             except PurchaseOrder.DoesNotExist:
@@ -404,7 +406,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
 
-            previous = SupplierReturn.objects.using("purchases").filter(
+            previous = SupplierReturn.objects.filter(
                 company_id=company_id, idempotency_key=payload["idempotency_key"]
             ).prefetch_related("items").first()
             if previous:
@@ -414,7 +416,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
 
             receipt_items = {
                 item.pk: item
-                for item in GoodsReceiptItem.objects.using("purchases").select_for_update().filter(
+                for item in GoodsReceiptItem.objects.select_for_update().filter(
                     pk__in=[row["goods_receipt_item_id"] for row in rows],
                     receipt__company_id=company_id,
                     receipt__order_id=order.pk,
@@ -428,7 +430,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 receipt_item = receipt_items[row["goods_receipt_item_id"]]
                 if receipt_item.receipt.warehouse_id != payload["warehouse_id"]:
                     raise ValidationError({"warehouse_id": "Goods must be returned from the warehouse where they were received."})
-                already_reserved = SupplierReturnItem.objects.using("purchases").filter(
+                already_reserved = SupplierReturnItem.objects.filter(
                     goods_receipt_item_id=receipt_item.pk,
                     supplier_return__company_id=company_id,
                     supplier_return__status__in=[
@@ -443,7 +445,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                     })
                 return_lines.append((receipt_item, row["quantity"]))
 
-            supplier_return = SupplierReturn.objects.using("purchases").create(
+            supplier_return = SupplierReturn.objects.create(
                 company_id=company_id,
                 order=order,
                 warehouse_id=payload["warehouse_id"],
@@ -454,7 +456,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 status=SupplierReturn.Status.PENDING_APPROVAL,
                 created_by=request.user.id,
             )
-            SupplierReturnItem.objects.using("purchases").bulk_create([
+            SupplierReturnItem.objects.bulk_create([
                 SupplierReturnItem(
                     supplier_return=supplier_return,
                     goods_receipt_item_id=item.pk,
@@ -465,7 +467,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
                 for item, quantity in return_lines
             ])
 
-        supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+        supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
         return Response(self._return_data(supplier_return), status=status.HTTP_201_CREATED)
 
     @staticmethod
@@ -498,9 +500,9 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "APPROVE_PURCHASE_RETURNS"}
 
     def post(self, request, pk, return_id):
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                supplier_return = SupplierReturn.objects.using("purchases").select_for_update().get(
+                supplier_return = SupplierReturn.objects.select_for_update().get(
                     pk=return_id, order_id=pk, company_id=request.user.company_id
                 )
             except SupplierReturn.DoesNotExist:
@@ -509,12 +511,12 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
 
             if supplier_return.status == SupplierReturn.Status.COMPLETED:
                 return Response(PurchaseOrderSupplierReturnAPIView._return_data(
-                    SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+                    SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
                 ), status=status.HTTP_200_OK)
             if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
                 raise ValidationError({"status": "Only pending supplier returns can be approved."})
 
-            lines = list(supplier_return.items.using("purchases").all().order_by("product_id"))
+            lines = list(supplier_return.items.all().order_by("product_id"))
             quantities = {}
             for line in lines:
                 quantities[line.product_id] = quantities.get(line.product_id, Decimal("0.000")) + line.quantity
@@ -532,8 +534,8 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
             supplier_return.status = SupplierReturn.Status.COMPLETED
             supplier_return.approved_by = request.user.id
             supplier_return.approved_at = timezone.now()
-            supplier_return.save(using="purchases", update_fields=["status", "approved_by", "approved_at"])
-            supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(pk=supplier_return.pk)
+            supplier_return.save( update_fields=["status", "approved_by", "approved_at"])
+            supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
             return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=status.HTTP_200_OK)
 
 
@@ -542,9 +544,9 @@ class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "RETURN_PURCHASES"}
 
     def post(self, request, pk, return_id):
-        with transaction.atomic(using="purchases"):
+        with transaction.atomic():
             try:
-                supplier_return = SupplierReturn.objects.using("purchases").select_for_update().get(
+                supplier_return = SupplierReturn.objects.select_for_update().get(
                     pk=return_id,
                     order_id=pk,
                     company_id=request.user.company_id,
@@ -564,9 +566,9 @@ class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
                 })
 
             supplier_return.status = SupplierReturn.Status.CANCELLED
-            supplier_return.save(using="purchases", update_fields=["status"])
+            supplier_return.save( update_fields=["status"])
 
-        supplier_return = SupplierReturn.objects.using("purchases").prefetch_related("items").get(
+        supplier_return = SupplierReturn.objects.prefetch_related("items").get(
             pk=supplier_return.pk
         )
         return Response(
