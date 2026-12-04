@@ -1,6 +1,6 @@
 # Frontend API integration map
 
-This map was checked against the Django URL configuration and domain URL modules on `feat/frontend-foundation`. It records route paths, not a guarantee that every request is authorized for every role. Django remains authoritative for company scoping and permissions.
+This map is maintained against the extracted service URL configurations on `feat/microservices-migration-foundation`. It records route paths, not a guarantee that every request is authorized for every role. Django remains authoritative for company scoping and permissions.
 
 ## Shared rules
 
@@ -11,7 +11,7 @@ This map was checked against the Django URL configuration and domain URL modules
 - Generic API service wrappers live in `frontend/src/lib/erpApi.ts`. Response types are caller-supplied generics until the matching serializer contract is modeled and validated.
 - List endpoints may have different pagination envelopes. Do not assume every list returns a bare array.
 
-## Catalog — `/api/catalog/`
+## Authentication — `/api/auth/`\n\n| Method | Endpoint | Operation |\n|---|---|---|\n| POST | `login/` | Authenticate and issue a token |\n| GET | `me/` | Validate token and retrieve current identity |\n| POST | `logout/` | Revoke current token |\n\nThe frontend validates persisted sessions through `GET /api/auth/me/`. Do not use the legacy `/api/auth/protected/` route.\n\n## Catalog — `/api/catalog/`
 
 | Method | Endpoint | Operation |
 |---|---|---|
