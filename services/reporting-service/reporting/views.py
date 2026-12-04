@@ -83,14 +83,38 @@ class TopProductsView(ProtectedReport):
 class InventorySummaryView(ProtectedReport):
     required_permission="VIEW_STOCK"
     def get(self,request):
-        qs=facts(request,["inventory.stock_in.completed","inventory.stock_out.completed"])
-        units_in=Decimal("0");units_out=Decimal("0");products=set()
+        qs=facts(request,[
+            "inventory.stock_in.completed",
+            "inventory.stock_out.completed",
+            "inventory.stock_adjustment.completed",
+        ])
+        units_in=Decimal("0")
+        units_out=Decimal("0")
+        adjustment_net=Decimal("0")
+        products=set()
         for event_type,payload in qs.values_list("event_type","payload"):
-            for item in payload.get("items",[]):
-                qty=Decimal(item.get("quantity","0"));products.add(item.get("product_id"))
-                if event_type=="inventory.stock_in.completed":units_in+=qty
-                else:units_out+=qty
-        return Response({"units_received":units_in,"units_issued":units_out,"tracked_products":len(products),"projection":"eventually_consistent","note":"This event projection is movement-based; current stock balances and valuation are not yet represented."})
+            # Bulk stock operations carry an items array; single-item
+            # movements carry product_id and quantity at the top level.
+            items=payload.get("items") or [payload]
+            for item in items:
+                product_id=item.get("product_id")
+                if product_id is not None:
+                    products.add(product_id)
+                qty=Decimal(str(item.get("quantity","0")))
+                if event_type=="inventory.stock_in.completed":
+                    units_in+=qty
+                elif event_type=="inventory.stock_out.completed":
+                    units_out+=qty
+                else:
+                    adjustment_net+=Decimal(str(item.get("delta","0")))
+        return Response({
+            "units_received":units_in,
+            "units_issued":units_out,
+            "net_adjustment":adjustment_net,
+            "tracked_products":len(products),
+            "projection":"eventually_consistent",
+            "note":"Movement-based projection includes stock adjustments; current stock balances and valuation are not yet represented.",
+        })
 
 class PurchasesSummaryView(ProtectedReport):
     required_permission = "VIEW_PURCHASES"
