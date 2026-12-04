@@ -102,7 +102,7 @@ class WarehouseDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdat
         # Preserve warehouse history and stock references; deactivate instead
         # of deleting a warehouse that may have historical movements.
         instance.is_active = False
-        instance.save(using="inventory", update_fields=["is_active", "updated_at"])
+        instance.save(update_fields=["is_active", "updated_at"])
 
 
 class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
