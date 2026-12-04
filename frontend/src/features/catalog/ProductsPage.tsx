@@ -5,6 +5,7 @@ import axios from "axios";
 import { Archive, Edit3, PackagePlus, Plus, RefreshCw, Search, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
+import { useI18n } from "../../i18n/I18nProvider";
 
 interface Category {
   id: number;
@@ -90,6 +91,7 @@ function formatPrice(value: string): string {
 }
 
 export default function ProductsPage() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -227,9 +229,9 @@ export default function ProductsPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Catalogue management</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Products</h1>
-          <p className="mt-1 text-sm text-slate-500">Manage products, pricing, SKUs and categories.</p>
+          <p className="text-sm font-medium text-slate-500">{t("catalogueManagement")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("products")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("manageProducts")}</p>
         </div>
         <button type="button" onClick={openCreateForm} className="btn-primary gap-2">
           <Plus size={17} /> Add product
@@ -238,15 +240,15 @@ export default function ProductsPage() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Total products</p>
+          <p className="text-sm text-slate-500">{t("totalProducts")}</p>
           <p className="mt-2 text-2xl font-semibold text-slate-950">{products.length}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Active products</p>
+          <p className="text-sm text-slate-500">{t("activeProducts")}</p>
           <p className="mt-2 text-2xl font-semibold text-emerald-600">{activeCount}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Archived products</p>
+          <p className="text-sm text-slate-500">{t("archivedProducts")}</p>
           <p className="mt-2 text-2xl font-semibold text-slate-500">{archivedCount}</p>
         </article>
       </section>
@@ -263,40 +265,40 @@ export default function ProductsPage() {
             />
           </label>
           <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600">
-            <option value="all">All categories</option>
+            <option value="all">{t("allCategories")}</option>
             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600">
-            <option value="active">Active</option>
-            <option value="inactive">Archived</option>
-            <option value="all">All statuses</option>
+            <option value="active">{t("active")}</option>
+            <option value="inactive">{t("archived")}</option>
+            <option value="all">{t("allStatuses")}</option>
           </select>
           <button type="button" onClick={() => { void productsQuery.refetch(); void categoriesQuery.refetch(); }} aria-label="Refresh products" className="rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50">
             <RefreshCw size={17} />
           </button>
         </div>
 
-        {productsQuery.isError ? <div role="alert" className="p-8 text-center text-sm text-rose-700">{errorMessage(productsQuery.error)}<div><button type="button" onClick={() => void productsQuery.refetch()} className="btn-secondary mt-3">Retry products</button></div></div> : productsQuery.isPending ? (
-          <div className="flex min-h-56 items-center justify-center text-sm text-slate-500">Loading products…</div>
+        {productsQuery.isError ? <div role="alert" className="p-8 text-center text-sm text-rose-700">{errorMessage(productsQuery.error)}<div><button type="button" onClick={() => void productsQuery.refetch()} className="btn-secondary mt-3">{t("retryProducts")}</button></div></div> : productsQuery.isPending ? (
+          <div className="flex min-h-56 items-center justify-center text-sm text-slate-500">{t("loadingProducts")}</div>
         ) : filteredProducts.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center p-8 text-center">
             <div className="rounded-2xl bg-brand-50 p-4 text-brand-600"><PackagePlus size={25} /></div>
             <h2 className="mt-4 font-semibold text-slate-900">{products.length === 0 ? "Your catalogue is empty" : "No matching products"}</h2>
             <p className="mt-1 max-w-sm text-sm text-slate-500">{products.length === 0 ? "Add your first product to start managing your catalogue." : "Try changing your search or filters."}</p>
-            {products.length === 0 && <button type="button" onClick={openCreateForm} className="btn-primary mt-4">Add your first product</button>}
+            {products.length === 0 && <button type="button" onClick={openCreateForm} className="btn-primary mt-4">{t("addFirstProduct")}</button>}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Product</th>
-                  <th className="px-5 py-3 font-semibold">SKU</th>
-                  <th className="px-5 py-3 font-semibold">Category</th>
-                  <th className="px-5 py-3 font-semibold">Purchase price</th>
-                  <th className="px-5 py-3 font-semibold">Selling price</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
+                  <th className="px-5 py-3 font-semibold">{t("product")}</th>
+                  <th className="px-5 py-3 font-semibold">{t("sku")}</th>
+                  <th className="px-5 py-3 font-semibold">{t("category")}</th>
+                  <th className="px-5 py-3 font-semibold">{t("purchasePrice")}</th>
+                  <th className="px-5 py-3 font-semibold">{t("sellingPrice")}</th>
+                  <th className="px-5 py-3 font-semibold">{t("status")}</th>
+                  <th className="px-5 py-3 text-right font-semibold">{t("actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -333,7 +335,7 @@ export default function ProductsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsCategoryFormOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="category-form-title" className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <h2 id="category-form-title" className="font-semibold text-slate-950">Create category</h2>
+              <h2 id="category-form-title" className="font-semibold text-slate-950">{t("createCategory")}</h2>
               <button type="button" onClick={() => setIsCategoryFormOpen(false)} aria-label="Close category form" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
             </div>
             <form onSubmit={(event) => { event.preventDefault(); setCategoryError(""); categoryMutation.mutate(); }} className="space-y-4 p-6">
@@ -341,11 +343,11 @@ export default function ProductsPage() {
               <label className="block text-sm font-medium text-slate-700">Category name
                 <input required maxLength={150} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
               </label>
-              <label className="block text-sm font-medium text-slate-700">Description <span className="font-normal text-slate-400">(optional)</span>
+              <label className="block text-sm font-medium text-slate-700">Description <span className="font-normal text-slate-400">{t("optional")}</span>
                 <textarea rows={3} value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
               </label>
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => setIsCategoryFormOpen(false)} className="btn-secondary">Cancel</button>
+                <button type="button" onClick={() => setIsCategoryFormOpen(false)} className="btn-secondary">{t("cancel")}</button>
                 <button type="submit" disabled={categoryMutation.isPending} className="btn-primary disabled:opacity-60">{categoryMutation.isPending ? "Creating…" : "Create category"}</button>
               </div>
             </form>
@@ -359,7 +361,7 @@ export default function ProductsPage() {
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
                 <h2 id="product-form-title" className="font-semibold text-slate-950">{editingProduct ? "Edit product" : "Add product"}</h2>
-                <p className="mt-1 text-xs text-slate-500">Changes are saved to the company catalogue.</p>
+                <p className="mt-1 text-xs text-slate-500">{t("savedCatalogue")}</p>
               </div>
               <button type="button" onClick={() => setIsFormOpen(false)} aria-label="Close form" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
             </div>
@@ -376,11 +378,11 @@ export default function ProductsPage() {
                 </label>
                 <label className="text-sm font-medium text-slate-700">Category
                   <select required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100">
-                    <option value="">Select a category</option>
+                    <option value="">{t("selectCategory")}</option>
                     {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                   </select>
                 </label>
-                <label className="text-sm font-medium text-slate-700">Barcode <span className="font-normal text-slate-400">(optional)</span>
+                <label className="text-sm font-medium text-slate-700">Barcode <span className="font-normal text-slate-400">{t("optional")}</span>
                   <input maxLength={100} value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
                 </label>
                 <label className="text-sm font-medium text-slate-700">Unit
@@ -401,7 +403,7 @@ export default function ProductsPage() {
                 </label>
               </div>
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                <button type="button" onClick={() => setIsFormOpen(false)} className="btn-secondary">Cancel</button>
+                <button type="button" onClick={() => setIsFormOpen(false)} className="btn-secondary">{t("cancel")}</button>
                 <button type="submit" disabled={saveMutation.isPending || categories.length === 0} className="btn-primary disabled:cursor-not-allowed disabled:opacity-60">{saveMutation.isPending ? "Saving…" : editingProduct ? "Save changes" : "Create product"}</button>
               </div>
             </form>
