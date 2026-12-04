@@ -970,6 +970,21 @@ def transfer_stock(
                 created_by=created_by, reference=f"TRANSFER-{transfer.id}-IN",
                 notes=notes or f"Transfer from warehouse {source.id}",
             )
+        enqueue_event(
+            aggregate_type="StockTransfer",
+            aggregate_id=transfer.pk,
+            event_type="inventory.stock_transfer.completed",
+            payload={
+                "company_id": company_id,
+                "transfer_id": transfer.pk,
+                "source_warehouse_id": source.pk,
+                "destination_warehouse_id": destination.pk,
+                "items": [
+                    {"product_id": row["product_id"], "quantity": format(row["quantity"], ".3f")}
+                    for row in normalized
+                ],
+            },
+        )
         return transfer, True
 
 
@@ -1074,4 +1089,26 @@ def complete_stock_count(
                     created_by=created_by, reference=reference or f"STOCK-COUNT-{count.id}",
                     notes=notes or f"Physical stock count variance: {variance}",
                 )
+        enqueue_event(
+            aggregate_type="StockCount",
+            aggregate_id=count.pk,
+            event_type="inventory.stock_count.completed",
+            payload={
+                "company_id": company_id,
+                "stock_count_id": count.pk,
+                "warehouse_id": warehouse.pk,
+                "items": [
+                    {
+                        "product_id": row["product_id"],
+                        "system_quantity": format(
+                            locked[row["product_id"]].quantity - (
+                                row["counted_quantity"] - locked[row["product_id"]].quantity
+                            ), ".3f"
+                        ),
+                        "counted_quantity": format(row["counted_quantity"], ".3f"),
+                    }
+                    for row in normalized
+                ],
+            },
+        )
         return count, True
