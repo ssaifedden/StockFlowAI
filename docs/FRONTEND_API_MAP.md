@@ -18,7 +18,7 @@ This map was checked against the Django URL configuration and domain URL modules
 |---|---|---|
 | POST | `login/` | Authenticate and issue a DRF token |
 | POST | `logout/` | Revoke the current token |
-| GET | `users/` | List users in the authenticated user's company, including their primary role |
+| GET | `users/` | List users in the authenticated user's company |
 | POST | `users/create/` | Create a company-scoped user and assign one primary role |
 | PATCH | `users/{id}/` | Update a user's name, active status, or primary role |
 
