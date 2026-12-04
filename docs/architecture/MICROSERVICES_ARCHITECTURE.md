@@ -12,7 +12,7 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **Inventory Service:** independent project/database, warehouses, balances, movements, idempotent stock operations, transfers/counts and protected internal stock orchestration.
 - **Sales Service:** independent project/database, orders, invoices, invoice numbering, idempotent payments and PDF generation; Catalog/CRM reads and Inventory stock mutations use private HTTP contracts.
 - **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*` and `/api/sales/*` to their owning services; remaining API routes still go to the legacy monolith.
-- **Controlled imports:** explicit legacy auth and catalog import commands; no automatic destructive migration.
+- **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory and Sales; imports are opt-in and do not run automatically.
 
 ## Still in the monolith
 Purchases, Reporting and AI remain to be extracted. The extracted Sales workflow currently uses synchronous private REST calls and stable idempotency keys with pending order states; durable RabbitMQ/outbox/inbox Saga orchestration and compensation are still outstanding. Do not cut over any domain until imports, reconciliation, failure recovery and end-to-end verification are complete.
