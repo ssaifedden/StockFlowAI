@@ -16,4 +16,4 @@ This directory contains independently runnable domain services. Each extracted s
 
 The root Django project remains the legacy monolith for domains not yet extracted. Do not describe the whole application as fully migrated.
 
-See [the architecture and migration contract](../docs/architecture/MICROSERVICES_ARCHITECTURE.md), [Auth Service](./auth-service/README.md), and [Catalog Service](./catalog-service/README.md), [Inventory Service](./inventory-service/README.md), [Sales Service](./sales-service/README.md), and [Purchases Service](./purchases-service/README.md).
+See [the architecture and migration contract](../docs/architecture/MICROSERVICES_ARCHITECTURE.md), [Auth Service](./auth-service/README.md), and [Catalog Service](./catalog-service/README.md), [Inventory Service](./inventory-service/README.md), [Sales Service](./sales-service/README.md), and [Purchases Service](./purchases-service/README.md), and [Reporting Service](./reporting-service/README.md).
