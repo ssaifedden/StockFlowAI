@@ -42,10 +42,10 @@ Set the frontend API base URL to the gateway origin, for example `VITE_API_BASE_
 Before using the new Auth Service with real accounts:
 
 1. Back up the legacy auth database and provision the new service-owned database.
-2. Configure the optional `LEGACY_AUTH_DB_*` read-only connection variables for Auth Service.
-3. Run `python manage.py migrate` inside the Auth Service container.
-4. Preview the import with `python manage.py import_legacy_auth_data --dry-run`.
-5. Review the counts and schema, then run `python manage.py import_legacy_auth_data`.
+2. Configure `LEGACY_AUTH_DB_NAME`, `LEGACY_AUTH_DB_USER`, `LEGACY_AUTH_DB_PASSWORD`, `LEGACY_AUTH_DB_HOST` and `LEGACY_AUTH_DB_PORT` in the Compose environment. Use a read-only DB account; the default host is `host.docker.internal`.
+3. Run `docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py migrate` (the service also migrates on startup).
+4. Preview the import with `docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py import_legacy_auth_data --dry-run`.
+5. Review the counts and schema, then run `docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py import_legacy_auth_data`.
 6. Confirm imported company/user/role/permission relationships and verify the legacy monolith can resolve the same company and role IDs.
 7. Only then route frontend traffic through the gateway.
 
