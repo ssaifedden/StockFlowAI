@@ -19,11 +19,11 @@ def _call(base,path,*,method="GET",payload=None,token=None,internal=False):
  except (urllib.error.URLError,TimeoutError,ValueError) as exc:
   raise ValidationError("A required domain service is unavailable; the Sales operation was not completed.") from exc
 def catalog_product(product_id,company_id,token):
- data=_call(settings.CATALOG_SERVICE_URL,f"/api/catalog/products/{product_id}/",token=token)
+ data=_call(settings.CATALOG_SERVICE_URL,f"/api/catalog/internal/product/{product_id}/",internal=True)
  if int(data.get("company_id",-1))!=int(company_id) or not data.get("is_active",True): raise ValidationError(f"Product {product_id} is unavailable for this company.")
  return data
 def crm_customer(customer_id,company_id,token):
- data=_call(settings.CRM_SERVICE_URL,f"/api/crm/customers/{customer_id}/",token=token)
+ data=_call(settings.CRM_SERVICE_URL,f"/api/crm/internal/customer/{customer_id}/",internal=True)
  if int(data.get("company_id",-1))!=int(company_id) or not data.get("is_active",True): raise ValidationError("Customer not found, inactive, or outside this company.")
  return data
 def inventory_default_warehouse(company_id):
