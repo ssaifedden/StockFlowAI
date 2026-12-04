@@ -15,3 +15,18 @@ docker compose -f infra/docker-compose.microservices.yml exec sales-service pyth
 ```
 
 Keep the public gateway route on the legacy monolith until the data import/reconciliation and distributed workflow verification are complete. No automated cutover is performed.
+
+## Pending saga recovery
+
+Order confirmation and cancellation persist explicit pending states before calling
+Inventory. The `sales-saga-reconciler` Compose worker retries orders left in
+`CONFIRMATION_PENDING` or `CANCELLATION_PENDING` every 15 seconds. The
+Inventory operation idempotency keys make retries safe after an Inventory
+commit whose response was lost. Failed orders remain pending and are logged for
+operator investigation; the worker does not force a terminal status.
+
+For a one-off/manual recovery run:
+
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec sales-service python manage.py reconcile_sales_sagas --limit 100
+```
