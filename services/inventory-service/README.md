@@ -19,3 +19,13 @@ Inventory writes its Outbox events in the same database transaction as the stock
 - `inventory.stock_count.completed`: physical count snapshots with system quantity, counted quantity and variance.
 
 Reporting consumes these events into its own eventually consistent read model. Transfers and count variances are reported separately from external stock-in/stock-out totals; the projection is not a live balance or valuation.
+
+## Import reconciliation
+
+After import, run the read-only row-level comparison:
+
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec inventory-service python manage.py audit_legacy_inventory
+```
+
+This compares all concrete fields for warehouses, stock operations, balances, movements, transfers and physical counts. Keep the legacy route active if any row differs.
