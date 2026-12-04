@@ -107,3 +107,18 @@ class SalesOrderSagaTests(TestCase):
             event_type="sales.order.cancelled",
             payload__order_id=order.pk,
         ).exists())
+
+
+    @patch("sales.sagas.execute_sales_order_saga")
+    def test_reconciler_backfills_preexisting_pending_orders(self, execute_saga):
+        order = self.make_pending_order()
+
+        from sales.sagas import process_due_sales_sagas
+        processed = process_due_sales_sagas(batch_size=10)
+
+        saga = SagaExecution.objects.get(
+            idempotency_key=f"sales-order-{order.pk}-confirm-v1"
+        )
+        self.assertEqual(processed, 1)
+        self.assertEqual(saga.status, SagaExecution.Status.PENDING)
+        execute_saga.assert_called_once_with(saga.pk)
