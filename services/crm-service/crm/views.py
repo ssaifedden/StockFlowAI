@@ -38,3 +38,18 @@ class SupplierDetailAPIView(CRMAccessMixin,generics.RetrieveUpdateDestroyAPIView
     serializer_class=SupplierSerializer
     def get_queryset(self): return Supplier.objects.filter(company_id=self.request.user.company_id,is_active=True)
     def perform_destroy(self,instance): instance.is_active=False; instance.save(update_fields=["is_active","updated_at"])
+
+class InternalCustomerSnapshotView(APIView):
+    authentication_classes=[]
+    permission_classes=[AllowAny]
+    def get(self,request,customer_id):
+        import hmac
+        from django.conf import settings
+        from rest_framework.exceptions import PermissionDenied
+        supplied=request.headers.get("X-Service-Token","")
+        expected=settings.AUTH_SERVICE_SHARED_SECRET
+        if not expected or not supplied or not hmac.compare_digest(supplied,expected):
+            raise PermissionDenied("Invalid service credentials.")
+        customer=Customer.objects.filter(pk=customer_id).first()
+        if customer is None: return Response({"detail":"Customer not found."},status=404)
+        return Response({"id":customer.pk,"company_id":customer.company_id,"name":customer.name,"email":customer.email,"is_active":customer.is_active})
