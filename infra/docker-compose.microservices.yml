@@ -1,4 +1,17 @@
 services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-stockflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
   auth-db:
     image: postgres:16-alpine
     environment:
@@ -293,6 +306,58 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+
+
+  sales-outbox-worker:
+    build: {context: .., dockerfile: services/sales-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${SALES_DJANGO_SECRET_KEY:?Set SALES_DJANGO_SECRET_KEY}
+      SALES_DB_NAME: ${SALES_DB_NAME:-stockflow_sales}
+      SALES_DB_USER: ${SALES_DB_USER:-stockflow_sales}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
+      SALES_DB_HOST: sales-db
+      SALES_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      sales-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  purchases-outbox-worker:
+    build: {context: .., dockerfile: services/purchases-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${PURCHASES_DJANGO_SECRET_KEY:?Set PURCHASES_DJANGO_SECRET_KEY}
+      PURCHASES_DB_NAME: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      PURCHASES_DB_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      PURCHASES_DB_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+      PURCHASES_DB_HOST: purchases-db
+      PURCHASES_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      purchases-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  inventory-outbox-worker:
+    build: {context: .., dockerfile: services/inventory-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${INVENTORY_DJANGO_SECRET_KEY:?Set INVENTORY_DJANGO_SECRET_KEY}
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-stockflow_inventory}
+      INVENTORY_DB_USER: ${INVENTORY_DB_USER:-stockflow_inventory}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+      INVENTORY_DB_HOST: inventory-db
+      INVENTORY_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      inventory-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
     restart: unless-stopped
 
   api-gateway:
