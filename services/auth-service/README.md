@@ -37,16 +37,35 @@ Set the environment variables from `.env.example` in the process environment bef
 
 This service owns its schema. Do not point it at a shared database while the legacy monolith is writing to the same tables. The current legacy auth database must be backed up and migrated using an explicit, reviewed data migration before traffic is switched. The initial schema is created by this service's Django migrations; no existing data is dropped or rewritten by this code.
 
+## Security and tenant boundaries
+
+- User listing and user updates are filtered by the authenticated user's `company_id`.
+- New users inherit the authenticated user's company; the request body cannot select another tenant.
+- Only an ADMIN may assign ADMIN/MANAGER roles or change the role/status of a privileged account. A user cannot deactivate themselves or change their own role.
+- Deactivating an account revokes its DRF tokens. Logout revokes the current token.
+- Internal token introspection requires the server-side `X-Service-Token` shared secret. Never send this secret to the frontend.
+- Roles and permission codes are shared reference records in the Auth database; tenant membership is represented by each user's company foreign key.
+
+## Automated tests
+
+From the repository root, run the Auth service test suite inside the Compose service:
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.microservices.yml exec -T auth-service python manage.py test accounts
+```
+
+The suite includes health checks, demo-user provisioning/idempotency, company-scoped user listing and updates, tenant ownership on user creation, privileged-role restrictions, self-lockout protection, login and logout token revocation. Run the complete repository CI as well; an Auth-only test pass does not replace cross-service or browser E2E tests.
+
 ## Current extraction scope
 
-Login, logout, current-user lookup, user listing/creation and token introspection are implemented in this first extraction increment. User update/deactivation, company onboarding, role/permission administration, gateway integration, service-side token authentication adapters and the controlled data cutover remain subsequent migration tasks.
+Login, logout, current-user lookup, user listing/creation/update, role-based permission checks and internal token introspection are implemented in this extraction increment. Company onboarding and full role/permission administration UX, controlled legacy data cutover, cross-service authorization coverage and production identity hardening still require completion and end-to-end verification.
 
 ## Import reconciliation
 
 After import, run the read-only row-level comparison:
 
 ```bash
-docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py audit_legacy_auth_data
+docker compose --env-file .env -f infra/docker-compose.microservices.yml exec auth-service python manage.py audit_legacy_auth_data
 ```
 
 This checks company, user, role, permission and RBAC join rows. Password hashes are compared as stored; token records are intentionally not imported.
