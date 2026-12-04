@@ -1,9 +1,3 @@
-class HealthView(APIView):
-    authentication_classes = []
-    permission_classes = [AllowAny]
-    def get(self, request):
-        return Response({"service":"sales-service","status":"ok"})
-
 from rest_framework.permissions import AllowAny
 from django.db import IntegrityError, transaction
 from decimal import Decimal
@@ -22,6 +16,14 @@ from .integrations import catalog_product, crm_customer, inventory_default_wareh
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
 from .services import validate_order_transition
+
+
+class HealthView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    def get(self, request):
+        return Response({"service":"sales-service","status":"ok"})
+
 
 
 
