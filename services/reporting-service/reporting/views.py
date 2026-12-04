@@ -102,13 +102,14 @@ class TopProductsView(ProtectedReport):
 class InventorySummaryView(ProtectedReport):
     required_permission="VIEW_STOCK"
     def get(self,request):
+        start,end=date_range(request.query_params)
         qs=facts(request,[
             "inventory.stock_in.completed",
             "inventory.stock_out.completed",
             "inventory.stock_adjustment.completed",
             "inventory.stock_transfer.completed",
             "inventory.stock_count.completed",
-        ])
+        ],start,end)
         units_in=Decimal("0")
         units_out=Decimal("0")
         adjustment_net=Decimal("0")
@@ -137,6 +138,8 @@ class InventorySummaryView(ProtectedReport):
                         - Decimal(str(item.get("system_quantity","0")))
                     )
         return Response({
+            "date_from":start,
+            "date_to":end,
             "units_received":units_in,
             "units_issued":units_out,
             "net_adjustment":adjustment_net,
