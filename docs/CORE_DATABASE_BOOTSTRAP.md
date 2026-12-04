@@ -43,13 +43,19 @@ Run it against an empty/new authentication database or after taking a verified b
    python manage.py bootstrap_core_tables --stage post-migrate --database default
    ```
 
-6. Synchronize the application permission catalogue:
+6. Create the default application roles. This command preserves existing roles and does not grant permissions:
+
+   ```bash
+   python manage.py sync_default_roles --database default
+   ```
+
+7. Synchronize the application permission catalogue:
 
    ```bash
    python manage.py sync_permission_codes
    ```
 
-7. Grant the permission catalogue to ADMIN roles only when explicitly intended:
+8. Grant the permission catalogue to ADMIN roles only when explicitly intended:
 
    ```bash
    python manage.py sync_permission_codes --grant-admin
