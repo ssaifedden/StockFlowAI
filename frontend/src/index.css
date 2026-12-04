@@ -28,12 +28,12 @@ button { cursor: pointer; }
 
 /* Direction-aware workspace layout for Arabic. */
 html[dir="rtl"] body { text-align: right; }
-html[dir="rtl"] .lg\\:pl-64 { padding-left: 0; padding-right: 16rem; }
+html[dir="rtl"] .lg\:pl-64 { padding-left: 0; padding-right: 16rem; }
 html[dir="rtl"] aside.fixed.inset-y-0 { left: auto; right: 0; border-right: 0; border-left: 1px solid rgb(226 232 240); }
 html[dir="rtl"] .nav-link { flex-direction: row; }
 html[dir="rtl"] input, html[dir="rtl"] textarea, html[dir="rtl"] select { text-align: right; }
 html[dir="rtl"] .text-left { text-align: right; }
 html[dir="rtl"] .text-right { text-align: left; }
 @media (max-width: 1023px) {
-  html[dir="rtl"] .lg\\:pl-64 { padding-right: 0; }
+  html[dir="rtl"] .lg\:pl-64 { padding-right: 0; }
 }
