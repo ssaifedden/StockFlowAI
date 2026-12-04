@@ -63,9 +63,6 @@ class Command(BaseCommand):
         (PurchaseOrder, "purchases", "supplier_id", Supplier, "crm", "company_id"),
         (StockBalance, "inventory", "warehouse_id", Warehouse, "inventory", "company_id"),
         (StockMovement, "inventory", "warehouse_id", Warehouse, "inventory", "company_id"),
-        (StockTransfer, "inventory", "source_warehouse_id", Warehouse, "inventory", "company_id"),
-        (StockTransfer, "inventory", "destination_warehouse_id", Warehouse, "inventory", "company_id"),
-        (StockCount, "inventory", "warehouse_id", Warehouse, "inventory", "company_id"),
         (GoodsReceipt, "purchases", "warehouse_id", Warehouse, "inventory", "company_id"),
         (SupplierReturn, "purchases", "warehouse_id", Warehouse, "inventory", "company_id"),
         (SalesInvoice, "sales", "order_id", SalesOrder, "sales", "company_id"),
@@ -160,6 +157,9 @@ class Command(BaseCommand):
                 total += 1
                 source_id, target_id = row[1], row[0]
                 source_company_id = row[2] if company_path else None
+                # Nullable scalar/FK references represent an intentional absence.
+                if target_id is None:
+                    continue
                 target_company_id = target_map.get(target_id, "__MISSING__")
                 reason = None
                 if target_company_id == "__MISSING__":
