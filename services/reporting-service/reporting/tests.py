@@ -139,7 +139,7 @@ from io import StringIO
 class ReportingArchiveImportTests(TestCase):
     def _archive(self, envelope):
         temporary = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".jsonl", delete=False)
-        temporary.write(json.dumps(envelope) + "\\n")
+        temporary.write(json.dumps(envelope) + "\n")
         temporary.close()
         self.addCleanup(Path(temporary.name).unlink, missing_ok=True)
         return temporary.name
