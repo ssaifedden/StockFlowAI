@@ -40,3 +40,13 @@ This service owns its schema. Do not point it at a shared database while the leg
 ## Current extraction scope
 
 Login, logout, current-user lookup, user listing/creation and token introspection are implemented in this first extraction increment. User update/deactivation, company onboarding, role/permission administration, gateway integration, service-side token authentication adapters and the controlled data cutover remain subsequent migration tasks.
+
+## Import reconciliation
+
+After import, run the read-only row-level comparison:
+
+```bash
+docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py audit_legacy_auth_data
+```
+
+This checks company, user, role, permission and RBAC join rows. Password hashes are compared as stored; token records are intentionally not imported.
