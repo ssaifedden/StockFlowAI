@@ -40,6 +40,6 @@ class Command(BaseCommand):
                 add(f"receipt:{row['number']}","purchases.goods_receipt.completed",row["date"],base)
         # Opening inventory is represented as stock-in activity, not just balances.
         for p in data["products"]:
-            add(f"opening-stock:{p['sku']}","inventory.stock_in.completed","2026-11-01",{"product_id":int(products[p["sku"]]),"quantity":p["initial_stock"],"reference":"ATLAS-DEMO-OPENING"})
+            add(f"opening-stock:{p['sku']}","inventory.stock_in.completed","2026-11-10",{"product_id":int(products[p["sku"]]),"quantity":p["initial_stock"],"reference":"ATLAS-DEMO-OPENING"})
         EventFact.objects.bulk_create(facts,ignore_conflicts=True)
         self.stdout.write(self.style.SUCCESS(f"Reporting projection seeded: {len(facts)} deterministic facts for company {cid}."))
