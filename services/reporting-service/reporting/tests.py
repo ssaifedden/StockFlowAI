@@ -253,3 +253,92 @@ class InventorySummaryDateRangeTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["units_received"], 7)
         self.assertEqual(response.data["date_from"].isoformat(), "2026-12-04")
+
+
+class ReportingTenantIsolationTests(TestCase):
+    """Every reporting endpoint must scope projections to the authenticated tenant."""
+
+    def setUp(self):
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="sales.invoice.issued",
+            company_id=99,
+            occurred_at=timezone.make_aware(datetime(2026, 12, 4, 10, 0, 0)),
+            payload={
+                "invoice_id": 990,
+                "total": "999.00",
+                "subtotal": "999.00",
+                "items": [{
+                    "product_id": 999,
+                    "product_name": "Other tenant product",
+                    "sku": "OTHER-999",
+                    "quantity": "9",
+                    "subtotal": "999.00",
+                }],
+            },
+        )
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="inventory.stock_in.completed",
+            company_id=99,
+            occurred_at=timezone.make_aware(datetime(2026, 12, 4, 10, 0, 0)),
+            payload={"product_id": 999, "quantity": "9"},
+        )
+        EventFact.objects.create(
+            event_id=uuid4(),
+            event_type="purchases.order.submitted",
+            company_id=99,
+            occurred_at=timezone.make_aware(datetime(2026, 12, 4, 10, 0, 0)),
+            payload={
+                "order_id": 990,
+                "currency": "MAD",
+                "subtotal": "999.00",
+                "discount": "0.00",
+                "total": "999.00",
+            },
+        )
+
+    def _request(self, view, permission, path):
+        user = SimpleNamespace(
+            is_authenticated=True,
+            company_id=41,
+            permissions={permission, "VIEW_REPORTS", "VIEW_INVOICES", "VIEW_STOCK", "VIEW_PURCHASES"},
+        )
+        request = APIRequestFactory().get(
+            path,
+            {"date_from": "2026-12-04", "date_to": "2026-12-04"},
+        )
+        force_authenticate(request, user=user)
+        return view.as_view()(request)
+
+    def test_sales_reports_do_not_expose_another_tenants_events(self):
+        for view in (SalesOverviewView, SalesTrendView, TopProductsView):
+            response = self._request(view, "VIEW_INVOICES", "/api/reports/sales/")
+            self.assertEqual(response.status_code, 200)
+            if view is SalesOverviewView:
+                self.assertEqual(response.data["invoice_count"], 0)
+                self.assertEqual(response.data["invoiced"], 0)
+            else:
+                self.assertEqual(response.data["results"], [])
+
+    def test_inventory_report_does_not_expose_another_tenants_events(self):
+        from reporting.views import InventorySummaryView
+
+        response = self._request(
+            InventorySummaryView, "VIEW_STOCK", "/api/reports/inventory/summary/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["units_received"], 0)
+        self.assertEqual(response.data["tracked_products"], 0)
+
+    def test_purchases_report_does_not_expose_another_tenants_events(self):
+        from reporting.views import PurchasesSummaryView
+
+        response = self._request(
+            PurchasesSummaryView, "VIEW_PURCHASES", "/api/reports/purchases/summary/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["order_count"], 0)
+        self.assertEqual(response.data["ordered_totals_by_currency"], [])
