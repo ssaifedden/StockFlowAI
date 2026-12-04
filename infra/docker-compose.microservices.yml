@@ -341,6 +341,7 @@ services:
       REPORTING_DB_PORT: "5432"
       AUTH_SERVICE_URL: http://auth-service:8000
       AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+    volumes: ["../scripts/demo:/app/demo:ro"]
     depends_on:
       reporting-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
