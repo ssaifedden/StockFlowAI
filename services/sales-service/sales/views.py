@@ -1,3 +1,9 @@
+class HealthView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    def get(self, request):
+        return Response({"service":"sales-service","status":"ok"})
+
 from rest_framework.permissions import AllowAny
 from django.db import IntegrityError, transaction
 from decimal import Decimal
@@ -167,16 +173,10 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                 idempotency_key=operation_key,
             )
             if warehouse_id is None:
-                warehouse = Warehouse.objects.using("inventory").filter(
-                    company_id=company_id,
-                    is_default=True,
-                    is_active=True,
-                ).first()
-                if warehouse is None:
-                    raise ValidationError({
-                        "inventory": "No active default warehouse is configured for this company."
-                    })
-                warehouse_id = warehouse.pk
+                warehouse = inventory_default_warehouse(company_id)
+                warehouse_id = warehouse.get("warehouse_id")
+                if not warehouse_id:
+                    raise ValidationError({"inventory":"No active default warehouse is configured for this company."})
 
             try:
                 inventory_stock_many(direction="OUT",company_id=company_id,warehouse_id=warehouse_id,items=self._items_for_inventory(locked),idempotency_key=operation_key,created_by=user_id,reference=f"SO-{locked.pk}-CONFIRM",notes=f"Stock deduction for sales order {locked.order_number}")
@@ -259,11 +259,8 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
                     return Response(self.get_serializer(order).data, status=status.HTTP_200_OK)
                 if order.status == SalesOrder.Status.CONFIRMATION_PENDING:
                     confirm_key = f"sales-order-{order.pk}-confirm-v1"
-                    confirmation_operation = StockOperation.objects.using("inventory").filter(
-                        company_id=company_id,
-                        idempotency_key=confirm_key,
-                    ).first()
-                    if confirmation_operation is None:
+                    confirmation_operation = inventory_stock_operation(company_id,confirm_key)
+                    if not confirmation_operation.get("found"):
                         # Confirmation failed before Inventory committed. Since
                         # the order row is locked, no confirmation can still be
                         # posting stock concurrently.
@@ -326,11 +323,10 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
             if order.status != SalesOrder.Status.CONFIRMED:
                 raise ValidationError({"status": "Only confirmed sales orders can be invoiced."})
 
-            customer = Customer.objects.using("crm").filter(
-                pk=order.customer_id, company_id=company_id
-            ).first()
-            if customer is None:
-                raise ValidationError({"customer": "The order customer could not be found for this company."})
+            try:
+                customer = crm_customer(order.customer_id,company_id,request.auth.get("token"))
+            except DjangoValidationError as exc:
+                raise ValidationError({"customer":exc.messages})
 
             sequence, _ = InvoiceSequence.objects.get_or_create(
                 company_id=company_id, defaults={"last_number": 0}
@@ -341,14 +337,15 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
             invoice_number = f"INV-{timezone.localdate():%Y}-{sequence.last_number:06d}"
 
             order_items = list(SalesOrderItem.objects.filter(order_id=order.pk))
-            products = {
-                p.pk: p for p in Product.objects.using("catalog").filter(
-                    company_id=company_id, pk__in=[line.product_id for line in order_items]
-                )
-            }
-            missing = [line.product_id for line in order_items if line.product_id not in products]
+            products={}
+            missing=[]
+            for line in order_items:
+                try:
+                    products[line.product_id]=catalog_product(line.product_id,company_id,request.auth.get("token"))
+                except DjangoValidationError:
+                    missing.append(line.product_id)
             if missing:
-                raise ValidationError({"products": f"Products missing from company catalogue: {missing}"})
+                raise ValidationError({"products":f"Products missing from company catalogue: {missing}"})
 
             invoice = SalesInvoice.objects.create(
                 company_id=company_id,
