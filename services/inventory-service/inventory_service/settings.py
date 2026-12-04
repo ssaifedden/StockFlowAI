@@ -5,7 +5,7 @@ SECRET_KEY=os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY: raise RuntimeError("DJANGO_SECRET_KEY must be configured")
 DEBUG=os.getenv("DJANGO_DEBUG","false").lower()=="true"
 ALLOWED_HOSTS=[x.strip() for x in os.getenv("DJANGO_ALLOWED_HOSTS","localhost,127.0.0.1,inventory-service").split(",") if x.strip()]
-INSTALLED_APPS=["django.contrib.contenttypes","django.contrib.auth","rest_framework","inventory"]
+INSTALLED_APPS=["django.contrib.contenttypes","django.contrib.auth","rest_framework","inventory","eventing"]
 MIDDLEWARE=["django.middleware.security.SecurityMiddleware","django.middleware.common.CommonMiddleware"]
 ROOT_URLCONF="inventory_service.urls"
 WSGI_APPLICATION="inventory_service.wsgi.application"
@@ -20,3 +20,6 @@ AUTH_SERVICE_URL=os.getenv("AUTH_SERVICE_URL","http://auth-service:8000").rstrip
 AUTH_SERVICE_SHARED_SECRET=os.getenv("AUTH_SERVICE_SHARED_SECRET","")
 CATALOG_SERVICE_URL=os.getenv("CATALOG_SERVICE_URL","http://catalog-service:8000").rstrip("/")
 CATALOG_INTERNAL_SHARED_SECRET=os.getenv("CATALOG_INTERNAL_SHARED_SECRET",AUTH_SERVICE_SHARED_SECRET)
+
+RABBITMQ_URL=os.getenv("RABBITMQ_URL","amqp://guest:guest@rabbitmq:5672/%2F")
+EVENT_EXCHANGE=os.getenv("EVENT_EXCHANGE","stockflow.events")
