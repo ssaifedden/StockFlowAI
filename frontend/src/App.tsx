@@ -21,6 +21,7 @@ import { erpApi } from "./lib/erpApi";
 import { queryKeys } from "./lib/queryKeys";
 import { useAuth } from "./features/auth/AuthContext";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
+import { useI18n } from "./i18n/I18nProvider";
 
 const LoginPage = lazy(() => import("./features/auth/LoginPage"));
 const ProductsPage = lazy(() => import("./features/catalog/ProductsPage"));
@@ -30,6 +31,7 @@ const ContactsPage = lazy(() => import("./features/crm/ContactsPage"));
 const SalesPage = lazy(() => import("./features/sales/SalesPage"));
 const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
 const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
+const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
 
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
@@ -128,18 +130,18 @@ function DashboardLayout() {
           <div><p className="text-base font-bold tracking-tight text-slate-950">StockFlow<span className="text-brand-600">AI</span></p><p className="text-[11px] font-medium text-slate-400">BUSINESS WORKSPACE</p></div>
         </div>
         <div className="px-4 pt-6">
-          <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Workspace</p>
+          <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{t("workspace")}</p>
           <nav className="mt-3 space-y-1">
             {navigation.map(({ label, to, icon: Icon }) => (
               <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}>
-                <Icon size={18} /><span>{label}</span>
+                <Icon size={18} /><span>{t(({ "Overview":"overview", "Products":"products", "Inventory":"inventory", "Warehouses":"warehouses", "Customers":"customers", "Suppliers":"suppliers", "Sales":"sales", "Purchases":"purchases", "Invoices & Payments":"payments" } as Record<string,string>)[label] ?? label)}</span>
               </NavLink>
             ))}
           </nav>
         </div>
         <div className="mt-auto space-y-1 border-t border-slate-100 p-4">
-          <button type="button" disabled title="Settings are not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><Settings2 size={18} />Settings · soon</button>
-          <button type="button" disabled title="Help center is not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><CircleHelp size={18} />Help center · soon</button>
+          <NavLink to="/settings" className={({ isActive }) => `nav-link w-full ${isActive ? "nav-link-active" : ""}`}><Settings2 size={18} />{t("settings")}</NavLink>
+          <button type="button" disabled title="Help center is not available yet" className="nav-link w-full cursor-not-allowed opacity-50"><CircleHelp size={18} />{t("help")} · soon</button>
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">{initials || "U"}</div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{displayName}</p><p className="truncate text-xs text-slate-400">{user?.email}</p></div>
@@ -150,7 +152,7 @@ function DashboardLayout() {
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white lg:hidden"><Boxes size={19} /></div><div><p className="text-sm font-semibold text-slate-900">My workspace</p><p className="text-xs text-slate-400">Business overview</p></div></div>
+          <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white lg:hidden"><Boxes size={19} /></div><div><p className="text-sm font-semibold text-slate-900">{t("workspace")}</p><p className="text-xs text-slate-400">{t("overview")}</p></div></div>
           <div className="flex items-center gap-2 sm:gap-4">
             
             <button onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700">{initials || "U"}</button>
@@ -174,7 +176,7 @@ function DashboardLayout() {
             <Route path="/suppliers" element={<ContactsPage kind="suppliers" />} />
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
-            <Route path="/payments" element={<InvoicesPage />} />
+            <Route path="/payments" element={<InvoicesPage />} />\n            <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
