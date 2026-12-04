@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: microservices-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   compose-and-service-checks:
