@@ -1,6 +1,6 @@
 # Microservices local infrastructure
 
-The migration harness currently runs twenty-two containers:
+The migration harness currently runs twenty-three containers:
 - `auth-db` and `auth-service`: independently owned identity database and Auth API.
 - `catalog-db` and `catalog-service`: independently owned product/category database and Catalog API.
 - `crm-db` and `crm-service`: independent customer/supplier database and CRM API.
@@ -12,6 +12,7 @@ The migration harness currently runs twenty-two containers:
 - `sales-outbox-worker`, `purchases-outbox-worker`, `inventory-outbox-worker`: publish committed transactional outbox records with persistent delivery and publisher confirms.
 - `sales-saga-reconciler`: resumes durable Sales confirmation/cancellation Sagas using bounded exponential retries and Inventory idempotency keys.
 - `reporting-event-consumer`: idempotently consumes Sales, Purchases and Inventory events into the Reporting database inbox and read model.
+- `reporting-archive-worker`: drains the durable all-events archive queue to an append-only JSONL file on the persistent `reporting-archive-data` volume; it acknowledges a broker message only after the file has been flushed and fsynced. Malformed envelopes are retained separately in `events.jsonl.invalid.jsonl` for repair.
 - `api-gateway`: public API entry point.
 
 Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation. Purchase order financial snapshots are projected by currency; historical events created before those snapshots may contribute counts but not complete financial totals. The eventing layer includes bounded outbox retry/backoff, dead-letter handling and manual replay; Reporting consumers use durable retry/DLQ handling. Sales confirmation/cancellation now use persisted SagaExecution/SagaStep records, lease-based execution, bounded exponential retries and idempotent Inventory compensation for cancellation. Purchases goods-receipt and supplier-return workflows now use durable SagaExecution/SagaStep records, stable Inventory idempotency keys, pending states, bounded exponential retries and a dedicated reconciler worker. These mechanisms require deployment-level failure testing and operator runbooks.
@@ -105,4 +106,4 @@ Do not switch real traffic to either extracted service until import/reconciliati
 
 ### Event archive operations
 
-The Outbox publisher binds a durable `stockflow.events.archive` queue to capture all events after the binding is created. The repository does not currently include a queue-drain/export worker: this queue is not an automatically managed object-storage archive. Monitor RabbitMQ queue depth and disk usage, export verified immutable JSONL snapshots to durable external storage, and establish a retention/cleanup policy before production. Never purge the queue until the external archive has been verified. The Reporting JSONL importer is dry-run-first and additive; it does not create missing legacy events.
+The Outbox publisher binds a durable `stockflow.events.archive` queue to capture all events after the binding is created. The `reporting-archive-worker` persists each valid envelope to `/var/lib/stockflow/archive/events.jsonl` on a named persistent volume and acknowledges it only after fsync; malformed envelopes are written to a sibling `.invalid.jsonl` file and acknowledged only after that write is durable. The worker is single-writer by design. Back up this volume to external immutable storage, monitor free disk space and queue depth, and establish rotation/retention before production. Do not delete the RabbitMQ queue or archive volume until an external backup has been verified. Import historical JSONL into Reporting with `import_reporting_event_archive <path> --commit` only after a successful dry run; import is additive and idempotent, and does not fabricate missing legacy events.
