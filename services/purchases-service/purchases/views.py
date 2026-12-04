@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from .permissions import RolePermissionRequiredMixin
 from .integrations import inventory_stock_many
+from .sagas import create_purchase_saga, execute_purchase_saga
 from eventing.models import enqueue_event
 from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
 from .serializers import PurchaseOrderSerializer
@@ -312,19 +313,15 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                 for product_id, quantity in sorted(stock_quantities.items())
             ]
 
-            # Inventory commits independently. Its idempotency key makes a retry
-            # safe if the purchase transaction fails after stock has been posted.
-            try:
-                inventory_stock_many(direction="IN",company_id=company_id,warehouse_id=payload["warehouse_id"],items=stock_items,idempotency_key=inventory_key,created_by=request.user.id,reference=f"PURCHASE:{order.order_number}:{request_hash[:16]}",notes=f"Goods receipt for purchase order {order.order_number}")
-            except Exception as exc:
-                raise ValidationError({"inventory":str(exc)})
-
+            # Persist the receipt and saga before making any remote Inventory call.
+            # The saga worker uses the same idempotency key for safe retries.
             receipt = GoodsReceipt.objects.create(
                 company_id=company_id,
                 order=order,
                 warehouse_id=payload["warehouse_id"],
                 idempotency_key=payload["idempotency_key"],
                 request_hash=request_hash,
+                status=GoodsReceipt.Status.PENDING_INVENTORY,
                 received_by=request.user.id,
             )
             GoodsReceiptItem.objects.bulk_create([
@@ -338,21 +335,26 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
                 for line, quantity in receipt_lines
             ])
 
-            enqueue_event(aggregate_type="GoodsReceipt",aggregate_id=receipt.pk,event_type="purchases.goods_receipt.completed",payload={"company_id":company_id,"order_id":order.pk,"receipt_id":receipt.pk,"warehouse_id":receipt.warehouse_id,"items":stock_items})
+            create_purchase_saga(
+                saga_type="purchases.goods_receipt",
+                aggregate_type="GoodsReceipt",
+                aggregate_id=receipt.pk,
+                company_id=company_id,
+                idempotency_key=f"goods-receipt-{company_id}-{key_digest}",
+                payload={
+                    "receipt_id": receipt.pk,
+                    "company_id": company_id,
+                    "user_id": request.user.id,
+                    "inventory_key": inventory_key,
+                    "order_number": order.order_number,
+                    "request_hash": request_hash,
+                },
+            )
 
-            for line, quantity in receipt_lines:
-                line.received_quantity += quantity
-                line.save( update_fields=["received_quantity"])
-
-            all_lines = list(order.items.all())
-            if all(line.received_quantity == line.quantity for line in all_lines):
-                order.status = PurchaseOrder.Status.RECEIVED
-            else:
-                order.status = PurchaseOrder.Status.PARTIALLY_RECEIVED
-            order.save( update_fields=["status", "updated_at"])
-
+        execute_purchase_saga(f"goods-receipt-{company_id}-{key_digest}")
         receipt = GoodsReceipt.objects.prefetch_related("items").get(pk=receipt.pk)
-        return Response(self._receipt_data(receipt), status=status.HTTP_201_CREATED)
+        response_status = status.HTTP_200_OK if receipt.status == GoodsReceipt.Status.COMPLETED else status.HTTP_202_ACCEPTED
+        return Response(self._receipt_data(receipt), status=response_status)
 
     @staticmethod
     def _receipt_data(receipt):
@@ -554,28 +556,33 @@ class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
             if supplier_return.status != SupplierReturn.Status.PENDING_APPROVAL:
                 raise ValidationError({"status": "Only pending supplier returns can be approved."})
 
-            lines = list(supplier_return.items.all().order_by("product_id"))
-            quantities = {}
-            for line in lines:
-                quantities[line.product_id] = quantities.get(line.product_id, Decimal("0.000")) + line.quantity
-            inventory_items = [
-                {"product_id": product_id, "quantity": quantity}
-                for product_id, quantity in sorted(quantities.items())
-            ]
             key_digest = hashlib.sha256(supplier_return.idempotency_key.encode("utf-8")).hexdigest()
-            inventory_key = f"supplier-return-{supplier_return.company_id}-{key_digest[:40]}"
-            try:
-                inventory_stock_many(direction="OUT",company_id=supplier_return.company_id,warehouse_id=supplier_return.warehouse_id,items=inventory_items,idempotency_key=inventory_key,created_by=request.user.id,reference=f"SUPPLIER-RETURN:{supplier_return.return_number}:{supplier_return.request_hash[:16]}",notes=supplier_return.reason)
-            except Exception as exc:
-                raise ValidationError({"inventory":str(exc)})
-
-            supplier_return.status = SupplierReturn.Status.COMPLETED
+            saga_key = f"supplier-return-{supplier_return.company_id}-{key_digest}"
+            supplier_return.status = SupplierReturn.Status.PENDING_INVENTORY
             supplier_return.approved_by = request.user.id
             supplier_return.approved_at = timezone.now()
             supplier_return.save(update_fields=["status", "approved_by", "approved_at"])
-            enqueue_event(aggregate_type="SupplierReturn",aggregate_id=supplier_return.pk,event_type="purchases.supplier_return.completed",payload={"company_id":supplier_return.company_id,"order_id":supplier_return.order_id,"return_id":supplier_return.pk,"status":supplier_return.status})
-            supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
-            return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=status.HTTP_200_OK)
+            create_purchase_saga(
+                saga_type="purchases.supplier_return",
+                aggregate_type="SupplierReturn",
+                aggregate_id=supplier_return.pk,
+                company_id=supplier_return.company_id,
+                idempotency_key=saga_key,
+                payload={
+                    "return_id": supplier_return.pk,
+                    "company_id": supplier_return.company_id,
+                    "user_id": request.user.id,
+                    "inventory_key": f"supplier-return-{supplier_return.company_id}-{key_digest[:40]}",
+                    "return_number": supplier_return.return_number,
+                    "reason": supplier_return.reason,
+                    "request_hash": supplier_return.request_hash,
+                },
+            )
+
+        execute_purchase_saga(saga_key)
+        supplier_return = SupplierReturn.objects.prefetch_related("items").get(pk=supplier_return.pk)
+        response_status = status.HTTP_200_OK if supplier_return.status == SupplierReturn.Status.COMPLETED else status.HTTP_202_ACCEPTED
+        return Response(PurchaseOrderSupplierReturnAPIView._return_data(supplier_return), status=response_status)
 
 
 class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
