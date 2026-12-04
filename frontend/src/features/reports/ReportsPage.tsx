@@ -36,7 +36,7 @@ export default function ReportsPage() {
   ], [sales.data]);
   async function exportFile(kind: "sales"|"inventory"|"purchases") {
     setExporting(kind);
-    try { const blob = await downloadReport(kind); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `stockflow-${kind}-${range.date_from}-${range.date_to}.xlsx`; link.click(); URL.revokeObjectURL(url); }
+    try { const blob = await downloadReport(kind, range); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `stockflow-${kind}-${range.date_from}-${range.date_to}.xlsx`; link.click(); URL.revokeObjectURL(url); }
     catch (error) { window.alert(message(error)); } finally { setExporting(""); }
   }
   return <div className="space-y-6">
