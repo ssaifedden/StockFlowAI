@@ -436,6 +436,7 @@ services:
       inventory-service: {condition: service_healthy}
       sales-service: {condition: service_healthy}
       purchases-service: {condition: service_healthy}
+      reporting-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
