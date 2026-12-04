@@ -87,10 +87,51 @@ jobs:
             "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
           done
 
-      - name: Verify gateway and reporting health
+      - name: Verify service health and gateway routing boundaries
+        shell: bash
         run: |
-          docker compose -f infra/docker-compose.microservices.yml exec -T reporting-service python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/').read().decode())"
-          docker compose -f infra/docker-compose.microservices.yml ps
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          # Check every service from inside the gateway's Docker network.
+          "${compose[@]}" exec -T api-gateway sh -ec '
+            for service in auth catalog crm inventory sales purchases reporting; do
+              wget -qO- "http://${service}-service:8000/health/" >/dev/null
+              echo "${service}-service health: ok"
+            done
+          '
+          # Verify the public gateway itself and that each extracted API path
+          # reaches its service (401 is expected without an access token).
+          base="http://localhost:${GATEWAY_PORT}"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/health/")" = "200"
+          for path in \
+            /api/auth/me/ \
+            /api/catalog/products/ \
+            /api/crm/customers/ \
+            /api/inventory/warehouses/ \
+            /api/sales/orders/ \
+            /api/purchases/orders/ \
+            /api/reports/sales/overview/; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
+            if [[ "${code}" != "401" ]]; then
+              echo "Expected unauthenticated 401 for ${path}, got ${code}" >&2
+              exit 1
+            fi
+            echo "Gateway route ${path}: protected (401)"
+          done
+          # Internal service-to-service endpoints must not be reachable publicly.
+          for path in \
+            /api/auth/internal/introspect/ \
+            /api/catalog/internal/product/1/ \
+            /api/crm/internal/customer/1/ \
+            /api/inventory/internal/stock-out/; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
+            if [[ "${code}" != "404" ]]; then
+              echo "Expected internal route ${path} to be hidden (404), got ${code}" >&2
+              exit 1
+            fi
+            echo "Internal route ${path}: hidden (404)"
+          done
+          "${compose[@]}" ps
 
       - name: Print service logs on failure
         if: failure()
