@@ -5,8 +5,7 @@ services:
       POSTGRES_DB: ${AUTH_DB_NAME:-stockflow_auth}
       POSTGRES_USER: ${AUTH_DB_USER:-stockflow_auth}
       POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the environment}
-    volumes:
-      - auth-db-data:/var/lib/postgresql/data
+    volumes: [auth-db-data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${AUTH_DB_USER:-stockflow_auth} -d ${AUTH_DB_NAME:-stockflow_auth}"]
       interval: 5s
@@ -33,16 +32,51 @@ services:
       LEGACY_AUTH_DB_PASSWORD: ${LEGACY_AUTH_DB_PASSWORD:-}
       LEGACY_AUTH_DB_HOST: ${LEGACY_AUTH_DB_HOST:-host.docker.internal}
       LEGACY_AUTH_DB_PORT: ${LEGACY_AUTH_DB_PORT:-5432}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "127.0.0.1:8001:8000"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8001:8000"]
     depends_on:
-      auth-db:
-        condition: service_healthy
-    command: >
-      sh -c "python manage.py migrate &&
-             gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+      auth-db: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  catalog-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${CATALOG_DB_NAME:-stockflow_catalog}
+      POSTGRES_USER: ${CATALOG_DB_USER:-stockflow_catalog}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+    volumes: [catalog-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CATALOG_DB_USER:-stockflow_catalog} -d ${CATALOG_DB_NAME:-stockflow_catalog}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  catalog-service:
+    build:
+      context: ..
+      dockerfile: services/catalog-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${CATALOG_DJANGO_SECRET_KEY:?Set CATALOG_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "catalog-service,localhost,127.0.0.1"
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-stockflow_catalog}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-stockflow_catalog}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      CATALOG_DB_HOST: catalog-db
+      CATALOG_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+    depends_on:
+      catalog-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn catalog_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -54,14 +88,13 @@ services:
     build:
       context: ..
       dockerfile: infra/gateway/Dockerfile
-    ports:
-      - "${GATEWAY_PORT:-8080}:80"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    ports: ["${GATEWAY_PORT:-8080}:80"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
-      auth-service:
-        condition: service_healthy
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
   auth-db-data:
+  catalog-db-data:
