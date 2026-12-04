@@ -33,7 +33,7 @@ Auth import preserves password hashes but intentionally does not copy DRF tokens
 
 - Catalog: run `python manage.py audit_legacy_catalog` inside `catalog-service`. It compares source and target IDs and every concrete field for categories and products.
 - CRM: run `python manage.py audit_legacy_crm` inside `crm-service`. It compares source and target IDs and every concrete field for customers and suppliers.
-- Auth, Inventory, Sales and Purchases: the current import commands report counts but do not yet provide equivalent exact, read-only row-by-row reconciliation. Do not treat matching counts as proof of data equality.
+- Auth, Inventory, Sales and Purchases: run `audit_legacy_auth_data`, `audit_legacy_inventory`, `audit_legacy_sales` and `audit_legacy_purchases` respectively. These compare source/target primary keys and every concrete model field. Do not treat matching counts as proof of data equality.
 - Verify scalar cross-service references (company, product, customer, supplier, warehouse and user IDs) against the owning service. Cross-database IDs are not foreign keys and require explicit integrity checks.
 - Verify invoice numbering, payment history, inventory balances/movements, purchase receipts/returns and audit timestamps with domain-specific checks.
 - Reporting is an event-derived read model. A complete historical event backfill/rebuild and projection reconciliation procedure is still required; an empty or partially populated Reporting database is not a completed migration.
@@ -66,7 +66,7 @@ Switch one bounded context at a time. Keep a documented rollback route to the le
 
 ## 6. Current known gaps
 
-- Exact row-level reconciliation commands currently cover Catalog and CRM only.
+- Exact row-level reconciliation commands cover Auth, Catalog, CRM, Inventory, Sales and Purchases.
 - Auth, Inventory, Sales and Purchases need equivalent read-only reconciliation reports.
 - Reporting needs historical event backfill and projection rebuild/reconciliation.
 - AI Service is documented as a proposal/roadmap; no AI microservice is implemented.
