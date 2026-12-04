@@ -1,4 +1,4 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import connections, transaction
 
 from accounts.models import Role
@@ -27,7 +27,6 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         database = options["database"]
         if database not in connections:
-            from django.core.management.base import CommandError
             raise CommandError(f"Unknown database alias: {database}")
 
         created = []
