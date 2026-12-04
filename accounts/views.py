@@ -252,6 +252,19 @@ class UpdateUserView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+        selected_role = None
+        if "role" in data:
+            selected_role = (
+                Role.objects.filter(name__iexact=data["role"])
+                .order_by("id")
+                .first()
+            )
+            if selected_role is None:
+                return Response(
+                    {"role": "Selected role does not exist."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         updated_fields = []
         with transaction.atomic(using="default"):
             if "full_name" in data:
@@ -265,23 +278,12 @@ class UpdateUserView(APIView):
             if updated_fields:
                 user.save(using="default", update_fields=updated_fields)
 
-            if "role" in data:
-                role = (
-                    Role.objects.filter(name__iexact=data["role"])
-                    .order_by("id")
-                    .first()
-                )
-                if role is None:
-                    return Response(
-                        {"role": "Selected role does not exist."},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
+            if selected_role is not None:
                 # The account creation contract assigns one primary role.
                 # Replace its previous assignments rather than accumulating
                 # conflicting role levels.
                 UserRole.objects.filter(user=user).delete()
-                UserRole.objects.create(user=user, role=role)
+                UserRole.objects.create(user=user, role=selected_role)
 
             # Revoke existing API tokens immediately when an account is
             # deactivated so an already-issued token cannot remain usable.
