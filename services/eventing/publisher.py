@@ -13,6 +13,11 @@ def publish_pending(batch_size=100):
  channel.exchange_declare(exchange=settings.EVENT_EXCHANGE,exchange_type='topic',durable=True)
  channel.queue_declare(queue='stockflow.events.archive',durable=True)
  channel.queue_bind(exchange=settings.EVENT_EXCHANGE,queue='stockflow.events.archive',routing_key='#')
+ # Provision the reporting queue from producer startup so events are retained
+ # even if the Reporting Service consumer has not started yet.
+ channel.queue_declare(queue='stockflow.reporting',durable=True)
+ for key in ('sales.#','purchases.#','inventory.#'):
+  channel.queue_bind(exchange=settings.EVENT_EXCHANGE,queue='stockflow.reporting',routing_key=key)
  channel.confirm_delivery()
  published=0
  try:
