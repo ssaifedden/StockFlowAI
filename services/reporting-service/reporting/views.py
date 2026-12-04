@@ -1,7 +1,5 @@
 from datetime import timedelta
 from decimal import Decimal
-from django.db.models import Sum, Count
-from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import ValidationError
@@ -41,8 +39,9 @@ class SalesOverviewView(ProtectedReport):
         issued=list(rows.filter(event_type="sales.invoice.issued").values_list("payload",flat=True)); voided=set(rows.filter(event_type="sales.invoice.voided").values_list("payload__invoice_id",flat=True))
         issued=[p for p in issued if p.get("invoice_id") not in voided]
         total=sum((Decimal(p.get("total","0")) for p in issued),Decimal("0"));subtotal=sum((Decimal(p.get("subtotal","0")) for p in issued),Decimal("0"));discount=sum((Decimal(p.get("discount","0")) for p in issued),Decimal("0"));tax=sum((Decimal(p.get("tax_total","0")) for p in issued),Decimal("0"))
-        payments=facts(request,["sales.invoice.payment_recorded"],start,end).aggregate(value=Sum("payload__amount"))
-        collected=Decimal(str(payments["value"] or "0"))
+        invoice_ids={p.get("invoice_id") for p in issued}
+        payment_payloads=facts(request,["sales.invoice.payment_recorded"]).values_list("payload",flat=True)
+        collected=sum((Decimal(p.get("amount","0")) for p in payment_payloads if p.get("invoice_id") in invoice_ids),Decimal("0"))
         return Response({"date_from":start,"date_to":end,"invoice_count":len(issued),"invoiced":total,"collected":collected,"outstanding":total-collected,"subtotal":subtotal,"discounts":discount,"tax":tax,"currency":"MAD","projection":"eventually_consistent"})
 
 class SalesTrendView(ProtectedReport):
@@ -50,13 +49,18 @@ class SalesTrendView(ProtectedReport):
     def get(self,request):
         start,end=date_range(request.query_params);period=request.query_params.get("period","day")
         if period not in {"day","month"}:raise ValidationError({"period":"Choose day or month."})
-        qs=facts(request,["sales.invoice.issued"],start,end)
-        trunc=TruncDate("occurred_at") if period=="day" else TruncMonth("occurred_at")
-        rows=qs.annotate(bucket=trunc).values("bucket").annotate(invoice_count=Count("id")).order_by("bucket")
-        output=[]
-        for row in rows:
-            payloads=list(qs.filter(occurred_at__date=row["bucket"] if period=="day" else row["bucket"].date()).values_list("payload",flat=True))
-            output.append({"period":row["bucket"],"invoice_count":row["invoice_count"],"invoiced":sum((Decimal(p.get("total","0")) for p in payloads),Decimal("0"))})
+        qs=facts(request,["sales.invoice.issued","sales.invoice.voided"],start,end)
+        issued={p.get("invoice_id"):(occurred,p) for occurred,p in qs.filter(event_type="sales.invoice.issued").values_list("occurred_at","payload")}
+        voided=set(qs.filter(event_type="sales.invoice.voided").values_list("payload__invoice_id",flat=True))
+        buckets={}
+        for invoice_id,(occurred,payload) in issued.items():
+            if invoice_id in voided:
+                continue
+            bucket=occurred.date() if period=="day" else occurred.date().replace(day=1)
+            current=buckets.setdefault(bucket,{"invoice_count":0,"invoiced":Decimal("0")})
+            current["invoice_count"]+=1
+            current["invoiced"]+=Decimal(payload.get("total","0"))
+        output=[{"period":bucket,**values} for bucket,values in sorted(buckets.items())]
         return Response({"period":period,"date_from":start,"date_to":end,"results":output,"projection":"eventually_consistent"})
 
 class TopProductsView(ProtectedReport):
@@ -99,7 +103,8 @@ class PurchasesSummaryView(ProtectedReport):
 class DashboardView(ProtectedReport):
     def get(self,request):
         start,end=date_range(request.query_params)
-        sales=SalesOverviewView().get(request).data
-        purchases=PurchasesSummaryView().get(request).data
-        inventory=InventorySummaryView().get(request).data
+        permissions=request.user.permissions
+        sales=SalesOverviewView().get(request).data if "VIEW_INVOICES" in permissions else None
+        purchases=PurchasesSummaryView().get(request).data if "VIEW_PURCHASES" in permissions else None
+        inventory=InventorySummaryView().get(request).data if "VIEW_STOCK" in permissions else None
         return Response({"date_from":start,"date_to":end,"sales":sales,"inventory":inventory,"purchases":purchases,"projection":"eventually_consistent"})
