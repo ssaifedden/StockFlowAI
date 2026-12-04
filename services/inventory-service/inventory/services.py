@@ -1100,14 +1100,13 @@ def complete_stock_count(
                 "items": [
                     {
                         "product_id": row["product_id"],
-                        "system_quantity": format(
-                            locked[row["product_id"]].quantity - (
-                                row["counted_quantity"] - locked[row["product_id"]].quantity
-                            ), ".3f"
-                        ),
-                        "counted_quantity": format(row["counted_quantity"], ".3f"),
+                        "system_quantity": str(row["system_quantity"]),
+                        "counted_quantity": str(row["counted_quantity"]),
+                        "variance": str(row["variance"]),
                     }
-                    for row in normalized
+                    for row in count.items.values(
+                        "product_id", "system_quantity", "counted_quantity", "variance"
+                    )
                 ],
             },
         )
