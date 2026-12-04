@@ -1,3 +1,4 @@
+import base64
 import json
 from decimal import Decimal
 from django.core.management.base import BaseCommand, CommandError
@@ -10,15 +11,23 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--company-id", type=int, required=True)
         parser.add_argument("--fixture", default="/app/demo/atlas-tech-demo.json")
-        parser.add_argument("--product-map", required=True,
+        parser.add_argument("--product-map", default=None,
             help="JSON object mapping fixture SKUs to catalog-service product IDs.")
+        parser.add_argument("--product-map-base64", default=None,
+            help="Base64-encoded UTF-8 JSON map for safe command-line transport.")
 
     @transaction.atomic
     def handle(self, *args, **opts):
         try:
             with open(opts["fixture"], encoding="utf-8") as f:
                 data = json.load(f)
-            product_ids = json.loads(opts["product_map"])
+            raw_map = opts.get("product_map_base64")
+            if raw_map:
+                product_ids = json.loads(base64.b64decode(raw_map).decode("utf-8"))
+            elif opts.get("product_map"):
+                product_ids = json.loads(opts["product_map"])
+            else:
+                raise ValueError("Provide --product-map-base64 or --product-map.")
         except (OSError, json.JSONDecodeError) as exc:
             raise CommandError(f"Invalid fixture or product map: {exc}")
         cid = opts["company_id"]
