@@ -230,7 +230,7 @@ class ReportingEventArchiveImportTests(TestCase):
         }
         with TemporaryDirectory() as directory:
             archive = Path(directory) / "events.jsonl"
-            archive.write_text(json.dumps(envelope) + "\\n", encoding="utf-8")
+            archive.write_text(json.dumps(envelope) + ""\n", encoding="utf-8")
 
             call_command("import_reporting_event_archive", str(archive), stdout=StringIO())
             self.assertFalse(EventFact.objects.filter(event_id=event_id).exists())
@@ -260,7 +260,7 @@ class ReportingEventArchiveImportTests(TestCase):
         }
         with TemporaryDirectory() as directory:
             archive = Path(directory) / "events.jsonl"
-            archive.write_text(json.dumps(envelope) + "\\n", encoding="utf-8")
+            archive.write_text(json.dumps(envelope) + ""\n", encoding="utf-8")
             with self.assertRaises(CommandError):
                 call_command(
                     "import_reporting_event_archive",
