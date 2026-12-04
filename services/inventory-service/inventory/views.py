@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from .permissions import RolePermissionRequiredMixin
-from .models import Warehouse, StockBalance, StockMovement, StockCount
+from .models import Warehouse, StockBalance, StockMovement, StockCount, StockOperation
 from .serializers import (
     WarehouseSerializer,
     StockBalanceSerializer,
