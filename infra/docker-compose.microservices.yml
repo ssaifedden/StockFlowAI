@@ -241,6 +241,60 @@ services:
       retries: 10
     restart: unless-stopped
 
+
+  purchases-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      POSTGRES_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      POSTGRES_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+    volumes: [purchases-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PURCHASES_DB_USER:-stockflow_purchases} -d ${PURCHASES_DB_NAME:-stockflow_purchases}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  purchases-service:
+    build:
+      context: ..
+      dockerfile: services/purchases-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${PURCHASES_DJANGO_SECRET_KEY:?Set PURCHASES_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "purchases-service,localhost,127.0.0.1"
+      PURCHASES_DB_NAME: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      PURCHASES_DB_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      PURCHASES_DB_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+      PURCHASES_DB_HOST: purchases-db
+      PURCHASES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      CRM_SERVICE_URL: http://crm-service:8000
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+      LEGACY_PURCHASES_DB_NAME: ${LEGACY_PURCHASES_DB_NAME:-}
+      LEGACY_PURCHASES_DB_USER: ${LEGACY_PURCHASES_DB_USER:-}
+      LEGACY_PURCHASES_DB_PASSWORD: ${LEGACY_PURCHASES_DB_PASSWORD:-}
+      LEGACY_PURCHASES_DB_HOST: ${LEGACY_PURCHASES_DB_HOST:-host.docker.internal}
+      LEGACY_PURCHASES_DB_PORT: ${LEGACY_PURCHASES_DB_PORT:-5432}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      purchases-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+      crm-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn purchases_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   api-gateway:
     build:
       context: ..
@@ -253,6 +307,7 @@ services:
       crm-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
       sales-service: {condition: service_healthy}
+      purchases-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
@@ -261,3 +316,4 @@ volumes:
   crm-db-data:
   inventory-db-data:
   sales-db-data:
+  purchases-db-data:
