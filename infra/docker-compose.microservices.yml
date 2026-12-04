@@ -91,6 +91,7 @@ services:
       LEGACY_CATALOG_DB_PASSWORD: ${LEGACY_CATALOG_DB_PASSWORD:-}
       LEGACY_CATALOG_DB_HOST: ${LEGACY_CATALOG_DB_HOST:-host.docker.internal}
       LEGACY_CATALOG_DB_PORT: ${LEGACY_CATALOG_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       catalog-db: {condition: service_healthy}
@@ -138,6 +139,7 @@ services:
       LEGACY_CRM_DB_PASSWORD: ${LEGACY_CRM_DB_PASSWORD:-}
       LEGACY_CRM_DB_HOST: ${LEGACY_CRM_DB_HOST:-host.docker.internal}
       LEGACY_CRM_DB_PORT: ${LEGACY_CRM_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       crm-db: {condition: service_healthy}
@@ -187,6 +189,7 @@ services:
       LEGACY_INVENTORY_DB_PASSWORD: ${LEGACY_INVENTORY_DB_PASSWORD:-}
       LEGACY_INVENTORY_DB_HOST: ${LEGACY_INVENTORY_DB_HOST:-host.docker.internal}
       LEGACY_INVENTORY_DB_PORT: ${LEGACY_INVENTORY_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       inventory-db: {condition: service_healthy}
