@@ -11,11 +11,12 @@ class ServiceHealthTests(SimpleTestCase):
         self.assertEqual(response.data["status"], "ok")
 
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 from eventing.models import OutboxEvent, SagaExecution
 from purchases.models import (
     GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem,
@@ -125,3 +126,78 @@ class PurchaseSagaTests(TestCase):
         self.assertEqual(receipt.status, GoodsReceipt.Status.PENDING_INVENTORY)
         self.assertIn("inventory offline", saga.last_error)
         inventory_call.assert_called_once()
+
+
+    @patch("purchases.sagas.inventory_stock_many")
+    def test_retry_backoff_is_enforced_even_when_saga_is_called_directly(self, inventory_call):
+        receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="receipt-backoff", request_hash="1" * 64,
+            status=GoodsReceipt.Status.PENDING_INVENTORY, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=receipt, purchase_order_item_id=self.line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("1.000"),
+        )
+        key = "goods-receipt-7-" + "2" * 64
+        saga = create_purchase_saga(
+            saga_type="purchases.goods_receipt", aggregate_type="GoodsReceipt",
+            aggregate_id=receipt.pk, company_id=7, idempotency_key=key,
+            payload={"receipt_id": receipt.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "inv-receipt-backoff",
+                     "request_hash": "1" * 64},
+        )
+        saga.next_attempt_at = timezone.now() + timedelta(hours=1)
+        saga.save(update_fields=["next_attempt_at"])
+
+        result = execute_purchase_saga(key)
+
+        self.assertEqual(result.status, SagaExecution.Status.PENDING)
+        self.assertEqual(result.attempts, 0)
+        inventory_call.assert_not_called()
+
+    def test_retry_after_inventory_success_reuses_same_idempotency_key(self):
+        receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="receipt-finalize-retry", request_hash="3" * 64,
+            status=GoodsReceipt.Status.PENDING_INVENTORY, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=receipt, purchase_order_item_id=self.line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("2.000"),
+        )
+        key = "goods-receipt-7-" + "4" * 64
+        create_purchase_saga(
+            saga_type="purchases.goods_receipt", aggregate_type="GoodsReceipt",
+            aggregate_id=receipt.pk, company_id=7, idempotency_key=key,
+            payload={"receipt_id": receipt.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "stable-inventory-idempotency-key",
+                     "request_hash": "3" * 64},
+        )
+
+        with patch("purchases.sagas.inventory_stock_many", return_value={"operation_id": "op-stable"}) as first_call:
+            with patch("purchases.sagas._complete_saga", side_effect=RuntimeError("local finalization failed")):
+                failed = execute_purchase_saga(key)
+
+        receipt.refresh_from_db()
+        self.assertEqual(failed.status, SagaExecution.Status.RETRY)
+        self.assertEqual(receipt.status, GoodsReceipt.Status.PENDING_INVENTORY)
+        first_call.assert_called_once()
+        self.assertEqual(
+            first_call.call_args.kwargs["idempotency_key"],
+            "stable-inventory-idempotency-key",
+        )
+
+        failed.next_attempt_at = None
+        failed.save(update_fields=["next_attempt_at"])
+        with patch("purchases.sagas.inventory_stock_many", return_value={"operation_id": "op-stable"}) as retry_call:
+            completed = execute_purchase_saga(key)
+
+        receipt.refresh_from_db()
+        self.assertEqual(completed.status, SagaExecution.Status.COMPLETED)
+        self.assertEqual(receipt.status, GoodsReceipt.Status.COMPLETED)
+        retry_call.assert_called_once()
+        self.assertEqual(
+            retry_call.call_args.kwargs["idempotency_key"],
+            "stable-inventory-idempotency-key",
+        )
