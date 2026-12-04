@@ -47,7 +47,7 @@ Any missing, extra or mismatched record is a stop condition. Resolve and rerun r
 3. Verify retry queues, dead-letter queues, Inbox idempotency and manual Outbox replay procedures.
 4. Exercise Sales confirmation/cancellation and Purchases receipt/return workflows against Inventory with idempotency keys.
 5. Inspect pending saga states and dead-lettered events. Do not manually mark pending operations complete to silence an alert.
-6. Rebuild and reconcile Reporting projections from a controlled historical event source before relying on its dashboards.
+6. Export a trusted immutable JSONL snapshot from the durable `stockflow.events.archive` queue (or another authoritative event archive), preserving the original event UUID, type, timestamp and payload. Run `python manage.py import_reporting_event_archive <archive.jsonl>` first (dry-run), review counts, then rerun with `--commit`. The importer only accepts Sales/Purchases/Inventory envelopes with tenant IDs and timezone-aware timestamps; it is idempotent and additive. Back up Reporting first.\n7. Reconcile imported facts and report outputs against an independently approved source. If the legacy system never recorded historical domain events, do not fabricate them from current-state tables; agree on an explicitly labeled baseline snapshot or accept a documented historical reporting gap.
 
 ## 5. Gateway cutover gates
 
@@ -68,7 +68,7 @@ Switch one bounded context at a time. Keep a documented rollback route to the le
 
 - Exact row-level reconciliation commands cover Auth, Catalog, CRM, Inventory, Sales and Purchases.
 
-- Reporting needs historical event backfill and projection rebuild/reconciliation.
+- Reporting now provides a dry-run-first, idempotent JSONL archive importer (`import_reporting_event_archive`). The durable RabbitMQ archive queue captures events only after its binding is active; it cannot recreate pre-existing legacy history. A trusted archive export, dry-run review, controlled import, and projection reconciliation are still required. The importer is additive and does not reset an existing projection.
 - AI Service is documented as a proposal/roadmap; no AI microservice is implemented.
 - Sales, Inventory-movement and Purchases Excel export endpoints have been extracted into Reporting and read only Reporting's event-fact database. The Inventory workbook is a movement ledger, not a live balance/valuation report. Historical completeness remains dependent on event backfill.
 - A static frontend route audit confirms that ERP calls are centralized in `frontend/src/lib/erpApi.ts` and authentication calls use the extracted Auth endpoints. The stale session-validation type/path reference was corrected. This is route-level source inspection only; live gateway integration, role-based smoke tests and full end-to-end verification remain outstanding.
