@@ -1,5 +1,4 @@
 from django.db import IntegrityError, transaction
-from django.db.models import OuterRef, Subquery
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -120,22 +119,14 @@ class UsersListView(APIView):
     required_permission = "MANAGE_USERS"
 
     def get(self, request):
-        primary_role = (
-            UserRole.objects.filter(user_id=OuterRef("pk"))
-            .order_by("role_id")
-            .values("role__name")[:1]
-        )
         users = User.objects.filter(
             company_id=request.user.company_id
-        ).annotate(
-            role=Subquery(primary_role)
         ).values(
             "id",
             "email",
             "full_name",
             "is_active",
             "company_id",
-            "role",
         )
         return Response({"users": list(users)})
 
