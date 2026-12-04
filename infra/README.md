@@ -1,11 +1,12 @@
 # Microservices local infrastructure
 
-The migration harness currently runs four containers:
+The migration harness currently runs six containers:
 - `auth-db` and `auth-service`: independently owned identity database and Auth API.
 - `catalog-db` and `catalog-service`: independently owned product/category database and Catalog API.
+- `crm-db` and `crm-service`: independent customer/supplier database and CRM API.
 - `api-gateway`: public API entry point.
 
-The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration; CRM, Inventory, Sales, Purchases, Reporting and AI are not extracted yet.
+The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration; CRM, Inventory, Sales, Purchases, Reporting and AI are not extracted yet.
 
 ## Start
 
@@ -41,6 +42,13 @@ docker compose -f infra/docker-compose.microservices.yml exec auth-service pytho
 docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py import_legacy_auth_data
 ```
 This preserves user IDs/password hashes and RBAC relationships; active tokens are not copied.
+
+### CRM
+Configure `LEGACY_CRM_DB_NAME/USER/PASSWORD/HOST/PORT` using a read-only account. Preview and import explicitly:
+\`\`\`bash
+docker compose -f infra/docker-compose.microservices.yml exec crm-service python manage.py import_legacy_crm --dry-run
+docker compose -f infra/docker-compose.microservices.yml exec crm-service python manage.py import_legacy_crm
+\`\`\`
 
 ### Catalog
 Configure `LEGACY_CATALOG_DB_NAME/USER/PASSWORD/HOST/PORT` using a read-only account. Preview and then explicitly run:
