@@ -23,7 +23,7 @@ from .serializers import (
     StockCountCreateSerializer,
     StockCountSerializer,
 )
-from .services import stock_in, stock_out, stock_adjustment, stock_out_many, complete_stock_count
+from .services import stock_in, stock_out, stock_adjustment, stock_out_many, stock_in_many, complete_stock_count
 
 
 
@@ -342,3 +342,51 @@ class StockCountListCreateAPIView(RolePermissionRequiredMixin, generics.ListCrea
             {"created": created, "stock_count": StockCountSerializer(count).data},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+
+class InternalInventoryAPIView(APIView):
+    """Private machine-to-machine stock contract for trusted domain services."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @staticmethod
+    def _authorize(request):
+        import hmac
+        from django.conf import settings
+        supplied=request.headers.get("X-Service-Token","")
+        expected=settings.AUTH_SERVICE_SHARED_SECRET
+        if not expected or not supplied or not hmac.compare_digest(supplied,expected):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Invalid service credentials.")
+
+    def post(self,request,action):
+        self._authorize(request)
+        from rest_framework.exceptions import ValidationError
+        data=request.data
+        try: company_id=int(data.get("company_id"))
+        except (TypeError,ValueError): raise ValidationError({"company_id":"A valid company ID is required."})
+        if action=="default-warehouse":
+            warehouse=Warehouse.objects.filter(company_id=company_id,is_default=True,is_active=True).first()
+            return Response({"warehouse_id":warehouse.pk if warehouse else None})
+        if action=="stock-operation":
+            key=str(data.get("idempotency_key","")).strip()
+            operation=StockOperation.objects.filter(company_id=company_id,idempotency_key=key).first()
+            if operation is None: return Response({"found":False})
+            movement=operation.movements.order_by("id").first()
+            return Response({"found":True,"operation_id":operation.pk,"warehouse_id":movement.warehouse_id if movement else None})
+        if action=="stock-many":
+            direction=data.get("direction")
+            if direction not in ("IN","OUT"): raise ValidationError({"direction":"Direction must be IN or OUT."})
+            try:
+                operation,movements,created=(stock_out_many if direction=="OUT" else stock_in_many)(
+                    company_id=company_id,warehouse_id=data.get("warehouse_id"),items=data.get("items"),
+                    idempotency_key=data.get("idempotency_key"),created_by=data.get("created_by"),
+                    reference=str(data.get("reference",""))[:100],notes=str(data.get("notes","")),
+                    **({"allow_inactive_products":bool(data.get("allow_inactive_products",False))} if direction=="IN" else {})
+                )
+            except DjangoValidationError as exc:
+                raise ValidationError({"detail":exc.messages})
+            return Response({"operation_id":operation.pk,"warehouse_id":data.get("warehouse_id"),"idempotency_key":operation.idempotency_key,"created":created,"movements":[{"id":m.pk,"product_id":m.product_id,"quantity":m.quantity,"movement_type":m.movement_type} for m in movements]},status=201 if created else 200)
+        raise ValidationError({"action":"Unknown internal inventory action."})
+
