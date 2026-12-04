@@ -233,8 +233,6 @@ services:
       catalog-service: {condition: service_healthy}
       crm-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
-      sales-service: {condition: service_healthy}
-      sales-service: {condition: service_healthy}
     command: sh -c "python manage.py migrate && gunicorn sales_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
@@ -254,6 +252,7 @@ services:
       catalog-service: {condition: service_healthy}
       crm-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
+      sales-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
