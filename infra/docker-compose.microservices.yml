@@ -405,7 +405,7 @@ services:
     depends_on:
       sales-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
-    command: sh -c "while true; do python manage.py reconcile_sales_sagas --limit 100; sleep 15; done"
+    command: python manage.py process_sales_sagas --loop --interval 15 --batch-size 100
     restart: unless-stopped
 
   purchases-outbox-worker:
