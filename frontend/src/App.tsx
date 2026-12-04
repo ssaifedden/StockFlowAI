@@ -5,6 +5,7 @@ import {
   Boxes,
   CircleHelp,
   CreditCard,
+  FileBarChart,
   LayoutDashboard,
   LogOut,
   Package,
@@ -33,6 +34,7 @@ const ContactsPage = lazy(() => import("./features/crm/ContactsPage"));
 const SalesPage = lazy(() => import("./features/sales/SalesPage"));
 const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
 const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
+const ReportsPage = lazy(() => import("./features/reports/ReportsPage"));
 
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
@@ -76,6 +78,7 @@ const navigation = [
   { key: "sales", to: "/sales", icon: ShoppingCart },
   { key: "purchases", to: "/purchases", icon: ShoppingBag },
   { key: "payments", to: "/payments", icon: CreditCard },
+  { key: "reports", to: "/reports", icon: FileBarChart },
 ];
 
 interface DashboardData {
@@ -179,6 +182,7 @@ function DashboardLayout() {
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
             <Route path="/payments" element={<InvoicesPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/help" element={<HelpPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
