@@ -236,6 +236,95 @@ class DocumentExtractionFoundationTests(TestCase):
         self.assertEqual(handle_extraction_message(message), "duplicate")
 
 
+    def test_review_acceptance_verifies_extraction_and_document(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import DocumentExtraction, ExtractedField
+        from .views import ExtractedFieldReviewView
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        field = ExtractedField.objects.create(
+            extraction=extraction,
+            field_key="supplier_ice",
+            value="001234567890123",
+            confidence="0.9800",
+            evidence="ICE: 001234567890123",
+            page_number=1,
+        )
+        request = self.factory.post(
+            "/review/",
+            {"review_status": "ACCEPTED"},
+            format="json",
+        )
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 7, "company_id": 10, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS", "VIEW_DOCUMENTS"}),
+        })())
+        response = ExtractedFieldReviewView.as_view()(
+            request,
+            document_id=self.document.pk,
+            extraction_id=extraction.pk,
+            field_id=field.pk,
+        )
+
+        extraction.refresh_from_db()
+        self.document.refresh_from_db()
+        field.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(field.review_status, ExtractedField.ReviewStatus.ACCEPTED)
+        self.assertEqual(field.reviewed_by, 7)
+        self.assertEqual(extraction.status, DocumentExtraction.Status.VERIFIED)
+        self.assertEqual(self.document.status, Document.Status.VERIFIED)
+
+    def test_corrected_review_requires_a_value(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import ExtractedField
+        from .views import ExtractedFieldReviewView
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        field = ExtractedField.objects.create(
+            extraction=extraction, field_key="invoice_number", value="INV-1"
+        )
+        request = self.factory.post("/review/", {"review_status": "CORRECTED"}, format="json")
+        force_authenticate(request, user=self.user)
+        response = ExtractedFieldReviewView.as_view()(
+            request,
+            document_id=self.document.pk,
+            extraction_id=extraction.pk,
+            field_id=field.pk,
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        field.refresh_from_db()
+        self.assertEqual(field.review_status, ExtractedField.ReviewStatus.PENDING)
+
+    def test_review_endpoint_is_company_scoped(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import ExtractedField
+        from .views import ExtractedFieldReviewView
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        field = ExtractedField.objects.create(
+            extraction=extraction, field_key="invoice_number", value="INV-1"
+        )
+        request = self.factory.post("/review/", {"review_status": "ACCEPTED"}, format="json")
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 8, "company_id": 999, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS"}),
+        })())
+        response = ExtractedFieldReviewView.as_view()(
+            request,
+            document_id=self.document.pk,
+            extraction_id=extraction.pk,
+            field_id=field.pk,
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
 class MockExtractionProviderContractTests(SimpleTestCase):
     def test_mock_provider_returns_empty_proposal_without_side_effects(self):
         from .extraction_providers import MockExtractionProvider, ExtractionOutput
