@@ -12,8 +12,8 @@ from rest_framework.views import APIView
 from .permissions import RolePermissionRequiredMixin, HasRolePermission
 from .sagas import create_purchase_saga, execute_purchase_saga
 from eventing.models import enqueue_event
-from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem, SupplierInvoiceDraft
-from .serializers import PurchaseOrderSerializer, SupplierInvoiceDraftSerializer
+from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem, SupplierInvoiceDraft, SupplierInvoiceDraftLine
+from .serializers import PurchaseOrderSerializer, SupplierInvoiceDraftSerializer, SupplierInvoiceDraftLineSerializer
 
 
 def _purchase_order_event_payload(order):
@@ -672,3 +672,140 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
             SupplierInvoiceDraftSerializer(draft).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+
+class SupplierInvoiceDraftLinesAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"read": "VIEW_PURCHASES", "write": "MANAGE_PURCHASES"}
+
+    def _draft(self, request, draft_id):
+        from rest_framework.exceptions import NotFound
+        draft = SupplierInvoiceDraft.objects.filter(
+            pk=draft_id, company_id=request.user.company_id
+        ).first()
+        if draft is None:
+            raise NotFound("Supplier invoice draft not found.")
+        return draft
+
+    def get(self, request, draft_id):
+        draft = self._draft(request, draft_id)
+        return Response(SupplierInvoiceDraftLineSerializer(draft.lines.all(), many=True).data)
+
+    def post(self, request, draft_id):
+        draft = self._draft(request, draft_id)
+        if draft.status != SupplierInvoiceDraft.Status.DRAFT:
+            raise ValidationError({"status": "Only draft invoices can be edited."})
+        serializer = SupplierInvoiceDraftLineSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = dict(serializer.validated_data)
+        if values.get("purchase_order_item_id") is not None:
+            if draft.purchase_order_id is None:
+                raise ValidationError({"purchase_order_item_id": "Link a purchase order before matching a line."})
+            if not PurchaseOrderItem.objects.filter(
+                pk=values["purchase_order_item_id"], order_id=draft.purchase_order_id
+            ).exists():
+                raise ValidationError({"purchase_order_item_id": "Purchase order line does not belong to the linked order."})
+        line = SupplierInvoiceDraftLine.objects.create(draft=draft, **values)
+        return Response(SupplierInvoiceDraftLineSerializer(line).data, status=status.HTTP_201_CREATED)
+
+
+class SupplierInvoiceDraftMatchAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"read": "VIEW_PURCHASES"}
+
+    def get(self, request, draft_id):
+        from rest_framework.exceptions import NotFound
+        draft = SupplierInvoiceDraft.objects.filter(
+            pk=draft_id, company_id=request.user.company_id
+        ).select_related("purchase_order").prefetch_related("lines").first()
+        if draft is None:
+            raise NotFound("Supplier invoice draft not found.")
+        if draft.purchase_order is None:
+            raise ValidationError({"purchase_order": "No purchase order is linked to this invoice."})
+
+        order = draft.purchase_order
+        if order.company_id != request.user.company_id or order.supplier_id != draft.supplier_id:
+            raise ValidationError({"purchase_order": "Purchase order ownership or supplier mismatch."})
+
+        results = []
+        blocking = False
+        for invoice_line in draft.lines.all():
+            po_line = None
+            if invoice_line.purchase_order_item_id:
+                po_line = order.items.filter(pk=invoice_line.purchase_order_item_id).first()
+            elif invoice_line.product_id:
+                po_line = order.items.filter(product_id=invoice_line.product_id).first()
+            if po_line is None:
+                results.append({"invoice_line_id": invoice_line.pk, "status": "UNMATCHED", "reason": "No purchase order line linked."})
+                blocking = True
+                continue
+
+            received = GoodsReceiptItem.objects.filter(
+                purchase_order_item_id=po_line.pk,
+                receipt__order=order,
+                receipt__company_id=request.user.company_id,
+                receipt__status=GoodsReceipt.Status.COMPLETED,
+            ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
+            quantity_ok = invoice_line.quantity <= received
+            price_ok = abs(invoice_line.unit_price - po_line.unit_cost) <= Decimal("0.01")
+            tax_ok = invoice_line.tax_rate == po_line.tax_rate
+            line_status = "MATCHED" if quantity_ok and price_ok and tax_ok else "VARIANCE"
+            if line_status != "MATCHED":
+                blocking = True
+            results.append({
+                "invoice_line_id": invoice_line.pk,
+                "purchase_order_item_id": po_line.pk,
+                "ordered_quantity": str(po_line.quantity),
+                "received_quantity": str(received),
+                "invoiced_quantity": str(invoice_line.quantity),
+                "ordered_unit_price": str(po_line.unit_cost),
+                "invoiced_unit_price": str(invoice_line.unit_price),
+                "ordered_tax_rate": str(po_line.tax_rate),
+                "invoiced_tax_rate": str(invoice_line.tax_rate),
+                "quantity_match": quantity_ok,
+                "price_match": price_ok,
+                "tax_match": tax_ok,
+                "status": line_status,
+            })
+
+        invoice_lines_total = sum((line.line_total for line in draft.lines.all()), Decimal("0.00"))
+        header_total_match = invoice_lines_total == draft.total
+        if not header_total_match:
+            blocking = True
+        return Response({
+            "draft_id": draft.pk,
+            "purchase_order_id": order.pk,
+            "status": "VARIANCE" if blocking else "MATCHED",
+            "header_total": str(draft.total),
+            "lines_total": str(invoice_lines_total),
+            "header_total_match": header_total_match,
+            "lines": results,
+            "approval_allowed": bool(results) and not blocking,
+            "side_effects": "none",
+        })
+
+
+class SupplierInvoiceDraftApproveAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_PURCHASES"}
+
+    def post(self, request, draft_id):
+        from rest_framework.exceptions import NotFound
+        with transaction.atomic():
+            draft = SupplierInvoiceDraft.objects.select_for_update().filter(
+                pk=draft_id, company_id=request.user.company_id
+            ).first()
+            if draft is None:
+                raise NotFound("Supplier invoice draft not found.")
+            if draft.status == SupplierInvoiceDraft.Status.REVIEWED:
+                return Response({"id": draft.pk, "status": draft.status, "side_effects": "none"})
+            if draft.status != SupplierInvoiceDraft.Status.DRAFT or draft.purchase_order_id is None:
+                raise ValidationError({"status": "Only a draft linked to a purchase order can be reviewed."})
+            if not draft.lines.exists():
+                raise ValidationError({"lines": "At least one invoice line is required."})
+            # Reuse the read-only match calculation; approval does not post inventory or accounting.
+            match_request = request
+            match_response = SupplierInvoiceDraftMatchAPIView().get(match_request, draft.pk)
+            if match_response.data.get("approval_allowed") is not True:
+                return Response({"detail": "Invoice has unresolved matching variances.", "matching": match_response.data}, status=status.HTTP_409_CONFLICT)
+            draft.status = SupplierInvoiceDraft.Status.REVIEWED
+            draft.save(update_fields=["status", "updated_at"])
+        return Response({"id": draft.pk, "status": draft.status, "side_effects": "none"})
