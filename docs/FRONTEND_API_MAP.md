@@ -149,3 +149,12 @@ Authentication and health-check endpoints remain in their existing dedicated mod
 - Issued invoice lines copy the order VAT snapshot, so later product rate changes do not rewrite issued invoices.
 - The invoice PDF shows per-line VAT rate and amount alongside HT amounts.
 - VAT rates are configurable percentages, not a legal-rate catalogue; companies must select the rate applicable to each product under current tax rules.
+
+
+## Purchase Order VAT
+
+- Purchase order creation resolves each product from the tenant-scoped Catalog service and snapshots its configured `tax_rate` onto the purchase line. Client-supplied VAT rates are not trusted.
+- Purchase lines expose read-only `tax_rate` and `tax_amount`; the purchase order exposes read-only `tax_total` and TTC `total`.
+- Order discount is allocated proportionally across line HT bases before VAT is calculated. Each line VAT amount is rounded to two decimals using half-up rounding; order VAT is the sum of rounded line VAT amounts.
+- Product rate changes do not rewrite existing purchase-order line tax snapshots.
+- Supplier invoice draft extraction remains header-only; OCR line-item matching and supplier-bill posting are not included in this milestone.
