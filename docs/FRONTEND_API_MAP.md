@@ -138,3 +138,14 @@ Authentication and health-check endpoints remain in their existing dedicated mod
 ### Document Center to Purchases
 
 - `POST /api/purchases/supplier-invoice-drafts/from-document/` creates a tenant-scoped supplier invoice draft from human-reviewed fields. Purchases validates the active supplier in CRM and verifies the source document with Document Service using an internal shared-secret endpoint. Only `VERIFIED` supplier invoices are accepted; duplicates return HTTP 409. The endpoint creates a draft header only and has no payment, accounting, or inventory side effects.
+
+
+## Product VAT and Sales tax calculation
+
+- Catalog products expose a configurable `tax_rate` percentage (0–100; default 20.00) through the existing product create/update/list APIs.
+- Sales order line VAT rates are sourced from the tenant-scoped Catalog product record; clients cannot override the stored rate on a line.
+- Sales orders persist line-level `tax_rate` and `tax_amount`, plus order-level `tax_total`. Order totals are calculated server-side as net HT after discount plus VAT.
+- Order-level discounts are allocated proportionally across line bases before VAT is calculated.
+- Issued invoice lines copy the order VAT snapshot, so later product rate changes do not rewrite issued invoices.
+- The invoice PDF shows per-line VAT rate and amount alongside HT amounts.
+- VAT rates are configurable percentages, not a legal-rate catalogue; companies must select the rate applicable to each product under current tax rules.
