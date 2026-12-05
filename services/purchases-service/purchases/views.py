@@ -741,24 +741,49 @@ class SupplierInvoiceDraftMatchAPIView(RolePermissionRequiredMixin, APIView):
 
         results = []
         blocking = False
-        for invoice_line in draft.lines.all():
-            po_line = None
+        invoice_lines = list(draft.lines.all())
+        # Resolve every invoice line to exactly one PO line. Product-only
+        # matching is allowed only when the product occurs once on the order.
+        resolved = []
+        for invoice_line in invoice_lines:
             if invoice_line.purchase_order_item_id:
                 po_line = order.items.filter(pk=invoice_line.purchase_order_item_id).first()
             elif invoice_line.product_id:
-                po_line = order.items.filter(product_id=invoice_line.product_id).first()
-            if po_line is None:
-                results.append({"invoice_line_id": invoice_line.pk, "status": "UNMATCHED", "reason": "No purchase order line linked."})
+                candidates = list(order.items.filter(product_id=invoice_line.product_id)[:2])
+                po_line = candidates[0] if len(candidates) == 1 else None
+            else:
+                po_line = None
+            if po_line is None or (
+                invoice_line.product_id is not None and invoice_line.product_id != po_line.product_id
+            ):
+                results.append({
+                    "invoice_line_id": invoice_line.pk,
+                    "status": "UNMATCHED",
+                    "reason": "No unique matching purchase order line; select the exact PO line.",
+                })
                 blocking = True
                 continue
+            resolved.append((invoice_line, po_line))
 
-            received = GoodsReceiptItem.objects.filter(
-                purchase_order_item_id=po_line.pk,
-                receipt__order=order,
-                receipt__company_id=request.user.company_id,
-                receipt__status=GoodsReceipt.Status.COMPLETED,
-            ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
-            quantity_ok = invoice_line.quantity <= received
+        # Compare cumulative invoiced quantity per PO line, not each invoice
+        # line in isolation, to prevent split lines from bypassing receipt limits.
+        invoiced_by_po_line = {}
+        for invoice_line, po_line in resolved:
+            invoiced_by_po_line[po_line.pk] = (
+                invoiced_by_po_line.get(po_line.pk, Decimal("0.000")) + invoice_line.quantity
+            )
+
+        received_by_po_line = {}
+        for invoice_line, po_line in resolved:
+            if po_line.pk not in received_by_po_line:
+                received_by_po_line[po_line.pk] = GoodsReceiptItem.objects.filter(
+                    purchase_order_item_id=po_line.pk,
+                    receipt__order=order,
+                    receipt__company_id=request.user.company_id,
+                    receipt__status=GoodsReceipt.Status.COMPLETED,
+                ).aggregate(total=Sum("quantity"))["total"] or Decimal("0.000")
+            received = received_by_po_line[po_line.pk]
+            quantity_ok = invoiced_by_po_line[po_line.pk] <= received
             price_ok = abs(invoice_line.unit_price - po_line.unit_cost) <= Decimal("0.01")
             tax_ok = invoice_line.tax_rate == po_line.tax_rate
             line_status = "MATCHED" if quantity_ok and price_ok and tax_ok else "VARIANCE"
@@ -770,6 +795,7 @@ class SupplierInvoiceDraftMatchAPIView(RolePermissionRequiredMixin, APIView):
                 "ordered_quantity": str(po_line.quantity),
                 "received_quantity": str(received),
                 "invoiced_quantity": str(invoice_line.quantity),
+                "total_invoiced_quantity_for_po_line": str(invoiced_by_po_line[po_line.pk]),
                 "ordered_unit_price": str(po_line.unit_cost),
                 "invoiced_unit_price": str(invoice_line.unit_price),
                 "ordered_tax_rate": str(po_line.tax_rate),
@@ -780,7 +806,7 @@ class SupplierInvoiceDraftMatchAPIView(RolePermissionRequiredMixin, APIView):
                 "status": line_status,
             })
 
-        invoice_lines_total = sum((line.line_total for line in draft.lines.all()), Decimal("0.00"))
+        invoice_lines_total = sum((line.line_total for line in invoice_lines), Decimal("0.00"))
         header_total_match = invoice_lines_total == draft.total
         if not header_total_match:
             blocking = True
