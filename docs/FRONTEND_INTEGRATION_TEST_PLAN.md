@@ -2,6 +2,21 @@
 
 This checklist validates the React frontend against the extracted StockFlowAI microservices through the API Gateway. Use a non-production company account and isolated test data. The gateway deliberately retains a legacy `/api/` fallback for routes not yet extracted; the core ERP paths below must resolve to their owning services.
 
+## Document Center smoke test (DOC-01)
+
+1. Sign in with a user granted `VIEW_DOCUMENTS` and `MANAGE_DOCUMENTS`.
+2. Open **Documents** and verify the company inbox loads.
+3. Upload a small valid PDF, PNG, and JPEG with the appropriate document type.
+4. Verify the list shows the filename, type, size, upload time, and Uploaded status.
+5. Download each original and compare it with the uploaded source.
+6. Archive one document and verify its status changes to Archived while download remains available.
+7. Upload the same file again and verify the duplicate is rejected for that company.
+8. Sign in as a user without `VIEW_DOCUMENTS`; verify list and download are denied.
+9. Verify a user from another company cannot list or download the first company's documents.
+10. Verify unsupported extensions, mismatched file signatures, empty files, and files above the configured limit are rejected.
+
+OCR is intentionally not part of DOC-01. Do not expect extracted fields or automatic purchase/stock transactions.
+
 ## 1. Start the services
 
 Terminal 1, from the repository root:
