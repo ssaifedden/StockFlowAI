@@ -822,3 +822,37 @@ class SupplierInvoiceDraftApproveAPIView(RolePermissionRequiredMixin, APIView):
             draft.status = SupplierInvoiceDraft.Status.REVIEWED
             draft.save(update_fields=["status", "updated_at"])
         return Response({"id": draft.pk, "status": draft.status, "side_effects": "none"})
+
+
+class SupplierInvoiceDraftLinkOrderAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_PURCHASES"}
+
+    def post(self, request, draft_id):
+        from rest_framework.exceptions import NotFound
+        with transaction.atomic():
+            draft = SupplierInvoiceDraft.objects.select_for_update().filter(
+                pk=draft_id, company_id=request.user.company_id
+            ).first()
+            if draft is None:
+                raise NotFound("Supplier invoice draft not found.")
+            if draft.status != SupplierInvoiceDraft.Status.DRAFT:
+                raise ValidationError({"status": "Only draft invoices can be linked to a purchase order."})
+            order_id = request.data.get("purchase_order_id")
+            if not order_id:
+                raise ValidationError({"purchase_order_id": "A purchase order is required."})
+            order = PurchaseOrder.objects.filter(
+                pk=order_id, company_id=request.user.company_id,
+                supplier_id=draft.supplier_id,
+                status__in=[
+                    PurchaseOrder.Status.APPROVED,
+                    PurchaseOrder.Status.PARTIALLY_RECEIVED,
+                    PurchaseOrder.Status.RECEIVED,
+                ],
+            ).first()
+            if order is None:
+                raise ValidationError({"purchase_order_id": "Purchase order must belong to this company and supplier and be approved."})
+            if draft.purchase_order_id and draft.purchase_order_id != order.pk:
+                raise ValidationError({"purchase_order_id": "This invoice is already linked to another purchase order."})
+            draft.purchase_order = order
+            draft.save(update_fields=["purchase_order", "updated_at"])
+        return Response(SupplierInvoiceDraftSerializer(draft).data)
