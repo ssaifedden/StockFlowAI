@@ -188,6 +188,7 @@ class SupplierInvoiceDraft(models.Model):
     company_id = models.BigIntegerField(db_index=True)
     supplier_id = models.BigIntegerField()
     source_document_id = models.UUIDField()
+    purchase_order = models.ForeignKey(PurchaseOrder, null=True, blank=True, on_delete=models.PROTECT, related_name="supplier_invoice_drafts")
     invoice_number = models.CharField(max_length=100)
     invoice_date = models.DateField()
     currency = models.CharField(max_length=3, default="MAD")
@@ -214,3 +215,31 @@ class SupplierInvoiceDraft(models.Model):
 
     def __str__(self):
         return f"{self.invoice_number} - supplier {self.supplier_id}"
+
+
+
+class SupplierInvoiceDraftLine(models.Model):
+    """Human-entered/reviewed invoice line; no inventory or ledger side effects."""
+
+    draft = models.ForeignKey(SupplierInvoiceDraft, on_delete=models.CASCADE, related_name="lines")
+    line_number = models.PositiveIntegerField()
+    description = models.CharField(max_length=500)
+    product_id = models.BigIntegerField(null=True, blank=True)
+    purchase_order_item_id = models.BigIntegerField(null=True, blank=True)
+    quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    unit_price = models.DecimalField(max_digits=14, decimal_places=2)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    line_total = models.DecimalField(max_digits=14, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "supplier_invoice_draft_lines"
+        ordering = ["line_number"]
+        constraints = [
+            models.UniqueConstraint(fields=("draft", "line_number"), name="unique_supplier_invoice_line_number"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="supplier_invoice_line_quantity_positive"),
+            models.CheckConstraint(condition=Q(unit_price__gte=0), name="supplier_invoice_line_price_nonnegative"),
+            models.CheckConstraint(condition=Q(tax_rate__gte=0) & Q(tax_rate__lte=100), name="supplier_invoice_line_tax_rate_range"),
+        ]
+
