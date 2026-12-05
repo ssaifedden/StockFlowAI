@@ -119,6 +119,7 @@ class DocumentApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
+@override_settings(MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-extraction-tests")
 class DocumentExtractionFoundationTests(TestCase):
     def setUp(self):
         self.factory = APIRequestFactory()
