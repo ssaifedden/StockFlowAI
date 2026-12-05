@@ -36,6 +36,8 @@ const documentTypes: { value: DocumentType; label: string }[] = [
   { value: "OTHER", label: "Other" },
 ];
 
+interface SupplierRecord { id: number; name: string; ice: string; email: string; }
+
 interface ExtractionRecord {
   id: string; version: number; status: string; provider_key: string; provider_version: string; error_message: string;
   raw_text: string; language: string;
@@ -60,6 +62,7 @@ export default function DocumentsPage() {
   const [message, setMessage] = useState("");
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
   const [corrections, setCorrections] = useState<Record<string, string>>({});
+  const [selectedSupplierId, setSelectedSupplierId] = useState<number | null>(null);
   const processMutation = useMutation({
     mutationFn: (id: string) => erpApi.documents.process<{ extraction_id: string }>(id),
     onSuccess: () => { setMessage("Extraction queued. Refresh the inbox to see its status."); void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }); },
@@ -72,6 +75,16 @@ export default function DocumentsPage() {
     enabled: Boolean(selectedDocumentId), retry: false,
     refetchInterval: (query) => ["QUEUED", "PROCESSING"].includes(query.state.data?.status ?? "") ? 2500 : false,
   });
+  const reviewedIceField = extractionQuery.data?.fields.find((field) => field.field_key === "supplier_ice" && ["ACCEPTED", "CORRECTED"].includes(field.review_status));
+  const supplierIce = reviewedIceField
+    ? String(reviewedIceField.review_status === "CORRECTED" ? reviewedIceField.reviewed_value ?? "" : reviewedIceField.value ?? "")
+    : "";
+  const supplierMatchQuery = useQuery({
+    queryKey: queryKeys.crm.suppliers({ search: supplierIce, source: "document-review" }),
+    queryFn: () => erpApi.crm.suppliers.list<SupplierRecord[]>({ search: supplierIce }),
+    enabled: supplierIce.length >= 8,
+  });
+
   const reviewMutation = useMutation({
     mutationFn: ({ fieldId, decision, value }: { fieldId: string; decision: "ACCEPTED" | "CORRECTED" | "REJECTED"; value?: string }) => {
       if (!selectedDocumentId || !extractionQuery.data) throw new Error("No extraction selected.");
@@ -222,6 +235,8 @@ export default function DocumentsPage() {
             <p className="mt-4 text-sm text-slate-700">Version {extractionQuery.data.version} · {extractionQuery.data.status.replaceAll("_", " ")} · {extractionQuery.data.provider_key} {extractionQuery.data.provider_version} · {extractionQuery.data.language}</p>
             {extractionQuery.data.raw_text && <details className="mt-4 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-700">View OCR text</summary><pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-600">{extractionQuery.data.raw_text}</pre></details>}
             {extractionQuery.data.error_message && <p role="alert" className="mt-2 text-sm text-rose-700">{extractionQuery.data.error_message}</p>}
+            {supplierIce && <div className="mt-4 rounded-xl border border-slate-200 p-3"><p className="text-sm font-semibold text-slate-800">Supplier match · ICE {supplierIce}</p>{supplierMatchQuery.isLoading ? <p className="mt-2 text-xs text-slate-500">Searching company suppliers…</p> : (supplierMatchQuery.data ?? []).length === 0 ? <p className="mt-2 text-xs text-amber-700">No active supplier matched this ICE. Verify the value or add the supplier in CRM.</p> : <div className="mt-2 space-y-2">{supplierMatchQuery.data?.map((supplier) => <button key={supplier.id} type="button" onClick={() => setSelectedSupplierId(supplier.id)} className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${selectedSupplierId === supplier.id ? "border-brand-400 bg-brand-50" : "border-slate-200"}`}><span><span className="font-medium text-slate-800">{supplier.name}</span><span className="ml-2 text-xs text-slate-500">{supplier.ice}</span></span><span className="text-xs font-semibold text-brand-700">{selectedSupplierId === supplier.id ? "Selected" : "Select"}</span></button>)}</div>}</div>}
+
             {extractionQuery.data.fields.length === 0 ? <p className="mt-4 text-sm text-slate-500">No fields were extracted.</p> : <div className="mt-4 divide-y divide-slate-100">{extractionQuery.data.fields.map((field) => <div key={field.id} className="py-4"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="min-w-0"><p className="text-sm font-semibold capitalize text-slate-800">{field.field_key.replaceAll("_", " ")}</p><p className="mt-1 break-words text-sm text-slate-600">{typeof field.value === "string" ? field.value : JSON.stringify(field.value)}</p>{field.evidence && <p className="mt-1 text-xs text-slate-400">Evidence: {field.evidence}</p>}<p className="mt-1 text-xs text-slate-400">Confidence: {field.confidence ?? "n/a"} · {field.review_status}</p></div>{field.review_status === "PENDING" && <div className="flex shrink-0 flex-wrap gap-2"><button type="button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "ACCEPTED" })} className="btn-secondary"><Check size={14} /> Accept</button><button type="button" disabled={reviewMutation.isPending || !corrections[field.id]?.trim()} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "CORRECTED", value: corrections[field.id] })} className="btn-secondary">Correct</button><button type="button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "REJECTED" })} className="btn-secondary"><X size={14} /> Reject</button></div>}</div>{field.review_status === "PENDING" && <label className="mt-3 block text-xs font-medium text-slate-500">Corrected value<input value={corrections[field.id] ?? ""} onChange={(event) => setCorrections((current) => ({ ...current, [field.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700" placeholder="Enter verified value, then choose Correct" /></label>}</div>)}</div>}
           </>}
         </section>
