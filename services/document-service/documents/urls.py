@@ -8,9 +8,11 @@ from .views import (
     DocumentProcessView,
     LatestDocumentExtractionView,
     ExtractedFieldReviewView,
+    InternalDocumentSnapshotView,
 )
 
 urlpatterns = [
+    path("internal/<uuid:document_id>/snapshot/", InternalDocumentSnapshotView.as_view(), name="internal-document-snapshot"),
     path("", DocumentListCreateView.as_view(), name="document-list-create"),
     path("<uuid:document_id>/", DocumentDetailView.as_view(), name="document-detail"),
     path("<uuid:document_id>/download/", DocumentDownloadView.as_view(), name="document-download"),
