@@ -1,4 +1,5 @@
 """Application services for extraction lifecycle transitions."""
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -25,7 +26,7 @@ def enqueue_document_extraction(*, document_id, company_id: int, requested_by: i
         document=document,
         version=(latest_version or 0) + 1,
         status=DocumentExtraction.Status.QUEUED,
-        provider_key="mock",
+        provider_key=settings.DOCUMENT_EXTRACTION_PROVIDER,
         requested_by=requested_by,
     )
     document.status = Document.Status.QUEUED
