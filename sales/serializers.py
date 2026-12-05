@@ -20,11 +20,15 @@ class SalesOrderItemSerializer(serializers.ModelSerializer):
             'quantity',
             'unit_price',
             'subtotal',
+            'tax_rate',
+            'tax_amount',
         ]
 
         read_only_fields = [
             'id',
             'subtotal',
+            'tax_rate',
+            'tax_amount',
         ]
 
     def validate_quantity(self, value):
@@ -59,6 +63,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
             'status',
             'subtotal',
             'discount',
+            'tax_total',
             'total',
             'notes',
             'items',
@@ -72,6 +77,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
             'company_id',
             'status',
             'subtotal',
+            'tax_total',
             'total',
             'created_by',
             'created_at',
@@ -140,7 +146,8 @@ class SalesOrderSerializer(serializers.ModelSerializer):
         return attrs
 
     @staticmethod
-    def _build_order_items(order, items_data):
+    def _build_order_items(order, items_data, line_tax=None):
+        line_tax = line_tax or []
         return [
             SalesOrderItem(
                 order=order,
@@ -151,13 +158,20 @@ class SalesOrderSerializer(serializers.ModelSerializer):
                     Decimal('0.01'),
                     rounding=ROUND_HALF_UP
                 ),
+                tax_rate=item.get('tax_rate', Decimal('0.00')),
+                tax_amount=(line_tax[index]['tax_amount'] if index < len(line_tax) else Decimal('0.00')),
             )
-            for item in items_data
+            for index, item in enumerate(items_data)
         ]
 
     def create(self, validated_data):
         items_data = validated_data.pop('items', [])
         discount = validated_data.pop('discount', Decimal('0.00'))
+
+        company_id = validated_data.get('company_id') or self.context.get('company_id')
+        product_map = {p.pk: p for p in Product.objects.using('catalog').filter(company_id=company_id, pk__in=[i['product_id'] for i in items_data])}
+        for item in items_data:
+            item['tax_rate'] = product_map[item['product_id']].tax_rate
 
         try:
             totals = calculate_order_totals(items_data, discount)
@@ -167,10 +181,10 @@ class SalesOrderSerializer(serializers.ModelSerializer):
         with transaction.atomic(using='sales'):
             order = SalesOrder.objects.using('sales').create(
                 **validated_data,
-                **totals
+                **{key: value for key, value in totals.items() if key != 'line_tax'}
             )
             SalesOrderItem.objects.using('sales').bulk_create(
-                self._build_order_items(order, items_data)
+                self._build_order_items(order, items_data, totals['line_tax'])
             )
 
         return order
@@ -195,7 +209,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
             if items_data is None:
                 items_data = list(
                     order.items.using('sales').values(
-                        'product_id', 'quantity', 'unit_price'
+                        'product_id', 'quantity', 'unit_price', 'tax_rate'
                     )
                 )
 
@@ -214,14 +228,15 @@ class SalesOrderSerializer(serializers.ModelSerializer):
                 setattr(order, attr, value)
 
             for attr, value in totals.items():
-                setattr(order, attr, value)
+                if attr != 'line_tax':
+                    setattr(order, attr, value)
 
             order.save(using='sales')
 
             if 'items' in self.initial_data:
                 order.items.using('sales').all().delete()
                 SalesOrderItem.objects.using('sales').bulk_create(
-                    self._build_order_items(order, items_data)
+                    self._build_order_items(order, items_data, totals['line_tax'])
                 )
 
         return order
