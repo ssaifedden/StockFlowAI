@@ -148,6 +148,7 @@ class DocumentExtractionFoundationTests(TestCase):
         self.document.refresh_from_db()
         self.assertEqual(extraction.version, 1)
         self.assertEqual(extraction.status, DocumentExtraction.Status.QUEUED)
+        self.assertEqual(extraction.provider_key, "mock")
         self.assertEqual(self.document.status, Document.Status.QUEUED)
         event = DocumentOutboxEvent.objects.get(aggregate_id=extraction.id)
         self.assertEqual(event.status, DocumentOutboxEvent.Status.PENDING)
