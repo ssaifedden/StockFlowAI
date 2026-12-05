@@ -51,6 +51,7 @@ interface ProductForm {
   description: string;
   purchase_price: string;
   selling_price: string;
+  tax_rate: string;
   unit: string;
   is_active: boolean;
 }
