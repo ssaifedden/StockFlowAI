@@ -46,7 +46,8 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [x] Add French/English/Arabic Tesseract runtime, PDF rasterization, page/language limits, and conservative ICE/invoice-number/date/total/currency suggestions with confidence/evidence for human review.
 - [x] Enable CRM supplier lookup by ICE and show company-scoped supplier match candidates after the extracted ICE field is accepted or corrected.
 - [ ] Evaluate OCR quality against representative Moroccan supplier invoices and tune extraction patterns; current suggestions are heuristic, not production-validated.
-- [ ] Build a reviewed supplier-invoice-to-draft-purchase workflow with supplier/product matching and explicit human confirmation; do not create orders from unverified OCR output.
+- [x] Build a reviewed supplier-invoice-to-draft workflow: accepted/corrected invoice fields plus selected CRM supplier create a Purchases SupplierInvoiceDraft; service-to-service validation confirms the source document belongs to the tenant and is a VERIFIED SUPPLIER_INVOICE. Duplicate supplier invoice numbers are rejected.
+- [ ] Extend draft invoices with line-item/product matching, tax/VAT breakdown, due dates, and supplier-bill review/posting lifecycle. Current milestone stores the reviewed invoice header only; it does not create a purchase order, payment, accounting entry, or stock movement.
 - [ ] Validate Document Service Compose startup, migrations, permissions, upload/download/archive, extraction worker, latest frontend build, and browser workflow. Frontend CI passed on the review-UI commit; the matching microservices job was cancelled during image build, and subsequent provider-registry commits still need fresh CI validation.
 
 ## Phase 3 — Backend integration and security audit
