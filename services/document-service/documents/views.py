@@ -222,3 +222,33 @@ class ExtractedFieldReviewView(APIView):
             "field": ExtractedFieldOutputSerializer(field).data,
             "extraction_status": extraction.status,
         }, status=status.HTTP_200_OK)
+
+
+class InternalDocumentSnapshotView(APIView):
+    """Minimal service-to-service document ownership/status assertion."""
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request, document_id):
+        import hmac
+        from django.conf import settings
+        from rest_framework.exceptions import PermissionDenied
+
+        supplied = request.headers.get("X-Service-Token", "")
+        expected = settings.SERVICE_SHARED_SECRET
+        if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+            raise PermissionDenied("Invalid internal service credential.")
+        try:
+            company_id = int(request.query_params.get("company_id", ""))
+        except (TypeError, ValueError):
+            return Response({"detail": "A valid company_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        document = generics.get_object_or_404(
+            Document.objects.filter(company_id=company_id),
+            pk=document_id,
+        )
+        return Response({
+            "id": str(document.id),
+            "company_id": document.company_id,
+            "document_type": document.document_type,
+            "status": document.status,
+        })
