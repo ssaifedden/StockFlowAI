@@ -93,4 +93,4 @@ class InternalProductSnapshotView(APIView):
             raise PermissionDenied("Invalid service credentials.")
         product=Product.objects.filter(pk=product_id).first()
         if product is None: return Response({"detail":"Product not found."},status=404)
-        return Response({"id":product.pk,"company_id":product.company_id,"name":product.name,"sku":product.sku,"selling_price":product.selling_price,"purchase_price":product.purchase_price,"is_active":product.is_active})
+        return Response({"id":product.pk,"company_id":product.company_id,"name":product.name,"sku":product.sku,"selling_price":product.selling_price,"purchase_price":product.purchase_price,"tax_rate":product.tax_rate,"is_active":product.is_active})
