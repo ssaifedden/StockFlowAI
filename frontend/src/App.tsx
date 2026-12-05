@@ -30,6 +30,7 @@ const LoginPage = lazy(() => import("./features/auth/LoginPage"));
 const ProductsPage = lazy(() => import("./features/catalog/ProductsPage"));
 const InventoryPage = lazy(() => import("./features/inventory/InventoryPage"));
 const WarehousesPage = lazy(() => import("./features/inventory/WarehousesPage"));
+const StockOperationsPage = lazy(() => import("./features/inventory/StockOperationsPage"));
 const ContactsPage = lazy(() => import("./features/crm/ContactsPage"));
 const SalesPage = lazy(() => import("./features/sales/SalesPage"));
 const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
@@ -72,6 +73,7 @@ const navigation = [
   { key: "overview", to: "/", icon: LayoutDashboard },
   { key: "products", to: "/products", icon: Package },
   { key: "inventory", to: "/inventory", icon: Boxes },
+  { key: "stockOperations", to: "/stock-operations", icon: Activity },
   { key: "warehouses", to: "/warehouses", icon: Warehouse },
   { key: "customers", to: "/customers", icon: Users },
   { key: "suppliers", to: "/suppliers", icon: Truck },
@@ -178,6 +180,7 @@ function DashboardLayout() {
             <Route path="/" element={<Overview />} />
             <Route path="/products" element={<ProductsPage />} />
             <Route path="/inventory" element={<InventoryPage />} />
+            <Route path="/stock-operations" element={<StockOperationsPage />} />
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/customers" element={<ContactsPage kind="customers" />} />
             <Route path="/suppliers" element={<ContactsPage kind="suppliers" />} />
