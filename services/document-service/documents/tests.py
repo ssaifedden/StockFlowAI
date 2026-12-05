@@ -20,7 +20,7 @@ class DocumentUploadValidationTests(SimpleTestCase):
 
     def test_rejects_unsupported_extension(self):
         upload = SimpleUploadedFile("invoice.exe", b"%PDF-1.4", content_type="application/pdf")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             inspect_upload(upload)
 
 
