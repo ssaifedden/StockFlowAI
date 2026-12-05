@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Document Service is included in compile, migration and regression checks.
   compose-and-service-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -72,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting; do
+          for service in auth catalog crm inventory sales purchases reporting documents; do
             echo "=== $service: system check ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py check
             echo "=== $service: migration drift ==="
@@ -86,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting; do
+          for service in auth catalog crm inventory sales purchases reporting documents; do
             echo "=== $service: tests ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
           done
@@ -98,7 +99,7 @@ jobs:
           compose=(docker compose -f infra/docker-compose.microservices.yml)
           # Check every service from inside the gateway's Docker network.
           "${compose[@]}" exec -T api-gateway sh -ec '
-            for service in auth catalog crm inventory sales purchases reporting; do
+            for service in auth catalog crm inventory sales purchases reporting documents; do
               wget -qO- "http://${service}-service:8000/health/" >/dev/null
               echo "${service}-service health: ok"
             done
