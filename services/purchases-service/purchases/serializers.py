@@ -4,7 +4,7 @@ from django.db import transaction
 
 from rest_framework import serializers
 
-from .integrations import catalog_product, crm_supplier
+from .integrations import catalog_product, crm_supplier, document_snapshot
 from .models import PurchaseOrder, PurchaseOrderItem
 
 
@@ -203,6 +203,16 @@ class SupplierInvoiceDraftSerializer(serializers.ModelSerializer):
         except Exception:
             raise serializers.ValidationError({
                 "supplier_id": "Supplier not found, inactive, or outside this company."
+            })
+        try:
+            source = document_snapshot(attrs["source_document_id"], company_id)
+        except Exception:
+            raise serializers.ValidationError({
+                "source_document_id": "Source document not found or not accessible for this company."
+            })
+        if source.get("document_type") != "SUPPLIER_INVOICE" or source.get("status") != "VERIFIED":
+            raise serializers.ValidationError({
+                "source_document_id": "Only a verified supplier invoice can create a draft."
             })
         attrs["invoice_number"] = attrs["invoice_number"].strip()
         if not attrs["invoice_number"]:
