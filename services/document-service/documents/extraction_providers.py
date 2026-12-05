@@ -29,20 +29,64 @@ class ExtractionProvider(Protocol):
         ...
 
 
+def extract_invoice_field_suggestions(page_texts, page_confidences):
+    """Extract conservative invoice hints from OCR text; values always need human review."""
+    import re
+    from statistics import mean
+
+    combined = "\\n".join(page_texts)
+    patterns = (
+        ("supplier_ice", r"\\b(?:ICE|I\\s*C\\s*E)\\s*[:#-]?\\s*(\\d{15})\\b"),
+        ("invoice_number", r"(?i)\\b(?:facture|invoice)\\s*(?:n[°ºo.]?\\s*)?[:#-]?\\s*([A-Z0-9][A-Z0-9./-]{2,})"),
+        ("invoice_date", r"(?i)\\b(?:date\\s*(?:de\\s*)?facture|invoice\\s*date|date)\\s*[:#-]?\\s*(\\d{1,2}[./-]\\d{1,2}[./-](?:20)?\\d{2})"),
+        ("total_amount", r"(?i)\\b(?:total\\s*(?:ttc|\\u00e0\\s*payer|a\\s*payer)?|net\\s*[\\u00e0a]\\s*payer)\\s*[:#-]?\\s*([0-9][0-9 .,'’]*[0-9])\\s*(MAD|DHS?|EUR)?"),
+    )
+    fields = []
+    for key, pattern in patterns:
+        match = re.search(pattern, combined)
+        if not match:
+            continue
+        value = match.group(1).strip()
+        if key == "total_amount":
+            value = re.sub(r"[^0-9,.]", "", value)
+            if "," in value and "." in value:
+                value = value.replace(".", "").replace(",", ".") if value.rfind(",") > value.rfind(".") else value.replace(",", "")
+            elif "," in value:
+                value = value.replace(",", ".") if len(value.rsplit(",", 1)[-1]) <= 2 else value.replace(",", "")
+        page_number = next(
+            (number for number, text in enumerate(page_texts, start=1) if match.group(0) in text),
+            1,
+        )
+        confidence = next((score for number, score in page_confidences if number == page_number), 0.0)
+        confidence = Decimal(str(max(0.0, min(confidence, 1.0)))).quantize(Decimal("0.0001"))
+        fields.append(ExtractedValue(
+            key=key, value=value, confidence=confidence,
+            evidence=match.group(0), page_number=page_number,
+        ))
+        if key == "total_amount" and match.group(2):
+            currency = match.group(2).upper()
+            fields.append(ExtractedValue(
+                key="currency",
+                value="MAD" if currency in ("DH", "DHS") else currency,
+                confidence=confidence,
+                evidence=match.group(0),
+                page_number=page_number,
+            ))
+    return tuple(fields)
+
+
 class TesseractOCRProvider:
     """Local OCR adapter for searchable text and conservative invoice-field suggestions."""
 
     provider_key = "tesseract"
 
     def extract(self, *, file_path: str, content_type: str) -> ExtractionOutput:
-        import re
-        from pathlib import Path
-        from statistics import mean
-
         import pytesseract
         from django.conf import settings
         from PIL import Image
         from pdf2image import convert_from_path, pdfinfo_from_path
+
+        from pathlib import Path
 
         source = Path(file_path)
         if content_type == "application/pdf":
@@ -75,39 +119,8 @@ class TesseractOCRProvider:
             ]
             page_confidences.append((page_number, mean(scores) / 100 if scores else 0.0))
 
-        raw_text = "\n".join(text.strip() for text in page_texts if text.strip())
-        fields = []
-        combined = raw_text
-
-        patterns = (
-            ("supplier_ice", r"\b(?:ICE|I\s*C\s*E)\s*[:#-]?\s*(\d{15})\b"),
-            ("invoice_number", r"(?i)\b(?:facture|invoice)\s*(?:n[°ºo.]?\s*)?[:#-]?\s*([A-Z0-9][A-Z0-9./-]{2,})"),
-            ("invoice_date", r"(?i)\b(?:date\s*(?:de\s*)?facture|invoice\s*date|date)\s*[:#-]?\s*(\d{1,2}[./-]\d{1,2}[./-](?:20)?\d{2})"),
-            ("total_amount", r"(?i)\b(?:total\s*(?:ttc|\u00e0\s*payer|a\s*payer)?|net\s*[\u00e0a]\s*payer)\s*[:#-]?\s*([0-9][0-9 .,'’]*[0-9])\s*(MAD|DHS?|EUR)?"),
-        )
-        for key, pattern in patterns:
-            match = re.search(pattern, combined)
-            if not match:
-                continue
-            value = match.group(1).strip()
-            if key == "total_amount":
-                value = re.sub(r"[^0-9,.]", "", value)
-                if "," in value and "." in value:
-                    value = value.replace(".", "").replace(",", ".") if value.rfind(",") > value.rfind(".") else value.replace(",", "")
-                elif "," in value:
-                    value = value.replace(",", ".") if len(value.rsplit(",", 1)[-1]) <= 2 else value.replace(",", "")
-            page_number = next(
-                (number for number, text in enumerate(page_texts, start=1) if match.group(0) in text),
-                1,
-            )
-            confidence = next((score for number, score in page_confidences if number == page_number), 0.0)
-            fields.append(ExtractedValue(
-                key=key,
-                value=value,
-                confidence=Decimal(str(max(0.0, min(confidence, 1.0)))).quantize(Decimal("0.0001")),
-                evidence=match.group(0),
-                page_number=page_number,
-            ))
+        raw_text = "\\n".join(text.strip() for text in page_texts if text.strip())
+        fields = extract_invoice_field_suggestions(page_texts, page_confidences)
 
         return ExtractionOutput(
             raw_text=raw_text,
