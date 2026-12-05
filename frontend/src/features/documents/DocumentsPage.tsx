@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Download, FileText, RefreshCw, UploadCloud } from "lucide-react";
+import { Archive, Download, FileText, Play, RefreshCw, UploadCloud } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 
@@ -20,7 +20,7 @@ interface DocumentRecord {
   original_filename: string;
   detected_content_type: string;
   size_bytes: number;
-  status: "UPLOADED" | "ARCHIVED";
+  status: "UPLOADED" | "QUEUED" | "PROCESSING" | "NEEDS_REVIEW" | "VERIFIED" | "FAILED" | "ARCHIVED";
   notes: string;
   created_at: string;
 }
@@ -52,6 +52,11 @@ export default function DocumentsPage() {
   const [documentType, setDocumentType] = useState<DocumentType>("SUPPLIER_INVOICE");
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState("");
+  const processMutation = useMutation({
+    mutationFn: (id: string) => erpApi.documents.process<{ extraction_id: string }>(id),
+    onSuccess: () => { setMessage("Extraction queued. Refresh the inbox to see its status."); void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }); },
+    onError: () => setMessage("Could not queue extraction. Check MANAGE_DOCUMENTS permission and retry."),
+  });
 
   const documentsQuery = useQuery({
     queryKey: queryKeys.documents.all,
@@ -177,8 +182,8 @@ export default function DocumentsPage() {
                     <td className="px-5 py-4 text-slate-600">{documentTypes.find((item) => item.value === document.document_type)?.label ?? document.document_type}</td>
                     <td className="px-5 py-4 text-slate-600">{formatBytes(document.size_bytes)}</td>
                     <td className="px-5 py-4 text-slate-600">{formatDate(document.created_at)}</td>
-                    <td className="px-5 py-4"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{document.status === "ARCHIVED" ? "Archived" : "Uploaded"}</span></td>
-                    <td className="px-5 py-4"><div className="flex items-center gap-2"><button type="button" title="Download original" onClick={() => void downloadDocument(document)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Download size={16} /></button>{document.status !== "ARCHIVED" && <button type="button" title="Archive document" disabled={archiveMutation.isPending} onClick={() => archiveMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Archive size={16} /></button>}</div></td>
+                    <td className="px-5 py-4"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{document.status.replaceAll("_", " ")}</span></td>
+                    <td className="px-5 py-4"><div className="flex items-center gap-2"><button type="button" title="Download original" onClick={() => void downloadDocument(document)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Download size={16} /></button>{document.status !== "ARCHIVED" && <button type="button" title="Queue extraction" disabled={processMutation.isPending} onClick={() => processMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Play size={16} /></button>}{document.status !== "ARCHIVED" && <button type="button" title="Archive document" disabled={archiveMutation.isPending} onClick={() => archiveMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Archive size={16} /></button>}</div></td>
                   </tr>
                 ))}
               </tbody>
@@ -188,7 +193,7 @@ export default function DocumentsPage() {
       </section>
 
       <aside className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-        <strong>OCR and AI extraction are the next milestone.</strong> This version securely captures and archives original files only. It does not yet read invoice fields or create purchases, payments, or stock movements from uploaded documents.
+        <strong>Extraction is currently a mock foundation.</strong> The process action queues a review proposal; production OCR is not enabled and no purchase, payment, or stock movement is created.
       </aside>
     </div>
   );
