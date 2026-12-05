@@ -17,6 +17,10 @@ from .serializers import CreateUserSerializer, LoginSerializer, UpdateUserSerial
 class HealthView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    # Docker and orchestrator probes must not consume anonymous API quota.
+    # Keep this endpoint public and unthrottled; business/auth endpoints retain
+    # their configured global or scoped throttling.
+    throttle_classes = []
 
     def get(self, request):
         return Response({"service": "auth-service", "status": "ok"})
