@@ -701,13 +701,23 @@ class SupplierInvoiceDraftLinesAPIView(RolePermissionRequiredMixin, APIView):
         serializer = SupplierInvoiceDraftLineSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
+        if values.get("product_id") is not None:
+            from .integrations import catalog_product
+            try:
+                catalog_product(values["product_id"], draft.company_id)
+            except Exception:
+                raise ValidationError({"product_id": "Product is unavailable for this company."})
         if values.get("purchase_order_item_id") is not None:
             if draft.purchase_order_id is None:
                 raise ValidationError({"purchase_order_item_id": "Link a purchase order before matching a line."})
-            if not PurchaseOrderItem.objects.filter(
+            po_line = PurchaseOrderItem.objects.filter(
                 pk=values["purchase_order_item_id"], order_id=draft.purchase_order_id
-            ).exists():
+            ).first()
+            if po_line is None:
                 raise ValidationError({"purchase_order_item_id": "Purchase order line does not belong to the linked order."})
+            if values.get("product_id") is not None and values["product_id"] != po_line.product_id:
+                raise ValidationError({"product_id": "Invoice product does not match the selected purchase order line."})
+            values["product_id"] = po_line.product_id
         line = SupplierInvoiceDraftLine.objects.create(draft=draft, **values)
         return Response(SupplierInvoiceDraftLineSerializer(line).data, status=status.HTTP_201_CREATED)
 
