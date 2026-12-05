@@ -238,6 +238,8 @@ def render_invoice_pdf(invoice, company=None, customer=None):
         Paragraph("<b>RÉF.</b>", styles["small"]),
         Paragraph("<b>QTÉ</b>", styles["small"]),
         Paragraph("<b>PU HT</b>", styles["small"]),
+        Paragraph("<b>TVA %</b>", styles["small"]),
+        Paragraph("<b>TVA</b>", styles["small"]),
         Paragraph("<b>TOTAL HT</b>", styles["small"]),
     ]]
     for item in invoice.items.all():
@@ -248,13 +250,15 @@ def render_invoice_pdf(invoice, company=None, customer=None):
             Paragraph(_text(item.sku), styles["small"]),
             Paragraph(quantity_text, styles["right"]),
             Paragraph(_money(item.unit_price, invoice.currency), styles["right"]),
+            Paragraph(f"{Decimal(str(item.tax_rate)):,.2f}%", styles["right"]),
+            Paragraph(_money(item.tax_amount, invoice.currency), styles["right"]),
             Paragraph(_money(item.subtotal, invoice.currency), styles["right_bold"]),
         ])
 
     items_table = Table(
         item_rows,
         repeatRows=1,
-        colWidths=[65 * mm, 26 * mm, 18 * mm, 32 * mm, 33 * mm],
+        colWidths=[48 * mm, 20 * mm, 14 * mm, 25 * mm, 14 * mm, 22 * mm, 31 * mm],
         hAlign="LEFT",
     )
     items_table.setStyle(TableStyle([
