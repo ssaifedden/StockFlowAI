@@ -1,5 +1,6 @@
 import tempfile
 import hashlib
+from decimal import Decimal
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -342,3 +343,23 @@ class MockExtractionProviderContractTests(SimpleTestCase):
 
         with self.assertRaisesMessage(ValueError, "Unsupported document extraction provider"):
             get_extraction_provider("not-configured")
+
+    def test_invoice_parser_suggests_fields_with_evidence_and_confidence(self):
+        from .extraction_providers import extract_invoice_field_suggestions
+
+        text = (
+            "ICE: 001234567890123\\n"
+            "FACTURE N° FAC-2026-001\\n"
+            "Date facture: 05/12/2026\\n"
+            "Total TTC: 1.234,50 MAD"
+        )
+        fields = extract_invoice_field_suggestions([text], [(1, 0.8765)])
+        values = {field.key: field for field in fields}
+
+        self.assertEqual(values["supplier_ice"].value, "001234567890123")
+        self.assertEqual(values["invoice_number"].value, "FAC-2026-001")
+        self.assertEqual(values["invoice_date"].value, "05/12/2026")
+        self.assertEqual(values["total_amount"].value, "1234.50")
+        self.assertEqual(values["currency"].value, "MAD")
+        self.assertEqual(values["total_amount"].confidence, Decimal("0.8765"))
+        self.assertTrue(values["total_amount"].evidence)
