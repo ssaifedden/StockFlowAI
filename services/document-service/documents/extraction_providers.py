@@ -75,15 +75,15 @@ class TesseractOCRProvider:
             ]
             page_confidences.append((page_number, mean(scores) / 100 if scores else 0.0))
 
-        raw_text = "\\n".join(text.strip() for text in page_texts if text.strip())
+        raw_text = "\n".join(text.strip() for text in page_texts if text.strip())
         fields = []
         combined = raw_text
 
         patterns = (
-            ("supplier_ice", r"\\b(?:ICE|I\\s*C\\s*E)\\s*[:#-]?\\s*(\\d{15})\\b"),
-            ("invoice_number", r"(?i)\\b(?:facture|invoice)\\s*(?:n[°ºo.]?\\s*)?[:#-]?\\s*([A-Z0-9][A-Z0-9./-]{2,})"),
-            ("invoice_date", r"(?i)\\b(?:date\\s*(?:de\\s*)?facture|invoice\\s*date|date)\\s*[:#-]?\\s*(\\d{1,2}[./-]\\d{1,2}[./-](?:20)?\\d{2})"),
-            ("total_amount", r"(?i)\\b(?:total\\s*(?:ttc|\\u00e0\\s*payer|a\\s*payer)?|net\\s*[\\u00e0a]\\s*payer)\\s*[:#-]?\\s*([0-9][0-9 .,'’]*[0-9])\\s*(MAD|DHS?|EUR)?"),
+            ("supplier_ice", r"\b(?:ICE|I\s*C\s*E)\s*[:#-]?\s*(\d{15})\b"),
+            ("invoice_number", r"(?i)\b(?:facture|invoice)\s*(?:n[°ºo.]?\s*)?[:#-]?\s*([A-Z0-9][A-Z0-9./-]{2,})"),
+            ("invoice_date", r"(?i)\b(?:date\s*(?:de\s*)?facture|invoice\s*date|date)\s*[:#-]?\s*(\d{1,2}[./-]\d{1,2}[./-](?:20)?\d{2})"),
+            ("total_amount", r"(?i)\b(?:total\s*(?:ttc|\u00e0\s*payer|a\s*payer)?|net\s*[\u00e0a]\s*payer)\s*[:#-]?\s*([0-9][0-9 .,'’]*[0-9])\s*(MAD|DHS?|EUR)?"),
         )
         for key, pattern in patterns:
             match = re.search(pattern, combined)
