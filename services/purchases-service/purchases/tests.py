@@ -211,7 +211,7 @@ class SupplierInvoiceDraftApiTests(TestCase):
         self.factory = APIRequestFactory()
         self.user = type("Principal", (), {
             "id": 22, "company_id": 7, "is_authenticated": True,
-            "permissions": frozenset({"MANAGE_PURCHASES"}),
+            "permissions": frozenset({"MANAGE_PURCHASES", "VIEW_PURCHASES"}),
         })()
         self.document_snapshot_patcher = patch(
             "purchases.serializers.document_snapshot",
@@ -275,3 +275,24 @@ class SupplierInvoiceDraftApiTests(TestCase):
         force_authenticate(request, user=user)
         response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
         self.assertEqual(response.status_code, 403)
+
+
+    def test_list_is_limited_to_authenticated_company(self):
+        SupplierInvoiceDraft.objects.create(
+            company_id=7, supplier_id=91,
+            source_document_id="12345678-1234-5678-1234-567812345678",
+            invoice_number="LOCAL-1", invoice_date=date(2026, 12, 5),
+            currency="MAD", total=Decimal("10.00"), created_by=22,
+        )
+        SupplierInvoiceDraft.objects.create(
+            company_id=8, supplier_id=92,
+            source_document_id="22345678-1234-5678-1234-567812345678",
+            invoice_number="OTHER-1", invoice_date=date(2026, 12, 5),
+            currency="MAD", total=Decimal("20.00"), created_by=33,
+        )
+        request = self.factory.get("/api/purchases/supplier-invoice-drafts/")
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["invoice_number"], "LOCAL-1")
