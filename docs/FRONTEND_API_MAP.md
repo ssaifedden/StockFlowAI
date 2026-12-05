@@ -109,6 +109,20 @@ Purchase order deletion is allowed only while the order is a draft. Approval, re
 
 Report date filters use `date_from` and `date_to` in `YYYY-MM-DD` format where applicable. The dashboard endpoint requires all report permissions, so a user with partial report access may receive a denial; use the individual report endpoints when building permission-aware sections.
 
+## Document Center — `/api/documents/`
+
+| Method | Endpoint | Operation |
+|---|---|---|
+| GET, POST | `/` | List company-scoped documents / upload a document |
+| GET | `/{document_id}/` | Retrieve document metadata |
+| GET | `/{document_id}/download/` | Download the private original file |
+| POST | `/{document_id}/archive/` | Archive a document |
+| POST | `/{document_id}/process/` | Queue a mock/provider-neutral extraction attempt |
+| GET | `/{document_id}/extractions/latest/` | Retrieve latest extraction and proposed fields |
+| POST | `/{document_id}/extractions/{extraction_id}/fields/{field_id}/review/` | Accept, correct, or reject one extracted field |
+
+Reads require `VIEW_DOCUMENTS`; upload, archive, process, and field review require `MANAGE_DOCUMENTS`. Original files are stored in a private volume and are not served from a public media URL. Extraction is a foundation/mock provider only: it does not create purchase orders, inventory movements, invoices, or other business records.
+
 ## Not yet covered by the first frontend service module
 
 Authentication and health-check endpoints remain in their existing dedicated modules/routes. Audit endpoints are intentionally not exposed in the first ERP service wrapper until their read permissions and response contract are reviewed.
