@@ -95,7 +95,7 @@ class TesseractOCRProvider:
                 raise ValueError(
                     f"PDF contains {page_count} pages; OCR limit is {max_pages} pages."
                 )
-            pages = convert_from_path(str(source), dpi=200, first_page=1, last_page=max_pages)
+            pages = convert_from_path(str(source), dpi=200, first_page=1, last_page=page_count)
         elif content_type in ("image/png", "image/jpeg"):
             pages = [Image.open(source).convert("RGB")]
         else:
