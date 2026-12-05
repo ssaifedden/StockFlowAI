@@ -85,6 +85,37 @@ export default function DocumentsPage() {
     enabled: supplierIce.length >= 8,
   });
 
+  const createInvoiceDraftMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedDocumentId || !selectedSupplierId || !extractionQuery.data) throw new Error("Review the invoice and select its supplier first.");
+      const reviewed = Object.fromEntries(extractionQuery.data.fields
+        .filter((field) => ["ACCEPTED", "CORRECTED"].includes(field.review_status))
+        .map((field) => [field.field_key, field.review_status === "CORRECTED" ? field.reviewed_value : field.value]));
+      const invoiceDate = String(reviewed.invoice_date ?? "");
+      const dateMatch = invoiceDate.match(/^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})$/);
+      const normalizedDate = dateMatch
+        ? `${dateMatch[3]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[1].padStart(2, "0")}`
+        : invoiceDate;
+      return erpApi.purchases.supplierInvoiceDrafts.createFromDocument<unknown, Record<string, unknown>>({
+        source_document_id: selectedDocumentId,
+        supplier_id: selectedSupplierId,
+        invoice_number: String(reviewed.invoice_number ?? ""),
+        invoice_date: normalizedDate,
+        total: String(reviewed.total_amount ?? ""),
+        currency: String(reviewed.currency ?? "MAD"),
+        notes: "Created from a human-reviewed supplier document. Original document remains in Document Center.",
+      });
+    },
+    onSuccess: () => {
+      setMessage("Supplier invoice draft created in Purchases. No payment or stock movement was posted.");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.purchases.all });
+    },
+    onError: (error) => {
+      const detail = (error as { response?: { data?: { detail?: string; [key: string]: unknown } } }).response?.data;
+      setMessage(detail?.detail ?? "Could not create the supplier invoice draft. Check the reviewed fields and supplier.");
+    },
+  });
+
   const reviewMutation = useMutation({
     mutationFn: ({ fieldId, decision, value }: { fieldId: string; decision: "ACCEPTED" | "CORRECTED" | "REJECTED"; value?: string }) => {
       if (!selectedDocumentId || !extractionQuery.data) throw new Error("No extraction selected.");
@@ -238,12 +269,13 @@ export default function DocumentsPage() {
             {supplierIce && <div className="mt-4 rounded-xl border border-slate-200 p-3"><p className="text-sm font-semibold text-slate-800">Supplier match · ICE {supplierIce}</p>{supplierMatchQuery.isLoading ? <p className="mt-2 text-xs text-slate-500">Searching company suppliers…</p> : (supplierMatchQuery.data ?? []).length === 0 ? <p className="mt-2 text-xs text-amber-700">No active supplier matched this ICE. Verify the value or add the supplier in CRM.</p> : <div className="mt-2 space-y-2">{supplierMatchQuery.data?.map((supplier) => <button key={supplier.id} type="button" onClick={() => setSelectedSupplierId(supplier.id)} className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${selectedSupplierId === supplier.id ? "border-brand-400 bg-brand-50" : "border-slate-200"}`}><span><span className="font-medium text-slate-800">{supplier.name}</span><span className="ml-2 text-xs text-slate-500">{supplier.ice}</span></span><span className="text-xs font-semibold text-brand-700">{selectedSupplierId === supplier.id ? "Selected" : "Select"}</span></button>)}</div>}</div>}
 
             {extractionQuery.data.fields.length === 0 ? <p className="mt-4 text-sm text-slate-500">No fields were extracted.</p> : <div className="mt-4 divide-y divide-slate-100">{extractionQuery.data.fields.map((field) => <div key={field.id} className="py-4"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="min-w-0"><p className="text-sm font-semibold capitalize text-slate-800">{field.field_key.replaceAll("_", " ")}</p><p className="mt-1 break-words text-sm text-slate-600">{typeof field.value === "string" ? field.value : JSON.stringify(field.value)}</p>{field.evidence && <p className="mt-1 text-xs text-slate-400">Evidence: {field.evidence}</p>}<p className="mt-1 text-xs text-slate-400">Confidence: {field.confidence ?? "n/a"} · {field.review_status}</p></div>{field.review_status === "PENDING" && <div className="flex shrink-0 flex-wrap gap-2"><button type="button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "ACCEPTED" })} className="btn-secondary"><Check size={14} /> Accept</button><button type="button" disabled={reviewMutation.isPending || !corrections[field.id]?.trim()} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "CORRECTED", value: corrections[field.id] })} className="btn-secondary">Correct</button><button type="button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "REJECTED" })} className="btn-secondary"><X size={14} /> Reject</button></div>}</div>{field.review_status === "PENDING" && <label className="mt-3 block text-xs font-medium text-slate-500">Corrected value<input value={corrections[field.id] ?? ""} onChange={(event) => setCorrections((current) => ({ ...current, [field.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700" placeholder="Enter verified value, then choose Correct" /></label>}</div>)}</div>}
+            {extractionQuery.data.status === "VERIFIED" && extractionQuery.data.fields.length > 0 && <div className="mt-5 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-emerald-900">Ready for a supplier invoice draft</p><p className="mt-1 text-xs text-emerald-800">Requires accepted/corrected invoice number, date, total, and a selected CRM supplier. This creates a draft only.</p></div><button type="button" disabled={createInvoiceDraftMutation.isPending || !selectedSupplierId || !["invoice_number", "invoice_date", "total_amount"].every((key) => extractionQuery.data!.fields.some((field) => field.field_key === key && ["ACCEPTED", "CORRECTED"].includes(field.review_status)))} onClick={() => createInvoiceDraftMutation.mutate()} className="btn-primary">{createInvoiceDraftMutation.isPending ? "Creating draft…" : "Create supplier invoice draft"}</button></div>}
           </>}
         </section>
       )}
 
       <aside className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-        <strong>Extraction is currently a mock foundation.</strong> The process action queues a review proposal; production OCR is not enabled and no purchase, payment, or stock movement is created.
+        <strong>Document intelligence is review-first.</strong> OCR suggestions require human verification. A verified supplier invoice can create a Purchases draft; no payment, accounting entry, or stock movement is posted.
       </aside>
     </div>
   );
