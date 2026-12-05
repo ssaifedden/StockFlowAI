@@ -76,15 +76,16 @@ class DocumentArchiveView(APIView):
     required_permission = "MANAGE_DOCUMENTS"
 
     def post(self, request, document_id):
-        document = generics.get_object_or_404(
-            Document.objects.filter(company_id=request.user.company_id),
-            pk=document_id,
-        )
-        if document.status == Document.Status.ARCHIVED:
+        with transaction.atomic():
+            document = generics.get_object_or_404(
+                Document.objects.select_for_update().filter(company_id=request.user.company_id),
+                pk=document_id,
+            )
+            if document.status == Document.Status.ARCHIVED:
+                return Response({"status": document.status}, status=status.HTTP_200_OK)
+            document.status = Document.Status.ARCHIVED
+            document.save(update_fields=["status", "updated_at"])
             return Response({"status": document.status}, status=status.HTTP_200_OK)
-        document.status = Document.Status.ARCHIVED
-        document.save(update_fields=["status", "updated_at"])
-        return Response({"status": document.status}, status=status.HTTP_200_OK)
 
 
 class DocumentProcessView(APIView):
@@ -164,12 +165,17 @@ class ExtractedFieldReviewView(APIView):
 
         with transaction.atomic():
             extraction = generics.get_object_or_404(
-                DocumentExtraction.objects.select_for_update().filter(
+                DocumentExtraction.objects.select_for_update().select_related("document").filter(
                     document_id=document_id,
                     document__company_id=request.user.company_id,
                 ),
                 pk=extraction_id,
             )
+            if extraction.document.status == Document.Status.ARCHIVED:
+                return Response(
+                    {"detail": "Archived documents cannot be reviewed."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             if extraction.status != DocumentExtraction.Status.NEEDS_REVIEW:
                 return Response(
                     {"detail": "Only extractions awaiting review can be changed."},
