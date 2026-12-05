@@ -108,11 +108,22 @@ class Command(BaseCommand):
     help = "Consume durable document extraction requests and create review proposals."
 
     def handle(self, *args, **options):
-        url = settings.DOCUMENTS_RABBITMQ_URL
-        if not url:
-            raise CommandError("DOCUMENTS_RABBITMQ_URL must be configured")
+        if not settings.DOCUMENTS_RABBITMQ_PASSWORD:
+            raise CommandError("DOCUMENTS_RABBITMQ_PASSWORD must be configured")
+        credentials = pika.PlainCredentials(
+            settings.DOCUMENTS_RABBITMQ_USER,
+            settings.DOCUMENTS_RABBITMQ_PASSWORD,
+        )
+        parameters = pika.ConnectionParameters(
+            host=settings.DOCUMENTS_RABBITMQ_HOST,
+            port=settings.DOCUMENTS_RABBITMQ_PORT,
+            virtual_host=settings.DOCUMENTS_RABBITMQ_VHOST,
+            credentials=credentials,
+            heartbeat=60,
+            blocked_connection_timeout=30,
+        )
         try:
-            connection = pika.BlockingConnection(pika.URLParameters(url))
+            connection = pika.BlockingConnection(parameters)
             channel = connection.channel()
             channel.queue_declare(queue=QUEUE_NAME, durable=True)
             channel.basic_qos(prefetch_count=1)
