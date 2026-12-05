@@ -42,8 +42,9 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [x] Integrate Document Center foundation into `integration/stockflow-v1`: isolated Document Service/database/private volume, company-scoped upload/list/download/archive APIs, gateway routing, React inbox, and document permission definitions.
 - [x] Port provider-neutral extraction records, durable mock extraction worker/outbox, and company-scoped human-review API; this does not create stock or financial transactions.
 - [x] Add frontend extraction queue action, status polling, and accept/correct/reject review panel wired to verified Document Service routes.
-- [x] Add explicit extraction-provider registry and environment selection; `mock` is the only bundled provider and unsupported provider names fail explicitly.
-- [ ] Add and configure a real OCR adapter (not yet implemented); provider choice, runtime dependencies, and representative Moroccan invoice samples are still required before production extraction.
+- [x] Add explicit extraction-provider registry and environment selection; `mock` and local Tesseract OCR are bundled, and unsupported provider names fail explicitly.
+- [x] Add French/English/Arabic Tesseract runtime, PDF rasterization, page/language limits, and conservative ICE/invoice-number/date/total/currency suggestions with confidence/evidence for human review.
+- [ ] Evaluate OCR quality against representative Moroccan supplier invoices and tune extraction patterns; current suggestions are heuristic, not production-validated.
 - [ ] Build a reviewed supplier-invoice-to-draft-purchase workflow with supplier/product matching and explicit human confirmation; do not create orders from unverified OCR output.
 - [ ] Validate Document Service Compose startup, migrations, permissions, upload/download/archive, extraction worker, latest frontend build, and browser workflow. Frontend CI passed on the review-UI commit; the matching microservices job was cancelled during image build, and subsequent provider-registry commits still need fresh CI validation.
 
