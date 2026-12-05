@@ -11,7 +11,7 @@ interface Product { id:number; name:string; sku:string; purchase_price:string; i
 interface Warehouse { id:number; name:string; is_active:boolean; }
 interface PurchaseLine { id:number; product_id:number; product_name:string; sku:string; quantity:string; received_quantity:string; unit_cost:string; subtotal:string; }
 interface SupplierInvoiceDraft { id:number; supplier_id:number; invoice_number:string; invoice_date:string; currency:string; total:string; status:string; source_document_id:string; created_at:string; }
-interface PurchaseOrder { id:number; supplier_id:number; order_number:string; status:string; order_date:string; expected_delivery_date:string|null; currency:string; subtotal:string; discount:string; total:string; notes:string; items:PurchaseLine[]; created_at:string; }
+interface PurchaseOrder { id:number; supplier_id:number; order_number:string; status:string; order_date:string; expected_delivery_date:string|null; currency:string; subtotal:string; discount:string; tax_total:string; total:string; notes:string; items:PurchaseLine[]; created_at:string; }
 type LineForm={product_id:string;quantity:string;unit_cost:string;};
 const blankLine:LineForm={product_id:"",quantity:"1",unit_cost:"0.00"};
 function localDate(date:Date){const y=date.getFullYear();const m=String(date.getMonth()+1).padStart(2,"0");const d=String(date.getDate()).padStart(2,"0");return `${y}-${m}-${d}`;}
