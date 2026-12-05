@@ -56,7 +56,7 @@ def handle_extraction_message(payload):
         document.save(update_fields=("status", "updated_at"))
 
         try:
-            output = get_extraction_provider().extract(
+            output = get_extraction_provider(extraction.provider_key).extract(
                 file_path=document.file.path,
                 content_type=document.detected_content_type,
             )
