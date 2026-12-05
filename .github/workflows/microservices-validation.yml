@@ -98,7 +98,7 @@ jobs:
           compose=(docker compose -f infra/docker-compose.microservices.yml)
           # Check every service from inside the gateway's Docker network.
           "${compose[@]}" exec -T api-gateway sh -ec '
-            for service in auth catalog crm inventory sales purchases reporting; do
+            for service in auth catalog crm inventory sales purchases reporting documents; do
               wget -qO- "http://${service}-service:8000/health/" >/dev/null
               echo "${service}-service health: ok"
             done
