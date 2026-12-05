@@ -210,7 +210,7 @@ class SupplierInvoiceDraftSerializer(serializers.ModelSerializer):
         from .models import SupplierInvoiceDraft
         model = SupplierInvoiceDraft
         fields = [
-            "id", "company_id", "supplier_id", "source_document_id",
+            "id", "company_id", "supplier_id", "source_document_id", "purchase_order",
             "invoice_number", "invoice_date", "currency", "total",
             "status", "notes", "created_by", "created_at", "updated_at",
         ]
@@ -249,6 +249,18 @@ class SupplierInvoiceDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 "source_document_id": "Only a verified supplier invoice can create a draft."
             })
+        purchase_order = attrs.get("purchase_order")
+        if purchase_order is not None:
+            if purchase_order.company_id != company_id:
+                raise serializers.ValidationError({"purchase_order": "Purchase order is outside this company."})
+            if purchase_order.supplier_id != attrs["supplier_id"]:
+                raise serializers.ValidationError({"purchase_order": "Purchase order supplier does not match the invoice supplier."})
+            if purchase_order.status not in (
+                PurchaseOrder.Status.APPROVED,
+                PurchaseOrder.Status.PARTIALLY_RECEIVED,
+                PurchaseOrder.Status.RECEIVED,
+            ):
+                raise serializers.ValidationError({"purchase_order": "Only approved purchase orders can be matched."})
         attrs["invoice_number"] = attrs["invoice_number"].strip()
         if not attrs["invoice_number"]:
             raise serializers.ValidationError({"invoice_number": "Invoice number is required."})
@@ -257,3 +269,27 @@ class SupplierInvoiceDraftSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         from .models import SupplierInvoiceDraft
         return SupplierInvoiceDraft.objects.create(**validated_data)
+
+ 
+class SupplierInvoiceDraftLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import SupplierInvoiceDraftLine
+        model = SupplierInvoiceDraftLine
+        fields = [
+            "id", "line_number", "description", "product_id",
+            "purchase_order_item_id", "quantity", "unit_price",
+            "tax_rate", "tax_amount", "line_total", "created_at",
+        ]
+        read_only_fields = ["id", "tax_amount", "line_total", "created_at"]
+
+    def validate(self, attrs):
+        quantity = attrs["quantity"]
+        unit_price = attrs["unit_price"]
+        rate = attrs.get("tax_rate", Decimal("0.00"))
+        if quantity <= 0 or unit_price < 0 or rate < 0 or rate > 100:
+            raise serializers.ValidationError("Quantity, price, or VAT rate is invalid.")
+        base = (quantity * unit_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        tax = (base * rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        attrs["tax_amount"] = tax
+        attrs["line_total"] = base + tax
+        return attrs
