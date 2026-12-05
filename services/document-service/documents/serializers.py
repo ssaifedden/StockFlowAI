@@ -85,7 +85,7 @@ class DocumentSerializer(serializers.ModelSerializer):
         upload = validated_data.pop("file")
         request = self.context["request"]
         company_id = request.user.company_id
-        original_name = Path(upload.name.replace("\\\\", "/")).name[:MAX_FILENAME_LENGTH]
+        original_name = Path(upload.name.replace("\\", "/")).name[:MAX_FILENAME_LENGTH]
 
         if Document.objects.filter(company_id=company_id, sha256=self._checksum).exists():
             raise serializers.ValidationError({"file": "This exact document has already been uploaded to your company."})
