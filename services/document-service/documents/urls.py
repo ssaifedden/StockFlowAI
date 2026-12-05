@@ -5,6 +5,7 @@ from .views import (
     DocumentDetailView,
     DocumentDownloadView,
     DocumentListCreateView,
+    DocumentProcessView,
 )
 
 urlpatterns = [
@@ -12,4 +13,5 @@ urlpatterns = [
     path("<uuid:document_id>/", DocumentDetailView.as_view(), name="document-detail"),
     path("<uuid:document_id>/download/", DocumentDownloadView.as_view(), name="document-download"),
     path("<uuid:document_id>/archive/", DocumentArchiveView.as_view(), name="document-archive"),
+    path("<uuid:document_id>/process/", DocumentProcessView.as_view(), name="document-process"),
 ]
