@@ -189,6 +189,6 @@ In DevTools > Network:
 - Permission failures should return HTTP 403.
 - Invalid/expired tokens should return HTTP 401 and clear the local session.
 
-## 5. Current scope
+## 11. Current scope and validation status
 
-The Products page is connected to live catalogue endpoints. Other dashboard metrics and ERP modules remain staged for subsequent integration; do not use the dashboard preview figures as business data.
+The frontend repository now contains connected workspace pages for Catalog, Inventory and stock operations, CRM, Sales, Purchases and supplier returns, Reporting, and the Document Center. This describes implemented code paths, not completed end-to-end verification. Run the relevant sections above against the current integration branch and record observed results before treating any workflow as release-ready.
