@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Sum
 from decimal import Decimal
 import hashlib
@@ -661,15 +661,13 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
         data["company_id"] = request.user.company_id
         data["created_by"] = request.user.id
         try:
-            draft = SupplierInvoiceDraft.objects.create(**data)
-        except Exception as exc:
-            from django.db import IntegrityError
-            if isinstance(exc, IntegrityError):
-                return Response(
-                    {"detail": "A draft for this supplier invoice number already exists."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            raise
+            with transaction.atomic():
+                draft = SupplierInvoiceDraft.objects.create(**data)
+        except IntegrityError:
+            return Response(
+                {"detail": "A draft for this supplier invoice number already exists."},
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(
             SupplierInvoiceDraftSerializer(draft).data,
             status=status.HTTP_201_CREATED,
