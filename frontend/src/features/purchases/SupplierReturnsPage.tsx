@@ -46,7 +46,7 @@ export default function SupplierReturnsPage() {
     queryFn: () => erpApi.purchases.orders.list<PurchaseOrder[]>(),
   });
   const returnsQuery = useQuery({
-    queryKey: ["purchases", "supplier-returns"],
+    queryKey: queryKeys.purchases.supplierReturns(),
     queryFn: async () => {
       const orders = ordersQuery.data ?? [];
       const groups = await Promise.all(orders.map(async (order) => ({
@@ -58,7 +58,7 @@ export default function SupplierReturnsPage() {
     enabled: Boolean(ordersQuery.data),
   });
   const receiptsQuery = useQuery({
-    queryKey: ["purchases", "receipts", selectedOrderId],
+    queryKey: queryKeys.purchases.receipts(selectedOrderId!),
     queryFn: () => erpApi.purchases.orders.receipts<GoodsReceipt[]>(selectedOrderId!),
     enabled: selectedOrderId !== null,
   });
@@ -77,7 +77,7 @@ export default function SupplierReturnsPage() {
     }),
     onSuccess: async () => {
       await Promise.all([
-        client.invalidateQueries({ queryKey: ["purchases", "supplier-returns"] }),
+        client.invalidateQueries({ queryKey: queryKeys.purchases.supplierReturns() }),
         client.invalidateQueries({ queryKey: queryKeys.reports.all }),
       ]);
       setShowCreate(false);
@@ -91,12 +91,12 @@ export default function SupplierReturnsPage() {
   const approveMutation = useMutation({
     mutationFn: ({ orderId, returnId }: { orderId: number; returnId: number }) => erpApi.purchases.orders.approveReturn<SupplierReturn>(orderId, returnId),
     onSuccess: async () => {
-      await Promise.all([client.invalidateQueries({ queryKey: ["purchases", "supplier-returns"] }), client.invalidateQueries({ queryKey: queryKeys.inventory.all }), client.invalidateQueries({ queryKey: queryKeys.reports.all })]);
+      await Promise.all([client.invalidateQueries({ queryKey: queryKeys.purchases.supplierReturns() }), client.invalidateQueries({ queryKey: queryKeys.inventory.all }), client.invalidateQueries({ queryKey: queryKeys.reports.all })]);
     },
   });
   const cancelMutation = useMutation({
     mutationFn: ({ orderId, returnId }: { orderId: number; returnId: number }) => erpApi.purchases.orders.cancelReturn<SupplierReturn>(orderId, returnId),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["purchases", "supplier-returns"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.purchases.supplierReturns() }),
   });
 
   function openCreate(orderId: number) {
