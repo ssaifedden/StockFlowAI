@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
@@ -52,7 +52,6 @@ export default function StockOperationsPage(){
   const countsQuery=useQuery({queryKey:queryKeys.inventory.counts(),queryFn:()=>erpApi.inventory.counts.list<StockCount[]>()});
   const warehouses=(warehousesQuery.data??[]).filter(w=>w.is_active);
   const products=(productsQuery.data??[]).filter(p=>p.is_active);
-  const productById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
   const balances=balancesQuery.data??[];
   const selectedBalances=balances.filter(b=>String(b.warehouse)===countWarehouse);
   const systemQty=new Map(selectedBalances.map(b=>[b.product_id,b.quantity]));
