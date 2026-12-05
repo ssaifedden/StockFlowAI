@@ -98,7 +98,7 @@ export const erpApi = {
 
   purchases: {
     supplierInvoiceDrafts: {
-      list: <T>() => api.get<T>("/purchases/supplier-invoice-drafts/from-document/").then((r) => r.data),
+      list: <T>() => api.get<T>("/purchases/supplier-invoice-drafts/").then((r) => r.data),
       createFromDocument: <T, B>(body: B) => api.post<T>("/purchases/supplier-invoice-drafts/from-document/", body).then((r) => r.data),
     },
     orders: {
