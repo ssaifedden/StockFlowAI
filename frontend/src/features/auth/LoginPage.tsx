@@ -4,10 +4,11 @@ import { Boxes, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import axios from "axios";
-import { LanguageSwitcher } from "../../lib/i18n";
+import { LanguageSwitcher, useLanguage } from "../../lib/i18n";
 
 export default function LoginPage() {
   const { signIn, status } = useAuth();
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -25,9 +26,9 @@ export default function LoginPage() {
     } catch (requestError) {
       if (axios.isAxiosError(requestError)) {
         const detail = requestError.response?.data?.detail;
-        setError(typeof detail === "string" ? detail : "Unable to sign in. Check your details and try again.");
+        setError(typeof detail === "string" ? detail : t("auth.failed"));
       } else {
-        setError("Something went wrong. Please try again.");
+        setError(t("error.generic"));
       }
     } finally {
       setSubmitting(false);
@@ -36,7 +37,7 @@ export default function LoginPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="absolute right-4 top-4">
+      <div className="absolute end-4 top-4">
         <LanguageSwitcher />
       </div>
       <section className="w-full max-w-md">
@@ -48,7 +49,9 @@ export default function LoginPage() {
             <p className="text-xl font-bold tracking-tight text-slate-950">
               StockFlow<span className="text-brand-600">AI</span>
             </p>
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-slate-400">BUSINESS WORKSPACE</p>
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-slate-400">
+              {t("layout.businessWorkspace")}
+            </p>
           </div>
         </div>
         <div className="card p-7 sm:p-8">
@@ -56,13 +59,13 @@ export default function LoginPage() {
             <div className="mb-4 inline-flex rounded-xl bg-brand-50 p-3 text-brand-600">
               <LockKeyhole size={21} />
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Welcome back</h1>
-            <p className="mt-2 text-sm text-slate-500">Sign in to continue to your workspace.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-950">{t("auth.welcome")}</h1>
+            <p className="mt-2 text-sm text-slate-500">{t("auth.subtitle")}</p>
           </div>
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
-                Email address
+                {t("auth.email")}
               </label>
               <input
                 id="email"
@@ -72,12 +75,13 @@ export default function LoginPage() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@company.com"
+                dir="ltr"
                 className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
               />
             </div>
             <div>
               <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-700">
-                Password
+                {t("auth.password")}
               </label>
               <div className="relative">
                 <input
@@ -87,14 +91,14 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-12 text-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+                  placeholder={t("auth.passwordPlaceholder")}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pe-12 text-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
                   onClick={() => setShowPassword((value) => !value)}
-                  className="absolute inset-y-0 right-3 text-slate-400 hover:text-slate-700"
+                  className="absolute inset-y-0 end-3 text-slate-400 hover:text-slate-700"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -113,11 +117,11 @@ export default function LoginPage() {
               disabled={submitting}
               className="btn-primary w-full py-3 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {submitting ? "Signing in…" : "Sign in"}
+              {submitting ? t("auth.signingIn") : t("auth.signIn")}
             </button>
           </form>
         </div>
-        <p className="mt-6 text-center text-xs text-slate-400">Secure access to your company workspace</p>
+        <p className="mt-6 text-center text-xs text-slate-400">{t("auth.secure")}</p>
       </section>
     </main>
   );

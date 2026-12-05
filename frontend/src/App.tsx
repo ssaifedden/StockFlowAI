@@ -26,7 +26,8 @@ import ProtectedRoute from "./features/auth/ProtectedRoute";
 import SettingsPage from "./features/settings/SettingsPage";
 import HelpPage from "./features/help/HelpPage";
 import RequirePermission from "./components/RequirePermission";
-import { LanguageSwitcher, useLanguage } from "./lib/i18n";
+import { LanguageSwitcher, translate, useLanguage } from "./lib/i18n";
+import type { MessageKey } from "./lib/i18n";
 
 const LoginPage = lazy(() => import("./features/auth/LoginPage"));
 const DashboardPage = lazy(() => import("./features/dashboard/DashboardPage"));
@@ -62,12 +63,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
             role="alert"
             className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm"
           >
-            <h1 className="text-lg font-semibold text-slate-900">This page could not be displayed</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              An unexpected frontend error occurred. Reload the workspace to try again.
-            </p>
+            <h1 className="text-lg font-semibold text-slate-900">{translate("layout.errorTitle")}</h1>
+            <p className="mt-2 text-sm text-slate-600">{translate("layout.errorText")}</p>
             <button type="button" onClick={() => window.location.reload()} className="btn-primary mt-6">
-              Reload workspace
+              {translate("layout.reload")}
             </button>
           </section>
         </main>
@@ -84,13 +83,13 @@ function PageLoader() {
       aria-live="polite"
       className="flex min-h-[40vh] items-center justify-center text-sm text-slate-500"
     >
-      Loading workspace…
+      {translate("layout.loading")}
     </div>
   );
 }
 
 interface NavItem {
-  key: string;
+  key: MessageKey;
   to: string;
   icon: LucideIcon;
   /** Permission needed to see the item; the page is guarded with the same code. */
@@ -100,44 +99,50 @@ interface NavItem {
 
 /** Single source of truth for menu entries and their routes. */
 const navigation: NavItem[] = [
-  { key: "overview", to: "/", icon: LayoutDashboard, element: <DashboardPage /> },
-  { key: "products", to: "/products", icon: Package, permission: "VIEW_PRODUCTS", element: <ProductsPage /> },
-  { key: "inventory", to: "/inventory", icon: Boxes, permission: "VIEW_STOCK", element: <InventoryPage /> },
+  { key: "nav.overview", to: "/", icon: LayoutDashboard, element: <DashboardPage /> },
+  { key: "nav.products", to: "/products", icon: Package, permission: "VIEW_PRODUCTS", element: <ProductsPage /> },
+  { key: "nav.inventory", to: "/inventory", icon: Boxes, permission: "VIEW_STOCK", element: <InventoryPage /> },
   {
-    key: "stockOperations",
+    key: "nav.stockOperations",
     to: "/stock-operations",
     icon: Activity,
     permission: "VIEW_STOCK",
     element: <StockOperationsPage />,
   },
-  { key: "warehouses", to: "/warehouses", icon: Warehouse, permission: "VIEW_STOCK", element: <WarehousesPage /> },
+  { key: "nav.warehouses", to: "/warehouses", icon: Warehouse, permission: "VIEW_STOCK", element: <WarehousesPage /> },
   {
-    key: "customers",
+    key: "nav.customers",
     to: "/customers",
     icon: Users,
     permission: "VIEW_CUSTOMERS",
     element: <ContactsPage kind="customers" />,
   },
   {
-    key: "suppliers",
+    key: "nav.suppliers",
     to: "/suppliers",
     icon: Truck,
     permission: "VIEW_SUPPLIERS",
     element: <ContactsPage kind="suppliers" />,
   },
-  { key: "sales", to: "/sales", icon: ShoppingCart, permission: "VIEW_SALES", element: <SalesPage /> },
-  { key: "payments", to: "/payments", icon: CreditCard, permission: "VIEW_INVOICES", element: <InvoicesPage /> },
-  { key: "purchases", to: "/purchases", icon: ShoppingBag, permission: "VIEW_PURCHASES", element: <PurchasesPage /> },
+  { key: "nav.sales", to: "/sales", icon: ShoppingCart, permission: "VIEW_SALES", element: <SalesPage /> },
+  { key: "nav.payments", to: "/payments", icon: CreditCard, permission: "VIEW_INVOICES", element: <InvoicesPage /> },
   {
-    key: "supplierReturns",
+    key: "nav.purchases",
+    to: "/purchases",
+    icon: ShoppingBag,
+    permission: "VIEW_PURCHASES",
+    element: <PurchasesPage />,
+  },
+  {
+    key: "nav.supplierReturns",
     to: "/supplier-returns",
     icon: RotateCcw,
     permission: "VIEW_PURCHASES",
     element: <SupplierReturnsPage />,
   },
-  { key: "documents", to: "/documents", icon: FileText, permission: "VIEW_DOCUMENTS", element: <DocumentsPage /> },
-  { key: "reports", to: "/reports", icon: FileBarChart, permission: "VIEW_REPORTS", element: <ReportsPage /> },
-  { key: "audit", to: "/audit", icon: ScrollText, permission: "VIEW_AUDIT_LOGS", element: <AuditPage /> },
+  { key: "nav.documents", to: "/documents", icon: FileText, permission: "VIEW_DOCUMENTS", element: <DocumentsPage /> },
+  { key: "nav.reports", to: "/reports", icon: FileBarChart, permission: "VIEW_REPORTS", element: <ReportsPage /> },
+  { key: "nav.audit", to: "/audit", icon: ScrollText, permission: "VIEW_AUDIT_LOGS", element: <AuditPage /> },
 ];
 
 function initialsOf(name: string) {
@@ -152,7 +157,7 @@ function initialsOf(name: string) {
 function DashboardLayout() {
   const { user, signOut, can } = useAuth();
   const { t } = useLanguage();
-  const displayName = user?.full_name?.trim() || user?.email || "Workspace user";
+  const displayName = user?.full_name?.trim() || user?.email || t("layout.workspaceUser");
   const initials = initialsOf(displayName) || "U";
   const role = user?.roles?.[0];
   const visibleNavigation = navigation.filter((item) => can(item.permission));
@@ -168,11 +173,13 @@ function DashboardLayout() {
             <p className="text-base font-bold tracking-tight text-slate-950">
               StockFlow<span className="text-brand-600">AI</span>
             </p>
-            <p className="text-[11px] font-medium text-slate-400">{t("businessWorkspace")}</p>
+            <p className="text-[11px] font-medium text-slate-400">{t("layout.businessWorkspace")}</p>
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6">
-          <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{t("workspace")}</p>
+          <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            {t("layout.workspace")}
+          </p>
           <nav className="mt-3 space-y-1 pb-4">
             {visibleNavigation.map(({ key, to, icon: Icon }) => (
               <NavLink
@@ -190,11 +197,11 @@ function DashboardLayout() {
         <div className="shrink-0 space-y-1 border-t border-slate-100 p-4">
           <NavLink to="/settings" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}>
             <Settings2 size={18} />
-            {t("settings")}
+            {t("nav.settings")}
           </NavLink>
           <NavLink to="/help" className={({ isActive }) => `nav-link ${isActive ? "nav-link-active" : ""}`}>
             <CircleHelp size={18} />
-            {t("help")}
+            {t("nav.help")}
           </NavLink>
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">
@@ -206,8 +213,8 @@ function DashboardLayout() {
             </div>
             <button
               onClick={() => void signOut()}
-              aria-label={t("signOut")}
-              title={t("signOut")}
+              aria-label={t("layout.signOut")}
+              title={t("layout.signOut")}
               className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
             >
               <LogOut size={17} />
@@ -223,16 +230,16 @@ function DashboardLayout() {
               <Boxes size={19} />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-900">{t("myWorkspace")}</p>
-              <p className="text-xs text-slate-400">{t("businessOverview")}</p>
+              <p className="text-sm font-semibold text-slate-900">{t("layout.myWorkspace")}</p>
+              <p className="text-xs text-slate-400">{t("layout.businessOverview")}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <LanguageSwitcher />
             <button
               onClick={() => void signOut()}
-              aria-label={t("signOut")}
-              title={t("signOut")}
+              aria-label={t("layout.signOut")}
+              title={t("layout.signOut")}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white hover:bg-rose-700"
             >
               {initials}
@@ -240,7 +247,7 @@ function DashboardLayout() {
           </div>
         </header>
         <nav
-          aria-label="Mobile workspace navigation"
+          aria-label={t("layout.mobileNav")}
           className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden"
         >
           {visibleNavigation.map(({ key, to, icon: Icon }) => (

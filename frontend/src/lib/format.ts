@@ -1,8 +1,9 @@
-/** Shared display helpers so every page formats money and dates the same way. */
+/** Shared display helpers so every page formats money and dates the same way, in the UI language. */
+import { currentIntlLocale } from "./i18n";
 
 export function formatMoney(value: string | number | null | undefined, currency = "MAD"): string {
   const amount = Number(value ?? 0);
-  return (Number.isFinite(amount) ? amount : 0).toLocaleString(undefined, {
+  return (Number.isFinite(amount) ? amount : 0).toLocaleString(currentIntlLocale(), {
     style: "currency",
     currency: currency || "MAD",
     maximumFractionDigits: 2,
@@ -11,7 +12,7 @@ export function formatMoney(value: string | number | null | undefined, currency 
 
 export function formatNumber(value: string | number | null | undefined): string {
   const amount = Number(value ?? 0);
-  return (Number.isFinite(amount) ? amount : 0).toLocaleString();
+  return (Number.isFinite(amount) ? amount : 0).toLocaleString(currentIntlLocale());
 }
 
 /** `YYYY-MM-DD` in the user's local calendar (not UTC). */
@@ -27,5 +28,9 @@ export function formatDateTime(value: string | null | undefined): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+    : new Intl.DateTimeFormat(currentIntlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+export function formatDate(value: Date, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(currentIntlLocale(), options).format(value);
 }

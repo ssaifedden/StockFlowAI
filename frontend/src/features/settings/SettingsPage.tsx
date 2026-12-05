@@ -6,9 +6,9 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <p className="text-sm font-medium text-slate-500">{t("workspace")}</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("settings")}</h1>
-        <p className="mt-1 text-sm text-slate-500">{t("preferences")}</p>
+        <p className="text-sm font-medium text-slate-500">{t("layout.workspace")}</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("settings.title")}</h1>
+        <p className="mt-1 text-sm text-slate-500">{t("settings.preferences")}</p>
       </div>
       <section className="card divide-y divide-slate-100">
         <div className="flex items-start gap-4 p-5">
@@ -16,10 +16,8 @@ export default function SettingsPage() {
             <Languages size={20} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="font-semibold text-slate-900">{t("language")}</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Choose the language used by the workspace navigation and settings.
-            </p>
+            <h2 className="font-semibold text-slate-900">{t("language.label")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("settings.languageText")}</p>
             <div className="mt-4">
               <LanguageSwitcher />
             </div>
@@ -30,10 +28,8 @@ export default function SettingsPage() {
             <Globe2 size={20} />
           </span>
           <div>
-            <h2 className="font-semibold text-slate-900">Regional format</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Currency: MAD · Date format follows the selected language and browser locale.
-            </p>
+            <h2 className="font-semibold text-slate-900">{t("settings.regional")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("settings.regionalText")}</p>
           </div>
         </div>
       </section>

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { translate } from "./i18n";
 
 /**
  * Turn any API error into one readable sentence.
@@ -6,23 +7,21 @@ import axios from "axios";
  * Handles DRF shapes (`{detail}`, `{error}`, `{field: ["msg"]}`,
  * `{non_field_errors: [...]}`), network failures and gateway/service outages.
  */
-export function apiErrorMessage(error: unknown, fallback = "Something went wrong. Please try again."): string {
+export function apiErrorMessage(error: unknown, fallback = translate("error.generic")): string {
   if (!axios.isAxiosError(error)) return error instanceof Error && error.message ? error.message : fallback;
   if (!error.response) {
-    return error.code === "ECONNABORTED"
-      ? "The server took too long to respond. Please try again."
-      : "Cannot reach the StockFlowAI API gateway. Check that the services are running.";
+    return error.code === "ECONNABORTED" ? translate("error.timeout") : translate("error.network");
   }
   const { status } = error.response;
   const message = firstMessage(error.response.data);
   if (message) return message;
-  if (status === 401) return "Your session has expired. Sign in again.";
-  if (status === 403) return "Your account does not have permission for this action.";
-  if (status === 404) return "The requested record was not found.";
+  if (status === 401) return translate("error.401");
+  if (status === 403) return translate("error.403");
+  if (status === 404) return translate("error.404");
   if (status === 502 || status === 503 || status === 504) {
-    return "A StockFlowAI service is temporarily unavailable. Please retry in a moment.";
+    return translate("error.unavailable");
   }
-  return `${fallback} (HTTP ${status})`;
+  return translate("error.http", { message: fallback, status });
 }
 
 function firstMessage(data: unknown, field?: string): string | null {

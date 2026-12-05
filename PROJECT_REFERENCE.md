@@ -420,6 +420,15 @@ python manage.py makemigrations --check --dry-run
 
 Newest first. Each entry: what changed, why, how it was verified.
 
+### 2026-12-05 — Dashboard chart and full translation system
+**What**
+- Revenue chart rebuilt with Recharts (`features/dashboard/RevenueChart.tsx`): the API returns only days with invoices, so a single day used to fill the whole width; the 30-day window is now filled with zeros, with date axis, amount axis, tooltip, legend, invoiced bars and a collected line. Mirrored in Arabic.
+- New typed i18n: `src/locales/{en,fr,ar,zh}.ts`, `t(key, vars)` with `{placeholders}`; TypeScript fails the build if a language misses a key. Numbers, money and dates follow the UI language (`en-GB`, `fr-MA`, `ar-MA`, `zh-CN`). API error messages are translated too.
+- Fully translated: layout and menu, login, session check, permission guard, dashboard, audit trail, settings, help, error messages. Login page RTL fixes.
+- **Not yet translated:** content of Products, Inventory, Stock operations, Warehouses, Customers/Suppliers, Sales, Invoices, Purchases, Supplier returns, Documents and Reports pages (next step).
+
+**Verified** — typecheck, 17/17 Vitest tests (new: placeholders identical in every language), production build.
+
 ### 2026-12-05 — Cleanup and frontend pass (branch `chore/cleanup-and-frontend`)
 **Removed (obsolete)**
 - `docs/architecture.md`, `docs/api-reference.md`, `docs/security-api-review.md`: described the monolith only and were superseded by this document, `docs/architecture/MICROSERVICES_ARCHITECTURE.md` and the service READMEs (`api-reference.md` also listed a non-existent `/api/auth/protected/`).

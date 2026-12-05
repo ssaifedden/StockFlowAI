@@ -2,17 +2,20 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import RequirePermission from "./RequirePermission";
+import { LanguageProvider } from "../lib/i18n";
 
 const can = vi.fn<(permission?: string) => boolean>();
 vi.mock("../features/auth/AuthContext", () => ({ useAuth: () => ({ can }) }));
 
 function renderGuard() {
   return render(
-    <MemoryRouter>
-      <RequirePermission permission="VIEW_AUDIT_LOGS">
-        <p>secret page</p>
-      </RequirePermission>
-    </MemoryRouter>,
+    <LanguageProvider>
+      <MemoryRouter>
+        <RequirePermission permission="VIEW_AUDIT_LOGS">
+          <p>secret page</p>
+        </RequirePermission>
+      </MemoryRouter>
+    </LanguageProvider>,
   );
 }
 
@@ -27,6 +30,6 @@ describe("RequirePermission", () => {
     can.mockReturnValue(false);
     renderGuard();
     expect(screen.queryByText("secret page")).not.toBeInTheDocument();
-    expect(screen.getByText("VIEW_AUDIT_LOGS")).toBeInTheDocument();
+    expect(screen.getByText(/VIEW_AUDIT_LOGS/)).toBeInTheDocument();
   });
 });

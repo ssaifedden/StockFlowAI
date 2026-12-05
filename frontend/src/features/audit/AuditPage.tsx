@@ -5,6 +5,7 @@ import { erpApi } from "../../lib/erpApi";
 import { apiErrorMessage } from "../../lib/errors";
 import { formatDateTime } from "../../lib/format";
 import { queryKeys } from "../../lib/queryKeys";
+import { useLanguage } from "../../lib/i18n";
 
 interface AuditEvent {
   id: number;
@@ -47,6 +48,7 @@ function statusStyle(code: number) {
 }
 
 export default function AuditPage() {
+  const { t } = useLanguage();
   const [filters, setFilters] = useState({ service: "", method: "", action: "", date_from: "", date_to: "" });
   const [offset, setOffset] = useState(0);
 
@@ -72,11 +74,9 @@ export default function AuditPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Security</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Audit trail</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Every create, update and delete made by your company's users, across all services.
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("audit.kicker")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("audit.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("audit.subtitle")}</p>
         </div>
         <button
           type="button"
@@ -84,19 +84,19 @@ export default function AuditPage() {
           disabled={query.isFetching}
           className="btn-secondary disabled:cursor-wait disabled:opacity-60"
         >
-          <RefreshCw size={16} className={query.isFetching ? "animate-spin" : ""} /> Refresh
+          <RefreshCw size={16} className={query.isFetching ? "animate-spin" : ""} /> {t("common.refresh")}
         </button>
       </div>
 
       <section className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <label className="text-xs font-medium text-slate-600">
-          Service
+          {t("audit.service")}
           <select
             value={filters.service}
             onChange={(e) => updateFilter("service", e.target.value)}
             className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
           >
-            <option value="">All services</option>
+            <option value="">{t("audit.allServices")}</option>
             {SERVICES.map((service) => (
               <option key={service} value={service}>
                 {service}
@@ -105,30 +105,30 @@ export default function AuditPage() {
           </select>
         </label>
         <label className="text-xs font-medium text-slate-600">
-          Operation
+          {t("audit.operation")}
           <select
             value={filters.method}
             onChange={(e) => updateFilter("method", e.target.value)}
             className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
           >
-            <option value="">All operations</option>
+            <option value="">{t("audit.allOperations")}</option>
             {METHODS.map((method) => (
               <option key={method}>{method}</option>
             ))}
           </select>
         </label>
         <label className="text-xs font-medium text-slate-600">
-          Action contains
+          {t("audit.actionContains")}
           <input
             value={filters.action}
             onChange={(e) => updateFilter("action", e.target.value)}
-            placeholder="e.g. invoices"
+            placeholder={t("audit.actionPlaceholder")}
             maxLength={120}
             className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
           />
         </label>
         <label className="text-xs font-medium text-slate-600">
-          From
+          {t("audit.from")}
           <input
             type="date"
             value={filters.date_from}
@@ -137,7 +137,7 @@ export default function AuditPage() {
           />
         </label>
         <label className="text-xs font-medium text-slate-600">
-          To
+          {t("audit.to")}
           <input
             type="date"
             value={filters.date_to}
@@ -156,26 +156,26 @@ export default function AuditPage() {
 
       <section className="card overflow-hidden">
         {query.isLoading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Loading audit events…</div>
+          <div className="p-10 text-center text-sm text-slate-500">{t("audit.loading")}</div>
         ) : events.length === 0 ? (
           <div className="flex flex-col items-center p-12 text-center">
             <div className="rounded-2xl bg-brand-50 p-4 text-brand-600">
               <ShieldCheck size={27} />
             </div>
-            <h2 className="mt-4 font-semibold text-slate-900">No audit events</h2>
-            <p className="mt-1 text-sm text-slate-500">Nothing matches these filters yet.</p>
+            <h2 className="mt-4 font-semibold text-slate-900">{t("audit.empty")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("audit.emptyText")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3 text-start">When</th>
-                  <th className="px-5 py-3 text-start">User</th>
-                  <th className="px-5 py-3 text-start">Service</th>
-                  <th className="px-5 py-3 text-start">Operation</th>
-                  <th className="px-5 py-3 text-start">Path</th>
-                  <th className="px-5 py-3 text-end">Result</th>
+                  <th className="px-5 py-3 text-start">{t("audit.when")}</th>
+                  <th className="px-5 py-3 text-start">{t("audit.user")}</th>
+                  <th className="px-5 py-3 text-start">{t("audit.service")}</th>
+                  <th className="px-5 py-3 text-start">{t("audit.operation")}</th>
+                  <th className="px-5 py-3 text-start">{t("audit.path")}</th>
+                  <th className="px-5 py-3 text-end">{t("audit.result")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -184,7 +184,7 @@ export default function AuditPage() {
                     <td className="whitespace-nowrap px-5 py-3 text-slate-600">{formatDateTime(event.created_at)}</td>
                     <td className="px-5 py-3">
                       <p className="font-medium text-slate-800">
-                        {event.actor_email || `User #${event.actor_id ?? "?"}`}
+                        {event.actor_email || t("audit.unknownUser", { id: event.actor_id ?? "?" })}
                       </p>
                       {event.ip_address && <p className="text-xs text-slate-400">{event.ip_address}</p>}
                     </td>
@@ -203,10 +203,7 @@ export default function AuditPage() {
                     <td className="px-5 py-3">
                       <p className="break-all font-mono text-xs text-slate-700">{event.path}</p>
                       {event.request_id && (
-                        <p
-                          className="mt-0.5 font-mono text-[11px] text-slate-400"
-                          title="Request id (also in gateway logs)"
-                        >
+                        <p className="mt-0.5 font-mono text-[11px] text-slate-400" title={t("audit.requestId")}>
                           {event.request_id}
                         </p>
                       )}
@@ -221,14 +218,18 @@ export default function AuditPage() {
           </div>
         )}
         <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
-          <span>{events.length > 0 ? `Showing ${offset + 1}–${offset + events.length}` : "No results"}</span>
+          <span>
+            {events.length > 0
+              ? t("common.showing", { from: offset + 1, to: offset + events.length })
+              : t("common.noResults")}
+          </span>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
               disabled={offset === 0 || query.isFetching}
               className="btn-secondary px-3 py-1.5 disabled:opacity-50"
-              aria-label="Previous page"
+              aria-label={t("common.previous")}
             >
               <ChevronLeft size={16} className="rtl:rotate-180" />
             </button>
@@ -237,7 +238,7 @@ export default function AuditPage() {
               onClick={() => setOffset(offset + PAGE_SIZE)}
               disabled={!query.data?.has_more || query.isFetching}
               className="btn-secondary px-3 py-1.5 disabled:opacity-50"
-              aria-label="Next page"
+              aria-label={t("common.next")}
             >
               <ChevronRight size={16} className="rtl:rotate-180" />
             </button>
