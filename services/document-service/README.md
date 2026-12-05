@@ -18,6 +18,9 @@ The Document Service is the tenant-scoped private inbox for source business docu
 - `GET /api/documents/{uuid}/` — metadata.
 - `GET /api/documents/{uuid}/download/` — authenticated attachment download.
 - `POST /api/documents/{uuid}/archive/` — archive without deleting the original.
+- `POST /api/documents/{uuid}/process/` — queue a versioned extraction attempt (requires `MANAGE_DOCUMENTS`).
+- `GET /api/documents/{uuid}/extractions/latest/` — inspect the latest extraction and proposed fields.
+- `POST /api/documents/{uuid}/extractions/{extraction_uuid}/fields/{field_uuid}/review/` — accept, correct, or reject one proposed field.
 
 Supported initial types: supplier invoice, expense receipt, delivery note, customer purchase order, customer invoice, credit note, bank statement, other.
 
@@ -31,13 +34,17 @@ docker compose --env-file .env -f infra/docker-compose.microservices.yml exec au
 
 This command defines `VIEW_DOCUMENTS` and `MANAGE_DOCUMENTS`; it does not grant them automatically. Assign the required codes to the appropriate company roles through the reviewed role-permission administration process.
 
-## Important boundary
+## Extraction and review boundary
 
-This is the capture-and-archive milestone only. OCR, AI extraction, confidence scores, field review, supplier/product matching, and conversion to bills or receipts are **not implemented**. Uploaded documents remain unprocessed until the OCR provider evaluation and asynchronous processing stages are approved. No business transaction is created from an upload.
+The asynchronous extraction lifecycle, durable outbox/worker, provider contract, mock provider, confidence/evidence fields, and human accept/correct/reject review API are implemented as a foundation. The frontend can queue processing, poll status, and review proposed fields.
+
+`DOCUMENT_EXTRACTION_PROVIDER` defaults to `mock`; this is the only bundled provider. The mock deliberately returns no extracted fields. A real OCR adapter (including PDF/image OCR, language support, structured invoice parsing, and representative Moroccan invoice validation) is **not implemented**. Unknown provider names fail explicitly rather than silently falling back.
+
+Supplier/product matching and conversion to a supplier bill or purchase workflow are also **not implemented**. No upload or extraction action creates a purchase, payment, invoice, or stock movement. Human review is required before any future business transaction flow.
 
 ## Local development
 
-Configure `DOCUMENTS_DB_PASSWORD` and `DOCUMENTS_DJANGO_SECRET_KEY` in the ignored root `.env`, then start the stack:
+Configure `DOCUMENTS_DB_PASSWORD`, `DOCUMENTS_DJANGO_SECRET_KEY`, and `DOCUMENT_EXTRACTION_PROVIDER=mock` in the ignored root `.env`, then start the stack:
 
 ```bash
 docker compose --env-file .env -f infra/docker-compose.microservices.yml up -d --build documents-db documents-service api-gateway
