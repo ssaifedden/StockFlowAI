@@ -51,6 +51,14 @@ class Product(models.Model):
         decimal_places=2
     )
 
+    # Configurable percentage; the default is the common standard rate,
+    # while companies can select 0 or another legally applicable rate.
+    tax_rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=20.00,
+    )
+
     unit = models.CharField(max_length=30, default='unit')
 
     is_active = models.BooleanField(default=True)
