@@ -2,6 +2,10 @@
 
 This is the working execution checklist for the frontend, ERP integration, quality, and AI work. Items are owned by the implementation assistant and will be completed incrementally on feature branches. User review is required for local-environment validation, deployment, risky data changes, and merges.
 
+## Product strategy reference
+
+See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the competitive gap analysis, verified product baseline, Document Center and smart scanner proposal, Moroccan localization, SaaS capabilities, and prioritized professional roadmap. This is product direction; planned items are not represented as implemented.
+
 ## Phase 0 — Repository safety and baseline
 - [x] Inspect the existing frontend shell and verified Django authentication contract.
 - [x] Confirm the frontend is a separate feature branch; do not merge backend PRs.
