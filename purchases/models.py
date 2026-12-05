@@ -20,6 +20,7 @@ class PurchaseOrder(models.Model):
     currency = models.CharField(max_length=3, default="MAD")
     subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    tax_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     notes = models.TextField(blank=True)
     created_by = models.BigIntegerField(null=True, blank=True)
@@ -56,6 +57,8 @@ class PurchaseOrderItem(models.Model):
     received_quantity = models.DecimalField(max_digits=14, decimal_places=3, default=0)
     unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 
     class Meta:
         db_table = "purchase_order_items"
