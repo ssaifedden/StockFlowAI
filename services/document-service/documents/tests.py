@@ -354,9 +354,9 @@ class MockExtractionProviderContractTests(SimpleTestCase):
         from .extraction_providers import extract_invoice_field_suggestions
 
         text = (
-            "ICE: 001234567890123\\n"
-            "FACTURE N° FAC-2026-001\\n"
-            "Date facture: 05/12/2026\\n"
+            "ICE: 001234567890123\n"
+            "FACTURE N° FAC-2026-001\n"
+            "Date facture: 05/12/2026\n"
             "Total TTC: 1.234,50 MAD"
         )
         fields = extract_invoice_field_suggestions([text], [(1, 0.8765)])
