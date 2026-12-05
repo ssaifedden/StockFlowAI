@@ -54,7 +54,8 @@ class SalesReferenceFixtureMixin:
             name='Sales Test Product 1',
             sku='SALES-TEST-1',
             purchase_price=Decimal('10.00'),
-            selling_price=Decimal('100.00')
+            selling_price=Decimal('100.00'),
+            tax_rate=Decimal('0.00'),
         )
         self.product_2 = Product.objects.using('catalog').create(
             company_id=1,
@@ -62,7 +63,8 @@ class SalesReferenceFixtureMixin:
             name='Sales Test Product 2',
             sku='SALES-TEST-2',
             purchase_price=Decimal('5.00'),
-            selling_price=Decimal('50.00')
+            selling_price=Decimal('50.00'),
+            tax_rate=Decimal('0.00'),
         )
 
 
