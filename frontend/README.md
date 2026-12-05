@@ -34,7 +34,8 @@ src/
     queryKeys.ts          TanStack Query cache keys
     errors.ts             apiErrorMessage(): one readable message for any API error
     format.ts             money, number, local-date and date-time formatting
-    i18n.tsx              EN / FR / AR (RTL) / ZH navigation labels
+    i18n.tsx              t(key, vars), language switcher (EN / FR / AR with RTL)
+  locales/                en.ts (source), fr.ts, ar.ts — typed, same keys
   test/setup.ts           Vitest setup
 ```
 

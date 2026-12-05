@@ -4,24 +4,23 @@ import { en } from "../locales/en";
 import type { MessageKey, Messages } from "../locales/en";
 import { fr } from "../locales/fr";
 import { ar } from "../locales/ar";
-import { zh } from "../locales/zh";
 
-export type Language = "en" | "fr" | "ar" | "zh";
+export type Language = "en" | "fr" | "ar";
 export type { MessageKey };
 export type TranslateVars = Record<string, string | number>;
 
 const STORAGE_KEY = "stockflow-language";
-const dictionaries: Record<Language, Messages> = { en, fr, ar, zh };
+const dictionaries: Record<Language, Messages> = { en, fr, ar };
 
 /** Intl locale per UI language. ar-MA keeps Latin digits, as used on Moroccan invoices. */
-const intlLocales: Record<Language, string> = { en: "en-GB", fr: "fr-MA", ar: "ar-MA", zh: "zh-CN" };
+const intlLocales: Record<Language, string> = { en: "en-GB", fr: "fr-MA", ar: "ar-MA" };
 
 let activeLanguage: Language = readStoredLanguage();
 
 function readStoredLanguage(): Language {
   try {
     const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
-    return stored === "fr" || stored === "ar" || stored === "zh" ? stored : "en";
+    return stored === "fr" || stored === "ar" ? stored : "en";
   } catch {
     return "en";
   }
@@ -90,7 +89,6 @@ export function LanguageSwitcher() {
         <option value="en">English</option>
         <option value="fr">Français</option>
         <option value="ar">العربية</option>
-        <option value="zh">简体中文</option>
       </select>
     </label>
   );

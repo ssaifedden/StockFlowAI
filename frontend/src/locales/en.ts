@@ -1,6 +1,6 @@
 /**
  * English source strings. Every other language must provide the same keys
- * (TypeScript enforces it in fr.ts, ar.ts and zh.ts).
+ * (TypeScript enforces it in fr.ts and ar.ts).
  * Placeholders use {name} and are filled by t(key, { name: value }).
  */
 export const en = {
