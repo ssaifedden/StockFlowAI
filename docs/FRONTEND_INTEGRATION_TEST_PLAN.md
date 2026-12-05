@@ -156,7 +156,29 @@ Expected endpoints:
 - `GET /api/reports/dashboard/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`
 - `GET /api/reports/sales/trends/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD&period=day`
 
-## 9. Browser network checks
+## 9. Document Center smoke test
+
+1. Sign in with a user granted `VIEW_DOCUMENTS` and `MANAGE_DOCUMENTS`.
+2. Open Documents and confirm the company-scoped list loads.
+3. Upload a small valid PDF, PNG, or JPEG under the configured 20 MB limit; confirm metadata appears.
+4. Attempt a renamed file with an unsupported signature and confirm the API rejects it.
+5. Upload the same file again and confirm the duplicate is rejected without creating a second record.
+6. Download the original and compare it with the uploaded file.
+7. Archive the document and confirm it no longer appears in the active inbox.
+8. Sign in as a user without document permissions and verify reads/writes return 403 as appropriate.
+9. Confirm a user from another company cannot list, retrieve, download, or archive the document.
+10. If exercising extraction endpoints, confirm the current mock provider produces proposal/review records only; it must not create purchase orders, invoices, or stock movements.
+
+Expected endpoints:
+- `GET/POST /api/documents/`
+- `GET /api/documents/{document_id}/`
+- `GET /api/documents/{document_id}/download/`
+- `POST /api/documents/{document_id}/archive/`
+- `POST /api/documents/{document_id}/process/`
+- `GET /api/documents/{document_id}/extractions/latest/`
+- `POST /api/documents/{document_id}/extractions/{extraction_id}/fields/{field_id}/review/`
+
+## 10. Browser network checks
 
 In DevTools > Network:
 - API requests should use the same-origin `/api` path in local development.
