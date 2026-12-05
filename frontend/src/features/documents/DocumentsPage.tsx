@@ -1,0 +1,196 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Archive, Download, FileText, RefreshCw, UploadCloud } from "lucide-react";
+import api from "../../lib/api";
+
+type DocumentType =
+  | "SUPPLIER_INVOICE"
+  | "EXPENSE_RECEIPT"
+  | "DELIVERY_NOTE"
+  | "CUSTOMER_PURCHASE_ORDER"
+  | "CUSTOMER_INVOICE"
+  | "CREDIT_NOTE"
+  | "BANK_STATEMENT"
+  | "OTHER";
+
+interface DocumentRecord {
+  id: string;
+  document_type: DocumentType;
+  original_filename: string;
+  detected_content_type: string;
+  size_bytes: number;
+  status: "UPLOADED" | "ARCHIVED";
+  notes: string;
+  created_at: string;
+}
+
+const documentTypes: { value: DocumentType; label: string }[] = [
+  { value: "SUPPLIER_INVOICE", label: "Supplier invoice" },
+  { value: "EXPENSE_RECEIPT", label: "Expense receipt" },
+  { value: "DELIVERY_NOTE", label: "Delivery note" },
+  { value: "CUSTOMER_PURCHASE_ORDER", label: "Customer purchase order" },
+  { value: "CUSTOMER_INVOICE", label: "Customer invoice" },
+  { value: "CREDIT_NOTE", label: "Credit note" },
+  { value: "BANK_STATEMENT", label: "Bank statement" },
+  { value: "OTHER", label: "Other" },
+];
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+export default function DocumentsPage() {
+  const queryClient = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [documentType, setDocumentType] = useState<DocumentType>("SUPPLIER_INVOICE");
+  const [notes, setNotes] = useState("");
+  const [message, setMessage] = useState("");
+
+  const documentsQuery = useQuery({
+    queryKey: ["documents"],
+    queryFn: async () => (await api.get<DocumentRecord[]>("/documents/")).data,
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async () => {
+      if (!file) throw new Error("Choose a PDF, PNG, or JPEG file first.");
+      const body = new FormData();
+      body.append("file", file);
+      body.append("document_type", documentType);
+      body.append("notes", notes);
+      return api.post<DocumentRecord>("/documents/", body, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+    },
+    onSuccess: () => {
+      setFile(null);
+      setNotes("");
+      setMessage("Document uploaded to your private company inbox.");
+      void queryClient.invalidateQueries({ queryKey: ["documents"] });
+    },
+    onError: (error) => {
+      const detail = (error as { response?: { data?: { detail?: string; file?: string[] } } }).response?.data;
+      setMessage(detail?.file?.[0] ?? detail?.detail ?? "Upload failed. Check the file and try again.");
+    },
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/documents/${id}/archive/`),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["documents"] }),
+  });
+
+  async function downloadDocument(document: DocumentRecord) {
+    try {
+      const response = await api.get<Blob>(`/documents/${document.id}/download/`, { responseType: "blob" });
+      const url = URL.createObjectURL(response.data);
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = document.original_filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setMessage("The document could not be downloaded. Check your access and retry.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-sm font-medium text-slate-500">Private document workspace</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Documents</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            Upload and securely archive supplier invoices, receipts, delivery notes, and other business documents.
+          </p>
+        </div>
+        <button type="button" onClick={() => void documentsQuery.refetch()} disabled={documentsQuery.isFetching} className="btn-secondary">
+          <RefreshCw size={14} /> {documentsQuery.isFetching ? "Refreshing…" : "Refresh"}
+        </button>
+      </header>
+
+      <section className="card p-5 sm:p-6">
+        <div className="flex items-center gap-3">
+          <span className="rounded-xl bg-brand-50 p-3 text-brand-700"><UploadCloud size={20} /></span>
+          <div>
+            <h2 className="font-semibold text-slate-900">Add a document</h2>
+            <p className="text-sm text-slate-500">PDF, PNG, or JPEG · maximum 20 MB</p>
+          </div>
+        </div>
+        <form className="mt-5 grid gap-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); setMessage(""); uploadMutation.mutate(); }}>
+          <label className="block text-sm font-medium text-slate-700">
+            Document type
+            <select value={documentType} onChange={(event) => setDocumentType(event.target.value as DocumentType)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+              {documentTypes.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            File
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
+          </label>
+          <label className="block text-sm font-medium text-slate-700 md:col-span-2">
+            Notes <span className="font-normal text-slate-400">(optional)</span>
+            <input value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={500} placeholder="Supplier name, invoice reference, or context…" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+          </label>
+          <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+            <button type="submit" disabled={!file || uploadMutation.isPending} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+              <UploadCloud size={16} /> {uploadMutation.isPending ? "Uploading…" : "Upload document"}
+            </button>
+            {file && <span className="text-xs text-slate-500">{file.name} · {formatBytes(file.size)}</span>}
+          </div>
+        </form>
+        {message && <p role="status" className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{message}</p>}
+      </section>
+
+      <section className="card overflow-hidden">
+        <div className="border-b border-slate-100 px-5 py-4">
+          <h2 className="font-semibold text-slate-900">Company document inbox</h2>
+          <p className="mt-1 text-xs text-slate-500">Only users with document permissions can view or manage these files.</p>
+        </div>
+        {documentsQuery.isLoading ? (
+          <div role="status" className="p-8 text-center text-sm text-slate-500">Loading documents…</div>
+        ) : documentsQuery.isError ? (
+          <div role="alert" className="p-8 text-center">
+            <p className="text-sm text-rose-700">Documents could not be loaded. Your account may need VIEW_DOCUMENTS permission.</p>
+            <button type="button" onClick={() => void documentsQuery.refetch()} className="mt-3 text-sm font-semibold text-brand-700 underline">Retry</button>
+          </div>
+        ) : (documentsQuery.data?.length ?? 0) === 0 ? (
+          <div className="p-10 text-center">
+            <FileText size={28} className="mx-auto text-slate-300" />
+            <p className="mt-3 text-sm font-semibold text-slate-700">No documents yet</p>
+            <p className="mt-1 text-xs text-slate-500">Uploaded files will appear here, scoped to your company.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr><th className="px-5 py-3">Document</th><th className="px-5 py-3">Type</th><th className="px-5 py-3">Size</th><th className="px-5 py-3">Uploaded</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {documentsQuery.data?.map((document) => (
+                  <tr key={document.id}>
+                    <td className="px-5 py-4"><div className="flex items-center gap-2"><FileText size={17} className="shrink-0 text-slate-400" /><div><p className="font-medium text-slate-800">{document.original_filename}</p>{document.notes && <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">{document.notes}</p>}</div></div></td>
+                    <td className="px-5 py-4 text-slate-600">{documentTypes.find((item) => item.value === document.document_type)?.label ?? document.document_type}</td>
+                    <td className="px-5 py-4 text-slate-600">{formatBytes(document.size_bytes)}</td>
+                    <td className="px-5 py-4 text-slate-600">{formatDate(document.created_at)}</td>
+                    <td className="px-5 py-4"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{document.status === "ARCHIVED" ? "Archived" : "Uploaded"}</span></td>
+                    <td className="px-5 py-4"><div className="flex items-center gap-2"><button type="button" title="Download original" onClick={() => void downloadDocument(document)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Download size={16} /></button>{document.status !== "ARCHIVED" && <button type="button" title="Archive document" disabled={archiveMutation.isPending} onClick={() => archiveMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Archive size={16} /></button>}</div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <aside className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+        <strong>OCR and AI extraction are the next milestone.</strong> This version securely captures and archives original files only. It does not yet read invoice fields or create purchases, payments, or stock movements from uploaded documents.
+      </aside>
+    </div>
+  );
+}
