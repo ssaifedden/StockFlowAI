@@ -100,6 +100,10 @@ export const erpApi = {
     supplierInvoiceDrafts: {
       list: <T>() => api.get<T>("/purchases/supplier-invoice-drafts/").then((r) => r.data),
       createFromDocument: <T, B>(body: B) => api.post<T>("/purchases/supplier-invoice-drafts/from-document/", body).then((r) => r.data),
+      lines: <T>(draftId: number) => api.get<T>(`/purchases/supplier-invoice-drafts/${draftId}/lines/`).then((r) => r.data),
+      addLine: <T, B>(draftId: number, body: B) => api.post<T>(`/purchases/supplier-invoice-drafts/${draftId}/lines/`, body).then((r) => r.data),
+      match: <T>(draftId: number) => api.get<T>(`/purchases/supplier-invoice-drafts/${draftId}/match/`).then((r) => r.data),
+      approve: <T>(draftId: number) => api.post<T>(`/purchases/supplier-invoice-drafts/${draftId}/approve/`).then((r) => r.data),
     },
     orders: {
       list: <T>(params?: QueryParams) => api.get<T>("/purchases/orders/", { params: query(params) }).then((r) => r.data),
