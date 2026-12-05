@@ -6,13 +6,11 @@ import { Check, Plus, RefreshCw, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 
-interface PurchaseLine { id: number; product_name: string; quantity: string; received_quantity: string; }
 interface PurchaseOrder { id: number; order_number: string; status: string; }
 interface ReceiptItem { goods_receipt_item_id: number; product_id: number; product_name: string; quantity: string; }
 interface GoodsReceipt { id: number; warehouse_id: number; status: string; received_at: string; items: ReceiptItem[]; }
 interface SupplierReturnItem { goods_receipt_item_id: number; product_name: string; quantity: string; }
 interface SupplierReturn { id: number; order_id: number; return_number: string; warehouse_id: number; reason: string; status: string; created_at: string; items: SupplierReturnItem[]; }
-interface Page<T> { count: number; results: T[]; }
 
 function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
