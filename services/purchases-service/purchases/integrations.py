@@ -29,3 +29,11 @@ def crm_supplier(supplier_id,company_id,token=None):
  return data
 def inventory_stock_many(*,direction,company_id,warehouse_id,items,idempotency_key,created_by,reference,notes):
  return call(settings.INVENTORY_SERVICE_URL,"/api/inventory/internal/stock-many/",method="POST",internal=True,payload={"direction":direction,"company_id":company_id,"warehouse_id":warehouse_id,"items":items,"idempotency_key":idempotency_key,"created_by":created_by,"reference":reference,"notes":notes})
+
+
+def document_snapshot(document_id, company_id):
+ return call(
+  settings.DOCUMENT_SERVICE_URL,
+  "/api/documents/internal/" + str(document_id) + "/snapshot/?company_id=" + str(company_id),
+  internal=True,
+ )
