@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Check, Download, FileText, Play, RefreshCw, UploadCloud, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
@@ -79,6 +79,7 @@ export default function DocumentsPage() {
   const supplierIce = reviewedIceField
     ? String(reviewedIceField.review_status === "CORRECTED" ? reviewedIceField.reviewed_value ?? "" : reviewedIceField.value ?? "")
     : "";
+  useEffect(() => { setSelectedSupplierId(null); }, [selectedDocumentId, supplierIce]);
   const supplierMatchQuery = useQuery({
     queryKey: queryKeys.crm.suppliers({ search: supplierIce, source: "document-review" }),
     queryFn: () => erpApi.crm.suppliers.list<SupplierRecord[]>({ search: supplierIce }),
