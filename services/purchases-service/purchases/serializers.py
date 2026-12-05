@@ -168,3 +168,47 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                 order.items.all().delete()
                 PurchaseOrderItem.objects.bulk_create(self._line_instances(order, items))
         return order
+
+
+class SupplierInvoiceDraftSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import SupplierInvoiceDraft
+        model = SupplierInvoiceDraft
+        fields = [
+            "id", "company_id", "supplier_id", "source_document_id",
+            "invoice_number", "invoice_date", "currency", "total",
+            "status", "notes", "created_by", "created_at", "updated_at",
+        ]
+        read_only_fields = [
+            "id", "company_id", "status", "created_by", "created_at", "updated_at",
+        ]
+
+    def validate_currency(self, value):
+        value = value.upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("Use a valid three-letter currency code.")
+        return value
+
+    def validate_total(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Invoice total must be greater than zero.")
+        return value
+
+    def validate(self, attrs):
+        company_id = self.context.get("company_id")
+        if not company_id:
+            raise serializers.ValidationError({"detail": "Company context is required."})
+        try:
+            crm_supplier(attrs["supplier_id"], company_id, self.context.get("token"))
+        except Exception:
+            raise serializers.ValidationError({
+                "supplier_id": "Supplier not found, inactive, or outside this company."
+            })
+        attrs["invoice_number"] = attrs["invoice_number"].strip()
+        if not attrs["invoice_number"]:
+            raise serializers.ValidationError({"invoice_number": "Invoice number is required."})
+        return attrs
+
+    def create(self, validated_data):
+        from .models import SupplierInvoiceDraft
+        return SupplierInvoiceDraft.objects.create(**validated_data)
