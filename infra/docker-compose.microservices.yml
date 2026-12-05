@@ -730,7 +730,6 @@ services:
       context: ..
       dockerfile: infra/gateway/Dockerfile
     ports: ["${GATEWAY_PORT:-8080}:80"]
-    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       auth-service: {condition: service_healthy}
       catalog-service: {condition: service_healthy}

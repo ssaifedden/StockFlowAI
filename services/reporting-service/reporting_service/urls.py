@@ -27,3 +27,7 @@ urlpatterns = [
     path("api/reports/exports/inventory.xlsx", InventoryExcelExportView.as_view()),
     path("api/reports/exports/purchases.xlsx", PurchasesExcelExportView.as_view()),
 ]
+
+from stockflow_common.urls import service_urls  # noqa: E402
+
+urlpatterns += service_urls("reports")

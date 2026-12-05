@@ -32,3 +32,18 @@ AUDIT_SERVICE_NAME = "sales"
 if "eventing" not in INSTALLED_APPS:
     INSTALLED_APPS.append("eventing")
 MIDDLEWARE.append("eventing.audit.AuditOutboxMiddleware")
+
+# Shared platform endpoints (services/common): readiness probe and OpenAPI schema
+# at /api/sales/health/ and /api/sales/schema/.
+SERVICE_NAME = "sales-service"
+INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "StockFlowAI Sales API",
+    "DESCRIPTION": "Served through the API gateway under /api/sales/. Authenticate with POST /api/auth/login/.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/sales/",
+    "PREPROCESSING_HOOKS": ["stockflow_common.openapi.hide_internal_endpoints"],
+    "COMPONENT_SPLIT_REQUEST": True,
+}

@@ -16,6 +16,6 @@ This directory contains independently runnable domain services. Each extracted s
 ## Planned extractions
 - `ai-service/` (only if its lifecycle warrants a separate service)
 
-The root Django project remains the legacy monolith for domains not yet extracted. Do not describe the whole application as fully migrated.
+The root Django monolith was retired on 2026-12-05; its code is kept at git tag `legacy-monolith-final`. All shared runtime code lives in `services/eventing/` (outbox, inbox, sagas, audit middleware) and `services/common/` (readiness probe, OpenAPI).
 
 See [the architecture and migration contract](../docs/architecture/MICROSERVICES_ARCHITECTURE.md), [Auth Service](./auth-service/README.md), and [Catalog Service](./catalog-service/README.md), [Inventory Service](./inventory-service/README.md), [Sales Service](./sales-service/README.md), and [Purchases Service](./purchases-service/README.md), and [Reporting Service](./reporting-service/README.md), and [Audit Service](./audit-service/README.md).

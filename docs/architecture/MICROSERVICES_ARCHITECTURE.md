@@ -1,6 +1,6 @@
 # StockFlowAI — Microservices Architecture
 
-**Status:** Incremental strangler migration. The root Django application remains the legacy runtime for domains not yet extracted.
+**Status:** Migration complete on the main line (2026-12-05). The root Django monolith has been retired; its code is preserved at git tag `legacy-monolith-final` for data import and reference.
 
 ## Current state
 The original backend was a Django modular monolith with multiple PostgreSQL aliases, not true microservices. Extracted services now run as independent Django projects with separate databases and service-owned migrations.
@@ -17,8 +17,8 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*`, `/api/sales/*`, `/api/purchases/*`, `/api/reports/*`, `/api/documents/*` and `/api/audit/*` to their owning services; remaining API routes still go to the legacy monolith.
 - **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory, Sales and Purchases; imports are opt-in and do not run automatically.
 
-## Still in the monolith / outstanding boundaries
-The root Django project remains the compatibility runtime for operational health routes, OpenAPI/schema/docs, Django admin, and any API paths not yet routed to an extracted owner. AI remains planned and has no runnable AI service or model implementation. The API Gateway deliberately keeps a legacy fallback for these routes.
+## Former monolith responsibilities
+Everything the monolith served now has an owner: audit trail → Audit Service; readiness → `GET /api/<prefix>/health/` on each service; OpenAPI → `GET /api/<prefix>/schema/` on each service, aggregated by the gateway at `/api/docs/`. Django admin was not carried over. The gateway has no fallback and returns 404 for unknown `/api/` paths. AI remains planned and has no runnable service.
 
 Sales, Purchases and Inventory persist transactional Outbox events in their own databases and publish through dedicated RabbitMQ workers. Reporting consumes Sales, Purchases and Inventory events with a durable queue and idempotent Inbox, then stores event-fact projections in its own database. A separate Reporting archive worker drains the durable all-events RabbitMQ archive queue into append-only JSONL files on a named persistent volume; it fsyncs each record before acknowledging the delivery and retains malformed envelopes in a separate repair file. This creates a durable local archive from the time the queue binding is active, but does not recreate earlier history or replace off-host immutable backups. Sales invoice/order/payment/void, Inventory movement, and Purchases order/receipt/return events are represented in the current projections. Reporting remains eventually consistent and incomplete: inventory summaries are movement-based rather than live balance/valuation reports, and purchase financial projections are partial. Historical completeness requires a trusted event archive; legacy current-state tables must not be used to fabricate event history.
 
@@ -52,6 +52,6 @@ Sales confirmation/cancellation and Purchases goods-receipt/supplier-return work
 5. Sales and Purchases ownership with durable Saga/outbox/inbox workflows and cross-domain integration — code extraction is implemented; broader failure/recovery verification remains a release gate.
 6. Audit AI data readiness and security boundaries before deciding whether a separate AI service is justified; no AI service is currently implemented.
 7. Complete Reporting projections, off-host archive backup, trusted historical backfill/reconciliation, and operator replay procedures.
-8. Validate frontend/browser flows through the gateway, reconcile real data, approve a staged route cutover, then retire legacy modules only after verified migration.
+8. ✅ Gateway cutover and monolith retirement (2026-12-05). Real-data import/reconciliation with the `import_legacy_*` and `audit_legacy_*` commands remains an operational step.
 
 A domain is complete only when its own runtime, database, migrations, API, authorization, inter-service contracts, gateway route, import/reconciliation, automated tests, operational monitoring and rollback path are all verified. Extracted service code is not the same as completed production migration.

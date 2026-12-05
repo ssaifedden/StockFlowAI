@@ -1,16 +1,17 @@
 # StockFlowAI — Project Reference
 
 > **The single living reference for the project.** Every change to the code, infrastructure or scope must be reflected here, and recorded in the [Change log](#12-change-log) at the end.
-> Last reviewed: 2026-12-05 · Working branch: `chore/cleanup-and-frontend` (on top of `feat/audit-service`, from `integration/stockflow-v1`)
+> Last reviewed: 2026-12-05 · Working branch: `feat/retire-monolith` (stacked on `chore/cleanup-and-frontend` → `feat/audit-service` → `integration/stockflow-v1`)
 
 ## 0. Status at a glance
 
 | Area | Status |
 |---|---|
-| Microservices migration | **9 services extracted** (auth, catalog, crm, inventory, sales, purchases, reporting, documents, audit). The root Django monolith still serves health/OpenAPI/admin and is the gateway fallback for unknown `/api/` paths. See section 7 for what remains. |
+| Microservices migration | ✅ **100% microservices** (2026-12-05): 9 services (auth, catalog, crm, inventory, sales, purchases, reporting, documents, audit) behind one gateway. The monolith code is retired (git tag `legacy-monolith-final`); the gateway has no fallback. |
 | Messaging | RabbitMQ topic exchange `stockflow.events`, transactional Outbox + idempotent Inbox, Sagas for Sales/Purchases ↔ Inventory |
 | Audit trail | ✅ Audit Service (2026-12-05) — every service publishes `audit.<service>.api_mutation` events |
-| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind; all domain pages + audit trail; permission-aware menu; Prettier + Vitest (15 tests) in CI |
+| API documentation | ✅ OpenAPI per service, aggregated Swagger UI at `http://localhost:8080/api/docs/` |
+| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind + Recharts; all domain pages + audit trail; permission-aware menu; EN/FR/AR (RTL) — business pages still partly English; Prettier + Vitest (17 tests) in CI |
 | Document intelligence | Document Service with mock / Tesseract OCR (FR/EN/AR), human review, supplier-invoice drafts |
 | AI (forecasting, replenishment, assistant) | ❌ Planned only (section 8) |
 | Observability (metrics, tracing, central logs) | ❌ Not started |
@@ -68,7 +69,11 @@ StockFlowAI is a multi-company (multi-tenant) ERP for small and medium-sized bus
 | Audit | `services/audit-service` | `stockflow_audit` | Append-only audit trail | `/api/audit/` | `audit-event-consumer` |
 | Gateway | `infra/gateway` | — | Routing only | — | — |
 
-Shared code: `services/eventing/` (Outbox, Inbox, Saga models, publisher, consumer, audit middleware) is copied into each image that needs it.
+Shared code, copied into each image:
+- `services/eventing/`: Outbox, Inbox, Saga models, publisher, consumer, audit middleware.
+- `services/common/stockflow_common/`: readiness probe (`/api/<prefix>/health/`, checks the database) and OpenAPI glue (`/api/<prefix>/schema/`, token auth scheme, hides `/internal/` routes).
+
+The gateway resolves service names through Docker DNS at request time (`resolver 127.0.0.11`), so recreated containers are reached without restarting it.
 
 ### 2.3 Events
 
@@ -95,10 +100,10 @@ $env:COMPOSE_BAKE = "false"   # avoids a Docker bake privilege prompt on Windows
 docker compose --env-file .env -f infra/docker-compose.microservices.yml up -d --build --wait
 ```
 
-- Gateway: `http://localhost:8080` (`GATEWAY_PORT`), RabbitMQ UI: `http://127.0.0.1:15672`.
+- Gateway: `http://localhost:8080` (`GATEWAY_PORT`), API reference (Swagger): `http://localhost:8080/api/docs/`, RabbitMQ UI: `http://127.0.0.1:15672`.
 - Frontend: `cd frontend; npm install; npm run dev` (Vite proxies `/api`).
 - Tests for one service: `docker compose --env-file .env -f infra/docker-compose.microservices.yml exec <name>-service python manage.py test`.
-- Local test accounts are listed in the untracked `test-users-credentials.txt`.
+- Local test accounts are listed in the untracked `test-users-credentials.txt`. `python manage.py seed_test_users` in `auth-service` re-grants every permission to the test ADMIN without changing passwords (run it after new permission codes are added).
 
 ## 4. Business rules by domain
 
@@ -220,7 +225,7 @@ Purchase order statuses:
 
 ## 5. API routes
 
-Every route is reached through the gateway under the service prefix in section 2.2. Business endpoints and their rules are listed in section 4; per-service READMEs under `services/*/README.md` document request/response details. The monolith OpenAPI UI (`/api/docs/`) still describes the legacy implementation; per-service OpenAPI is on the roadmap.
+Every route is reached through the gateway under the service prefix in section 2.2. The interactive reference for all services is `http://localhost:8080/api/docs/` (each service publishes `GET /api/<prefix>/schema/`). Views written as plain `APIView` without a serializer appear without a request body in the schema (drf-spectacular warns about them); adding serializers to those views is a documentation improvement still to do.
 
 | Domain | Main routes |
 |---|---|
@@ -233,7 +238,8 @@ Every route is reached through the gateway under the service prefix in section 2
 | Reports | `/api/reports/dashboard/`, `/sales/overview/`, `/sales/trends/`, `/sales/top-products/`, `/inventory/summary/`, `/purchases/summary/`, exports |
 | Documents | `/api/documents/` (upload, list, download, archive, extraction, review) |
 | Audit | `GET /api/audit/events/` |
-| Health | `GET /health/` on each service and on the gateway |
+| Health | `GET /api/<prefix>/health/` readiness per service (database check, 200/503); `GET /health/` liveness inside each container and on the gateway |
+| Docs | `GET /api/docs/` (Swagger UI), `GET /api/<prefix>/schema/` (OpenAPI 3) |
 
 ## 6. Security summary
 
@@ -250,13 +256,13 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
 - ✅ Extract the audit trail into the Audit Service (2026-12-05).
-- ⬜ Per-service OpenAPI schemas, aggregated Swagger UI at the gateway.
-- ⬜ Aggregated health/readiness endpoint at the gateway.
-- ⬜ Run `import_legacy_*` commands against real monolith data and reconcile.
-- ⬜ Remove the gateway `/api/` fallback to the monolith, tag `legacy-monolith-final`, delete the root Django apps.
+- ✅ Per-service OpenAPI schemas, aggregated Swagger UI at the gateway (2026-12-05).
+- ✅ Per-service readiness endpoint through the gateway (2026-12-05). A frontend "system status" page over these endpoints is a possible extra.
+- ✅ Gateway `/api/` fallback removed, tag `legacy-monolith-final`, root Django apps deleted (2026-12-05).
+- ⬜ Run `import_legacy_*` / `audit_legacy_*` against real monolith data if that data must be kept (operational step, see `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`).
 
 ### 7.2 Engineering quality
-- ⬜ Shared `stockflow-common` package for the duplicated `authentication.py` / `permissions.py`.
+- 🔄 Shared `services/common/stockflow_common` package exists (health, OpenAPI); moving the duplicated `authentication.py` / `permissions.py` into it is still to do.
 - ⬜ Signed JWT (RS256 + JWKS) or cached introspection to remove the per-request Auth Service call.
 - ⬜ Rate limiting at the gateway.
 - ✅ Frontend unit tests (Vitest) and formatting gate (Prettier) in CI.
@@ -316,7 +322,7 @@ See `docs/DEPLOYMENT_SECURITY.md` and `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`.
 
 ## Appendix A — Legacy monolith history
 
-Kept for traceability. These results describe the root Django monolith, not the extracted services.
+Kept for traceability. These results describe the root Django monolith, not the extracted services. The monolith code was removed on 2026-12-05 and is available at git tag `legacy-monolith-final` (`git checkout legacy-monolith-final`).
 
 ### A.1 Integrity audit (monolith)
 
@@ -419,6 +425,18 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-05 — Monolith retired: 100% microservices (branch `feat/retire-monolith`)
+**What**
+- Tagged `legacy-monolith-final`, then deleted the root Django project (`accounts`, `auditlog`, `catalog`, `config`, `crm`, `healthcheck`, `inventory`, `purchases`, `reports`, `sales`, `manage.py`, `requirements.txt`, 126 files) and its CI workflow `django-tests.yml`. `.env.example` lost the monolith variables and now documents the optional `LEGACY_*` import settings.
+- Gateway: removed the `legacy_monolith` upstream and the `/api/` fallback (unknown routes → JSON 404); added `/api/docs/` (Swagger UI, assets vendored at image build, no CDN); switched to Docker DNS runtime resolution — before this, a recreated container could receive another service's old IP and requests were silently sent to the wrong service (seen with audit-service during this work).
+- New shared app `services/common/stockflow_common` in all 9 services: `GET /api/<prefix>/health/` readiness (database check, 503 when down) and `GET /api/<prefix>/schema/` (drf-spectacular, token auth scheme, `/internal/` and probe routes hidden). 4 shared tests run in every service.
+- CI: checks readiness and schema of every service, `/api/docs/`, and that unknown `/api/` paths return 404.
+- Docs: architecture (migration complete), services README, infra README (no more "monolith on port 8000"), migration runbook (imports from the legacy DB still possible), deployment runbook flagged as monolith-era.
+- Frontend: Chinese UI language removed at the owner's request (English, French, Arabic remain).
+- Local data: re-ran `seed_test_users`, which grants the test ADMIN the document permissions added after it was first seeded (Documents page answered 403 before).
+
+**Verified** — whole stack rebuilt and healthy; `check` and `makemigrations --check` clean on all 9 services; tests: audit 16, auth 19, catalog 5, crm 5, inventory 5, sales 11, purchases 20, reporting 27, documents 27 — all OK. Through the gateway: all 9 readiness probes 200, all 9 schemas valid with only `/api/` paths, `/api/docs/` 200, unknown route 404; logged-in admin gets 200 on products, customers, stock balances, sales orders, invoices, purchase orders, dashboard, documents and audit; routing still correct after force-recreating audit-service without restarting the gateway.
 
 ### 2026-12-05 — Dashboard chart and full translation system
 **What**

@@ -139,6 +139,16 @@ jobs:
             fi
             echo "Internal route ${path}: hidden (404)"
           done
+          # Every service: public readiness probe and OpenAPI schema without internal routes.
+          for prefix in auth catalog crm inventory sales purchases reports documents audit; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/api/${prefix}/health/")" = "200"
+            curl -sSf "${base}/api/${prefix}/schema/?format=json" -o "/tmp/${prefix}.json"
+            python3 -c "import json,sys; p=json.load(open(sys.argv[1]))['paths']; assert p and not [k for k in p if '/internal/' in k], sys.argv[1]" "/tmp/${prefix}.json"
+            echo "${prefix}: ready, schema OK"
+          done
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/api/docs/")" = "200"
+          # The monolith is retired: unknown /api/ paths must not be proxied anywhere.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/api/unknown-route/")" = "404"
           "${compose[@]}" ps
 
       - name: Print service logs on failure

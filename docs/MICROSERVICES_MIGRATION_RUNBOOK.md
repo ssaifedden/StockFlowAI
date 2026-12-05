@@ -1,6 +1,6 @@
 # StockFlowAI Microservices Migration & Cutover Runbook
 
-> Status: migration tooling exists, but production cutover is **not approved**. This runbook is a controlled procedure, not evidence that data has already been migrated. Keep the legacy monolith and its gateway fallback available until every gate below is signed off.
+> Status (2026-12-05): the monolith code and the gateway fallback were removed from the main line; the code is preserved at git tag `legacy-monolith-final`. This runbook remains the procedure for importing data from the legacy PostgreSQL databases into the services. If a parallel run is needed during a real cutover, run the monolith from that tag. This runbook is not evidence that data has already been migrated.
 
 ## 1. Preconditions and safety
 
@@ -9,7 +9,7 @@
 3. Confirm each `LEGACY_*_DB_*` connection uses a read-only database role. Never run import commands with a source account that can modify the legacy database.
 4. Provision unique credentials and databases for Auth, Catalog, CRM, Inventory, Sales, Purchases and Reporting. Do not share one database between services.
 5. Set all required service secrets, RabbitMQ credentials and database passwords. Keep secrets out of Git and browser bundles.
-6. Deploy the microservice stack with the public gateway still routing business paths to the monolith. Do not remove the fallback.
+6. Freeze writes on the legacy system (run from tag `legacy-monolith-final` if it is still needed) before taking the source snapshot.
 7. Verify every service health endpoint and apply each service's migrations before importing data.
 
 ## 2. Import sequence

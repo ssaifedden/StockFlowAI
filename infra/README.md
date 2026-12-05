@@ -17,7 +17,9 @@ The migration harness currently runs twenty-three containers:
 
 Set `RABBITMQ_PASSWORD` to a strong URL-safe secret. Sales, Purchases and Inventory persist domain events in their own database outboxes; dedicated workers publish them to the durable `stockflow.events` topic exchange. The Reporting Service now consumes domain events into an Inbox and an event-fact read model. Projections are eventually consistent and currently partial: inventory reports movement totals rather than current stock valuation. Purchase order financial snapshots are projected by currency; historical events created before those snapshots may contribute counts but not complete financial totals. The eventing layer includes bounded outbox retry/backoff, dead-letter handling and manual replay; Reporting consumers use durable retry/DLQ handling. Sales confirmation/cancellation now use persisted SagaExecution/SagaStep records, lease-based execution, bounded exponential retries and idempotent Inventory compensation for cancellation. Purchases goods-receipt and supplier-return workflows now use durable SagaExecution/SagaStep records, stable Inventory idempotency keys, pending states, bounded exponential retries and a dedicated reconciler worker. These mechanisms require deployment-level failure testing and operator runbooks.
 
-The gateway routes `/api/auth/*` to Auth Service and `/api/catalog/*` to Catalog Service and `/api/crm/*` to CRM Service and `/api/inventory/*` to Inventory Service and `/api/sales/*` to Sales Service and `/api/purchases/*` to Purchases Service and `/api/reports/*` to Reporting Service. All remaining `/api/*` routes still forward to the legacy Django monolith on the host at port 8000. This is a deliberate strangler migration. Sales, Purchases and Inventory Excel exports have been extracted into Reporting Service and read only its event-fact projection. AI remains in the monolith: the repository currently contains AI architecture/roadmap documentation, not a runnable AI feature or AI microservice.
+The gateway is the only public entry point. It routes `/api/auth/`, `/api/catalog/`, `/api/crm/`, `/api/inventory/`, `/api/sales/`, `/api/purchases/`, `/api/reports/`, `/api/documents/` and `/api/audit/` to their services, serves the aggregated Swagger UI at `/api/docs/`, returns 404 for every `/internal/` path and for any other `/api/` path (the monolith fallback was removed on 2026-12-05). Service names are resolved through Docker DNS at request time, so recreated containers are picked up without restarting the gateway.
+
+Every service also exposes `GET /api/<prefix>/health/` (readiness: database check, 200/503) and `GET /api/<prefix>/schema/` (OpenAPI 3) through the gateway; `/health/` inside the container stays the liveness probe.
 
 ## Start
 
@@ -48,19 +50,15 @@ After the validation succeeds, start the stack:
 docker compose -f infra/docker-compose.microservices.yml up -d --build
 ```
 
-Gateway: `http://localhost:8080`. Auth Service is host-bound to `127.0.0.1:8001` for the legacy monolith's internal introspection call. The legacy monolith must remain running on host port 8000 for routes not yet extracted.
-
-Set the root monolith environment:
-```dotenv
-AUTH_SERVICE_URL=http://localhost:8001
-AUTH_SERVICE_SHARED_SECRET=<same shared secret used by Auth Service>
-```
+Gateway: `http://localhost:8080` · API reference: `http://localhost:8080/api/docs/` · RabbitMQ UI: `http://127.0.0.1:15672`.
 
 Set frontend `VITE_API_BASE_URL=/api` when the frontend is served behind the gateway, or `http://localhost:8080/api` when hosted separately.
 
 ## Import existing data
 
 ### Auth
+The importers read the retired monolith's PostgreSQL databases (read-only). Its code is preserved at git tag `legacy-monolith-final`.
+
 Configure `LEGACY_AUTH_DB_NAME/USER/PASSWORD/HOST/PORT` in Compose using a read-only account. Preview and then explicitly run:
 ```bash
 docker compose -f infra/docker-compose.microservices.yml exec auth-service python manage.py import_legacy_auth_data --dry-run

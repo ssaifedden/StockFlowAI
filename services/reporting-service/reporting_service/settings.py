@@ -57,3 +57,18 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
+
+# Shared platform endpoints (services/common): readiness probe and OpenAPI schema
+# at /api/reports/health/ and /api/reports/schema/.
+SERVICE_NAME = "reporting-service"
+INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "StockFlowAI Reporting API",
+    "DESCRIPTION": "Served through the API gateway under /api/reports/. Authenticate with POST /api/auth/login/.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/reports/",
+    "PREPROCESSING_HOOKS": ["stockflow_common.openapi.hide_internal_endpoints"],
+    "COMPONENT_SPLIT_REQUEST": True,
+}

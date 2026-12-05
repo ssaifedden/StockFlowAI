@@ -71,3 +71,18 @@ EVENT_ROUTING_KEYS = [x.strip() for x in os.getenv("EVENT_ROUTING_KEYS", "audit.
 EVENT_HANDLER = "audit.handlers.handle_event"
 EVENT_MAX_RETRY_ATTEMPTS = max(0, int(os.getenv("EVENT_MAX_RETRY_ATTEMPTS", "5")))
 EVENT_RETRY_DELAY_MS = max(1000, int(os.getenv("EVENT_RETRY_DELAY_MS", "30000")))
+
+# Shared platform endpoints (services/common): readiness probe and OpenAPI schema
+# at /api/audit/health/ and /api/audit/schema/.
+SERVICE_NAME = "audit-service"
+INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "StockFlowAI Audit API",
+    "DESCRIPTION": "Served through the API gateway under /api/audit/. Authenticate with POST /api/auth/login/.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/audit/",
+    "PREPROCESSING_HOOKS": ["stockflow_common.openapi.hide_internal_endpoints"],
+    "COMPONENT_SPLIT_REQUEST": True,
+}

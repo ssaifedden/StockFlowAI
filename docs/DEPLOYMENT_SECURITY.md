@@ -2,6 +2,8 @@
 
 Last reviewed: 2026-12-03
 
+> **Historical:** this runbook was written for the retired monolith (`config/settings.py`, available at git tag `legacy-monolith-final`). Its principles (TLS at the proxy, secure cookies, HSTS, explicit hosts, per-database credentials, least-privilege roles, tested backups) apply to every microservice, but the per-service production settings have not been hardened yet — see PROJECT_REFERENCE.md section 7.
+
 This document describes the production configuration and operational checks for the six-database Django deployment. It is a runbook, not evidence that a production environment has already been provisioned or tested.
 
 ## 1. Environment separation

@@ -30,3 +30,18 @@ AUDIT_SERVICE_NAME = "inventory"
 if "eventing" not in INSTALLED_APPS:
     INSTALLED_APPS.append("eventing")
 MIDDLEWARE.append("eventing.audit.AuditOutboxMiddleware")
+
+# Shared platform endpoints (services/common): readiness probe and OpenAPI schema
+# at /api/inventory/health/ and /api/inventory/schema/.
+SERVICE_NAME = "inventory-service"
+INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
+SPECTACULAR_SETTINGS = {
+    "TITLE": "StockFlowAI Inventory API",
+    "DESCRIPTION": "Served through the API gateway under /api/inventory/. Authenticate with POST /api/auth/login/.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/inventory/",
+    "PREPROCESSING_HOOKS": ["stockflow_common.openapi.hide_internal_endpoints"],
+    "COMPONENT_SPLIT_REQUEST": True,
+}
