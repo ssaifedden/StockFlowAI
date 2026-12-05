@@ -31,7 +31,7 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [ ] Implement Warehouses and Inventory balances/movements.
 - [ ] Implement Customers and Suppliers.
 - [ ] Implement Sales orders, invoices, and payments.
-- [ ] Implement Purchase orders, receipts, and returns. (Orders and receiving UI exist; supplier-return operator workflow still needs receipt-item selection, approval/cancel UX, and end-to-end validation.)
+- [x] Implement Purchase orders, receipts, and supplier-return operator UI (receipt selection, return request creation, approval, and cancellation are now connected to the Purchases API).
 - [ ] Connect dashboard metrics only to verified endpoints; remove demo values when live data is available.
 - [x] Align dashboard metrics and nullable sections with the Reporting microservice event-projection contract; do not display unsupported live-stock valuation fields.
 - [x] Improve Reports page diagnostics with per-section HTTP/permission/service errors, targeted retries, and timezone-safe local date filters.
