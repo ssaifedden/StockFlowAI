@@ -192,6 +192,47 @@ class DocumentExtractionFoundationTests(TestCase):
         self.assertEqual(DocumentOutboxEvent.objects.count(), 1)
 
 
+    def test_worker_creates_reviewable_proposal_without_business_writes(self):
+        from .models import DocumentExtraction
+        from .management.commands.run_document_extraction_worker import handle_extraction_message
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk,
+            company_id=10,
+            requested_by=7,
+        )
+        outcome = handle_extraction_message({
+            "extraction_id": str(extraction.id),
+            "document_id": str(self.document.id),
+            "company_id": 10,
+            "version": 1,
+        })
+
+        extraction.refresh_from_db()
+        self.document.refresh_from_db()
+        self.assertEqual(outcome, "processed")
+        self.assertEqual(extraction.status, DocumentExtraction.Status.NEEDS_REVIEW)
+        self.assertEqual(self.document.status, Document.Status.NEEDS_REVIEW)
+        self.assertEqual(extraction.fields.count(), 0)
+
+    def test_worker_redelivery_is_idempotent_after_completion(self):
+        from .management.commands.run_document_extraction_worker import handle_extraction_message
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk,
+            company_id=10,
+            requested_by=7,
+        )
+        message = {
+            "extraction_id": str(extraction.id),
+            "document_id": str(self.document.id),
+            "company_id": 10,
+            "version": 1,
+        }
+        self.assertEqual(handle_extraction_message(message), "processed")
+        self.assertEqual(handle_extraction_message(message), "duplicate")
+
+
 class MockExtractionProviderContractTests(SimpleTestCase):
     def test_mock_provider_returns_empty_proposal_without_side_effects(self):
         from .extraction_providers import MockExtractionProvider, ExtractionOutput
