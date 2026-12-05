@@ -38,6 +38,7 @@ const documentTypes: { value: DocumentType; label: string }[] = [
 
 interface ExtractionRecord {
   id: string; version: number; status: string; provider_key: string; provider_version: string; error_message: string;
+  raw_text: string; language: string;
   fields: Array<{ id: string; field_key: string; value: unknown; confidence: string | null; evidence: string; review_status: string; reviewed_value: unknown }>;
 }
 
