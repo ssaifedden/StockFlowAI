@@ -31,14 +31,14 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [ ] Implement Warehouses and Inventory balances/movements.
 - [ ] Implement Customers and Suppliers.
 - [ ] Implement Sales orders, invoices, and payments.
-- [ ] Implement Purchase orders, receipts, and returns.
+- [ ] Implement Purchase orders, receipts, and returns. (Orders and receiving UI exist; supplier-return operator workflow still needs receipt-item selection, approval/cancel UX, and end-to-end validation.)
 - [ ] Connect dashboard metrics only to verified endpoints; remove demo values when live data is available.
 - [x] Align dashboard metrics and nullable sections with the Reporting microservice event-projection contract; do not display unsupported live-stock valuation fields.
 - [x] Improve Reports page diagnostics with per-section HTTP/permission/service errors, targeted retries, and timezone-safe local date filters.
 - [x] Improve dashboard diagnostics with actionable HTTP status messages and timezone-safe date boundaries.
 - [x] Add client-side duplicate-SKU and non-negative price validation to product create/edit flows (backend remains authoritative).
 - [x] Use local calendar dates for generated sales and purchase order numbers and purchase-order date defaults.
-- [ ] Add forms, validation, filters, pagination, empty states, and responsive behavior.
+- [ ] Finish forms, validation, filters, pagination, empty states, and responsive behavior across all domain screens; current transfer/count forms include client validation and empty/history states.
 
 ## Phase 3 — Backend integration and security audit
 - [ ] Re-audit company isolation and RBAC on every exposed endpoint.
