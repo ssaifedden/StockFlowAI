@@ -275,6 +275,51 @@ class SalesOrderSerializerTests(SalesReferenceFixtureMixin, TestCase):
         self.assertEqual(result['subtotal'], Decimal('0.34'))
         self.assertEqual(result['total'], Decimal('0.34'))
 
+    def test_calculate_order_totals_applies_vat_per_line(self):
+        items = [
+            {
+                'quantity': Decimal('2.000'),
+                'unit_price': Decimal('100.00'),
+                'tax_rate': Decimal('20.00'),
+            },
+            {
+                'quantity': Decimal('1.000'),
+                'unit_price': Decimal('50.00'),
+                'tax_rate': Decimal('10.00'),
+            },
+            {
+                'quantity': Decimal('1.000'),
+                'unit_price': Decimal('25.00'),
+                'tax_rate': Decimal('0.00'),
+            },
+        ]
+        result = calculate_order_totals(items)
+        self.assertEqual(result['subtotal'], Decimal('275.00'))
+        self.assertEqual(result['tax_total'], Decimal('45.50'))
+        self.assertEqual(result['total'], Decimal('320.50'))
+        self.assertEqual(
+            [line['tax_amount'] for line in result['line_tax']],
+            [Decimal('40.00'), Decimal('5.00'), Decimal('0.00')],
+        )
+
+    def test_discount_is_allocated_before_vat_calculation(self):
+        items = [
+            {
+                'quantity': Decimal('1.000'),
+                'unit_price': Decimal('100.00'),
+                'tax_rate': Decimal('20.00'),
+            },
+            {
+                'quantity': Decimal('1.000'),
+                'unit_price': Decimal('100.00'),
+                'tax_rate': Decimal('10.00'),
+            },
+        ]
+        result = calculate_order_totals(items, Decimal('20.00'))
+        self.assertEqual(result['subtotal'], Decimal('200.00'))
+        self.assertEqual(result['tax_total'], Decimal('27.00'))
+        self.assertEqual(result['total'], Decimal('207.00'))
+
     def test_discount_cannot_exceed_subtotal(self):
 
         data = self.get_valid_data()
