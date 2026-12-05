@@ -39,6 +39,9 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [x] Add client-side duplicate-SKU and non-negative price validation to product create/edit flows (backend remains authoritative).
 - [x] Use local calendar dates for generated sales and purchase order numbers and purchase-order date defaults.
 - [ ] Finish forms, validation, filters, pagination, empty states, and responsive behavior across all domain screens; current transfer/count forms include client validation and empty/history states.
+- [x] Integrate Document Center foundation into `integration/stockflow-v1`: isolated Document Service/database/private volume, company-scoped upload/list/download/archive APIs, gateway routing, React inbox, and document permission definitions.
+- [x] Port provider-neutral extraction records, mock extraction worker/outbox, and human-review API foundation; this is not production OCR/AI and does not create stock or financial transactions.
+- [ ] Validate Document Service Compose startup, migrations, permissions, upload/download/archive, extraction worker, frontend build, and browser workflow; CI is running for the integration commit.
 
 ## Phase 3 — Backend integration and security audit
 - [ ] Re-audit company isolation and RBAC on every exposed endpoint.
