@@ -121,6 +121,7 @@ class DocumentApiTests(TestCase):
 
 class DocumentExtractionFoundationTests(TestCase):
     def setUp(self):
+        self.factory = APIRequestFactory()
         self.document = Document.objects.create(
             company_id=10,
             document_type=Document.DocumentType.SUPPLIER_INVOICE,
