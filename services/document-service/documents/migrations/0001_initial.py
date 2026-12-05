@@ -1,5 +1,6 @@
 import uuid
 
+import documents.models
 from django.db import migrations, models
 
 
@@ -25,7 +26,7 @@ class Migration(migrations.Migration):
                     ("OTHER", "Other"),
                 ], max_length=40)),
                 ("original_filename", models.CharField(max_length=255)),
-                ("file", models.FileField(upload_to="documents.models.document_upload_path")),
+                ("file", models.FileField(upload_to=documents.models.document_upload_path)),
                 ("detected_content_type", models.CharField(max_length=80)),
                 ("size_bytes", models.PositiveBigIntegerField()),
                 ("sha256", models.CharField(max_length=64)),
