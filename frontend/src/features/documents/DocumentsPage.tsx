@@ -92,7 +92,7 @@ export default function DocumentsPage() {
         .filter((field) => ["ACCEPTED", "CORRECTED"].includes(field.review_status))
         .map((field) => [field.field_key, field.review_status === "CORRECTED" ? field.reviewed_value : field.value]));
       const invoiceDate = String(reviewed.invoice_date ?? "");
-      const dateMatch = invoiceDate.match(/^(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})$/);
+      const dateMatch = invoiceDate.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
       const normalizedDate = dateMatch
         ? `${dateMatch[3]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[1].padStart(2, "0")}`
         : invoiceDate;
