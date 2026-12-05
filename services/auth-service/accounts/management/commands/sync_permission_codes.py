@@ -28,6 +28,8 @@ PERMISSIONS = {
     "RETURN_PURCHASES": "Create supplier return requests.",
     "APPROVE_PURCHASE_RETURNS": "Approve supplier returns and deduct returned stock.",
     "VIEW_REPORTS": "View company-scoped dashboard and aggregated business reports.",
+    "VIEW_DOCUMENTS": "View company-scoped uploaded documents and download originals.",
+    "MANAGE_DOCUMENTS": "Upload and archive company-scoped business documents.",
     "VIEW_AUDIT_LOGS": "View company-scoped audit events.",
 }
 
