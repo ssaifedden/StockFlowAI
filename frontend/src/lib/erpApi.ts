@@ -106,6 +106,8 @@ export const erpApi = {
       approve: <T>(id: number) => api.post<T>(`/purchases/orders/${id}/approve/`).then((r) => r.data),
       cancel: <T>(id: number) => api.post<T>(`/purchases/orders/${id}/cancel/`).then((r) => r.data),
       receive: <T, B>(id: number, body: B) => api.post<T>(`/purchases/orders/${id}/receive/`, body).then((r) => r.data),
+      receipts: <T>(id: number) => api.get<T>(`/purchases/orders/${id}/receive/`).then((r) => r.data),
+      listReturns: <T>(id: number) => api.get<T>(`/purchases/orders/${id}/returns/`).then((r) => r.data),
       createReturn: <T, B>(id: number, body: B) => api.post<T>(`/purchases/orders/${id}/returns/`, body).then((r) => r.data),
       approveReturn: <T>(id: number, returnId: number) => api.post<T>(`/purchases/orders/${id}/returns/${returnId}/approve/`).then((r) => r.data),
       cancelReturn: <T>(id: number, returnId: number) => api.post<T>(`/purchases/orders/${id}/returns/${returnId}/cancel/`).then((r) => r.data),
