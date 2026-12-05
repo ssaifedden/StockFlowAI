@@ -73,7 +73,7 @@ def _page_chrome(canvas, document):
     canvas.restoreState()
 
 
-def render_invoice_pdf(invoice, company=None):
+def render_invoice_pdf(invoice, company=None, customer=None):
     """Render an issued invoice as a polished A4 French/Moroccan PDF."""
     buffer = BytesIO()
     document = SimpleDocTemplate(
@@ -207,10 +207,18 @@ def render_invoice_pdf(invoice, company=None):
         seller_lines.append(Paragraph("  •  ".join(identifiers), styles["small"]))
 
     customer_lines = [
-        Paragraph("FACTURÉ À", styles["section"]),
+        Paragraph("CLIENT", styles["section"]),
         Paragraph(f"<b>{_text(invoice.customer_name)}</b>", styles["body"]),
-        Paragraph(_text(invoice.customer_email), styles["small"]),
     ]
+    customer_address = getattr(customer, "address", None)
+    customer_phone = getattr(customer, "phone", None)
+    customer_email = invoice.customer_email or getattr(customer, "email", None)
+    customer_ice = getattr(customer, "ice", None)
+    for value in (customer_address, customer_phone, customer_email):
+        if value:
+            customer_lines.append(Paragraph(_text(value), styles["small"]))
+    if customer_ice:
+        customer_lines.append(Paragraph(f"ICE : {_text(customer_ice)}", styles["small"]))
     parties = Table([[seller_lines, customer_lines]], colWidths=[87 * mm, 87 * mm])
     parties.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#F7FAFC")),
