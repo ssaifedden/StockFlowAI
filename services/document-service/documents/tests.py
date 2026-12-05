@@ -369,3 +369,49 @@ class MockExtractionProviderContractTests(SimpleTestCase):
         self.assertEqual(values["currency"].value, "MAD")
         self.assertEqual(values["total_amount"].confidence, Decimal("0.8765"))
         self.assertTrue(values["total_amount"].evidence)
+
+
+@override_settings(MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-internal-document-tests", SERVICE_SHARED_SECRET="internal-test-secret")
+class InternalDocumentSnapshotTests(TestCase):
+    def setUp(self):
+        self.document = Document.objects.create(
+            company_id=10,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="verified-invoice.pdf",
+            file=SimpleUploadedFile("verified-invoice.pdf", b"%PDF-1.4"),
+            detected_content_type="application/pdf",
+            size_bytes=8,
+            sha256="d" * 64,
+            uploaded_by=7,
+            status=Document.Status.VERIFIED,
+        )
+
+    def test_internal_snapshot_requires_shared_secret(self):
+        from .views import InternalDocumentSnapshotView
+        factory = APIRequestFactory()
+        request = factory.get("/internal/snapshot/?company_id=10")
+        response = InternalDocumentSnapshotView.as_view()(request, document_id=self.document.pk)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_internal_snapshot_is_company_scoped_and_returns_verification_state(self):
+        from .views import InternalDocumentSnapshotView
+        factory = APIRequestFactory()
+        request = factory.get(
+            "/internal/snapshot/?company_id=10",
+            HTTP_X_SERVICE_TOKEN="internal-test-secret",
+        )
+        response = InternalDocumentSnapshotView.as_view()(request, document_id=self.document.pk)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["company_id"], 10)
+        self.assertEqual(response.data["document_type"], "SUPPLIER_INVOICE")
+        self.assertEqual(response.data["status"], "VERIFIED")
+
+    def test_internal_snapshot_does_not_leak_other_company_documents(self):
+        from .views import InternalDocumentSnapshotView
+        factory = APIRequestFactory()
+        request = factory.get(
+            "/internal/snapshot/?company_id=999",
+            HTTP_X_SERVICE_TOKEN="internal-test-secret",
+        )
+        response = InternalDocumentSnapshotView.as_view()(request, document_id=self.document.pk)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
