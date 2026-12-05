@@ -120,6 +120,10 @@ export const erpApi = {
     upload: <T>(body: FormData) => api.post<T>("/documents/", body, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data),
     archive: <T>(id: string) => api.post<T>(`/documents/${id}/archive/`).then((r) => r.data),
     download: (id: string) => api.get<Blob>(`/documents/${id}/download/`, { responseType: "blob" }).then((r) => r.data),
+    process: <T>(id: string) => api.post<T>(`/documents/${id}/process/`).then((r) => r.data),
+    latestExtraction: <T>(id: string) => api.get<T>(`/documents/${id}/extractions/latest/`).then((r) => r.data),
+    reviewField: <T>(documentId: string, extractionId: string, fieldId: string, body: { review_status: "ACCEPTED" | "CORRECTED" | "REJECTED"; reviewed_value?: unknown }) =>
+      api.post<T>(`/documents/${documentId}/extractions/${extractionId}/fields/${fieldId}/review/`, body).then((r) => r.data),
   },
 
   reports: {
