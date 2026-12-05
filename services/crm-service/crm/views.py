@@ -25,7 +25,7 @@ class SupplierListCreateAPIView(CRMAccessMixin,generics.ListCreateAPIView):
     resource="supplier"
     serializer_class=SupplierSerializer
     filter_backends=[filters.SearchFilter]
-    search_fields=["name","email","phone"]
+    search_fields=["name","email","phone","ice"]
     def get_queryset(self): return Supplier.objects.filter(company_id=self.request.user.company_id,is_active=True)
     def perform_create(self,serializer): serializer.save(company_id=self.request.user.company_id)
 class CustomerDetailAPIView(CRMAccessMixin,generics.RetrieveUpdateDestroyAPIView):
