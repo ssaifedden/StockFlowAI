@@ -21,6 +21,16 @@ The Document Service is the tenant-scoped private inbox for source business docu
 
 Supported initial types: supplier invoice, expense receipt, delivery note, customer purchase order, customer invoice, credit note, bank statement, other.
 
+## Permission setup
+
+After the Auth Service database has been migrated, register the permission definitions:
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.microservices.yml exec auth-service python manage.py sync_permission_codes
+```
+
+This command defines `VIEW_DOCUMENTS` and `MANAGE_DOCUMENTS`; it does not grant them automatically. Assign the required codes to the appropriate company roles through the reviewed role-permission administration process.
+
 ## Important boundary
 
 This is the capture-and-archive milestone only. OCR, AI extraction, confidence scores, field review, supplier/product matching, and conversion to bills or receipts are **not implemented**. Uploaded documents remain unprocessed until the OCR provider evaluation and asynchronous processing stages are approved. No business transaction is created from an upload.
