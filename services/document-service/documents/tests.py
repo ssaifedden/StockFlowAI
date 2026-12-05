@@ -246,6 +246,14 @@ class DocumentExtractionFoundationTests(TestCase):
         extraction = enqueue_document_extraction(
             document_id=self.document.pk, company_id=10, requested_by=7
         )
+        from .management.commands.run_document_extraction_worker import handle_extraction_message
+        handle_extraction_message({
+            "extraction_id": str(extraction.id),
+            "document_id": str(self.document.id),
+            "company_id": 10,
+            "version": extraction.version,
+        })
+        extraction.refresh_from_db()
         field = ExtractedField.objects.create(
             extraction=extraction,
             field_key="supplier_ice",
@@ -287,11 +295,21 @@ class DocumentExtractionFoundationTests(TestCase):
         extraction = enqueue_document_extraction(
             document_id=self.document.pk, company_id=10, requested_by=7
         )
+        from .management.commands.run_document_extraction_worker import handle_extraction_message
+        handle_extraction_message({
+            "extraction_id": str(extraction.id),
+            "document_id": str(self.document.id),
+            "company_id": 10,
+            "version": extraction.version,
+        })
         field = ExtractedField.objects.create(
             extraction=extraction, field_key="invoice_number", value="INV-1"
         )
         request = self.factory.post("/review/", {"review_status": "CORRECTED"}, format="json")
-        force_authenticate(request, user=self.user)
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 7, "company_id": 10, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS", "VIEW_DOCUMENTS"}),
+        })())
         response = ExtractedFieldReviewView.as_view()(
             request,
             document_id=self.document.pk,
