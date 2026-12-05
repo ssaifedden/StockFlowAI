@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feat/microservices-migration-foundation
+      - feat/document-center-foundation
   pull_request:
     branches:
       - feat/frontend-workflow-polish
+      - feat/microservices-migration-foundation
   workflow_dispatch:
 
 permissions:
@@ -36,6 +38,8 @@ jobs:
       PURCHASES_DJANGO_SECRET_KEY: ci-purchases-django-secret-key
       REPORTING_DB_PASSWORD: ci-reporting-db-password
       REPORTING_DJANGO_SECRET_KEY: ci-reporting-django-secret-key
+      DOCUMENTS_DB_PASSWORD: ci-documents-db-password
+      DOCUMENTS_DJANGO_SECRET_KEY: ci-documents-django-secret-key
       RABBITMQ_USER: stockflow
       RABBITMQ_PASSWORD: ci-rabbitmq-password
       GATEWAY_PORT: "8080"
@@ -55,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting; do
+          for service in auth catalog crm inventory sales purchases reporting documents; do
             echo "=== $service: Python compilation ==="
             "${compose[@]}" run --rm --no-deps "${service}-service" python -m compileall -q /app
           done
@@ -68,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting; do
+          for service in auth catalog crm inventory sales purchases reporting documents; do
             echo "=== $service: system check ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py check
             echo "=== $service: migration drift ==="
@@ -82,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting; do
+          for service in auth catalog crm inventory sales purchases reporting documents; do
             echo "=== $service: tests ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
           done
@@ -110,7 +114,8 @@ jobs:
             /api/inventory/warehouses/ \
             /api/sales/orders/ \
             /api/purchases/orders/ \
-            /api/reports/sales/overview/; do
+            /api/reports/sales/overview/ \\
+            /api/documents/; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
             if [[ "${code}" != "401" && "${code}" != "403" ]]; then
               echo "Expected unauthenticated 401/403 for ${path}, got ${code}" >&2
