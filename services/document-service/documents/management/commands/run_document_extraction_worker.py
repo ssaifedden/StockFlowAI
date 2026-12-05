@@ -8,7 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from documents.extraction_providers import MockExtractionProvider
+from documents.extraction_providers import get_extraction_provider
 from documents.models import Document, DocumentExtraction, ExtractedField
 from documents.outbox import QUEUE_NAME
 
@@ -56,7 +56,7 @@ def handle_extraction_message(payload):
         document.save(update_fields=("status", "updated_at"))
 
         try:
-            output = MockExtractionProvider().extract(
+            output = get_extraction_provider().extract(
                 file_path=document.file.path,
                 content_type=document.detected_content_type,
             )
