@@ -80,6 +80,7 @@ class TesseractOCRProvider:
 
     def extract(self, *, file_path: str, content_type: str) -> ExtractionOutput:
         import pytesseract
+        from statistics import mean
         from django.conf import settings
         from PIL import Image
         from pdf2image import convert_from_path, pdfinfo_from_path
