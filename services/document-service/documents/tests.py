@@ -117,3 +117,70 @@ class DocumentApiTests(TestCase):
         force_authenticate(request, user=user)
         response = DocumentListCreateView.as_view()(request)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class DocumentExtractionFoundationTests(TestCase):
+    def setUp(self):
+        self.document = Document.objects.create(
+            company_id=10,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="supplier-invoice.pdf",
+            file=SimpleUploadedFile("supplier-invoice.pdf", b"%PDF-1.4\nsource"),
+            detected_content_type="application/pdf",
+            size_bytes=16,
+            sha256="c" * 64,
+            uploaded_by=7,
+        )
+
+    def test_enqueue_creates_version_and_outbox_atomically(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import DocumentExtraction, DocumentOutboxEvent
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk,
+            company_id=10,
+            requested_by=7,
+        )
+
+        self.document.refresh_from_db()
+        self.assertEqual(extraction.version, 1)
+        self.assertEqual(extraction.status, DocumentExtraction.Status.QUEUED)
+        self.assertEqual(self.document.status, Document.Status.QUEUED)
+        event = DocumentOutboxEvent.objects.get(aggregate_id=extraction.id)
+        self.assertEqual(event.status, DocumentOutboxEvent.Status.PENDING)
+        self.assertEqual(event.payload["company_id"], 10)
+
+    def test_enqueue_is_company_scoped(self):
+        from django.core.exceptions import ObjectDoesNotExist
+        from .extraction_services import enqueue_document_extraction
+
+        with self.assertRaises(ObjectDoesNotExist):
+            enqueue_document_extraction(
+                document_id=self.document.pk,
+                company_id=999,
+                requested_by=7,
+            )
+
+    def test_each_request_increments_extraction_version(self):
+        from .extraction_services import enqueue_document_extraction
+
+        first = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        second = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        self.assertEqual((first.version, second.version), (1, 2))
+
+
+class MockExtractionProviderContractTests(SimpleTestCase):
+    def test_mock_provider_returns_empty_proposal_without_side_effects(self):
+        from .extraction_providers import MockExtractionProvider, ExtractionOutput
+
+        result = MockExtractionProvider().extract(
+            file_path="/tmp/source.pdf",
+            content_type="application/pdf",
+        )
+        self.assertIsInstance(result, ExtractionOutput)
+        self.assertEqual(result.provider_version, "mock-1")
+        self.assertEqual(result.fields, ())
