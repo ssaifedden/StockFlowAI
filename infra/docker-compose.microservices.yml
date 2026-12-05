@@ -373,7 +373,6 @@ services:
       AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
     depends_on:
       reporting-service: {condition: service_healthy}
-      documents-service: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
     command: python manage.py consume_events
     restart: unless-stopped
@@ -544,6 +543,7 @@ services:
       sales-service: {condition: service_healthy}
       purchases-service: {condition: service_healthy}
       reporting-service: {condition: service_healthy}
+      documents-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
