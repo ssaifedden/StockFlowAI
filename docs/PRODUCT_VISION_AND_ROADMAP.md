@@ -55,25 +55,25 @@ These are product observations from official product/documentation pages, not a 
 - Sales supports orders, confirmation/cancellation workflow, invoices, invoice PDFs, payment recording, partial payments, and invoice voiding.
 - Purchases supports purchase orders, submit/approve/cancel, goods receipts, and supplier-return backend workflows.
 - Reporting includes dashboard/report APIs and Excel exports.
-- The frontend has workspace navigation and pages for products, inventory, warehouses, contacts, sales, invoices/payments, purchases, and reports.
+- The frontend has workspace navigation and pages for products, inventory, stock operations (transfers/counts), warehouses, contacts, sales, invoices/payments, purchases, supplier returns, reports, and the Document Center.
 - Frontend settings currently cover basic language/region preferences; theme controls are not connected.
 
 ### Important incomplete areas
 
-- Inventory transfer and stock-count APIs/models exist, but dedicated user-facing workflows are not yet exposed as complete frontend pages.
-- Supplier returns have backend workflows; the user-facing return process still needs completion.
+- Inventory transfer and stock-count pages are now present; end-to-end workflow validation and operational edge-case review remain outstanding.
+- Supplier returns have backend workflows and an operator-facing frontend page; end-to-end workflow validation remains outstanding.
 - Customer sales returns, customer refunds, and credit-note workflows are not present as complete Sales service workflows in the reviewed API surface.
 - Finance is not yet a full accounting subsystem: invoices/payments do not equal a general ledger, double-entry accounting, bank reconciliation, or complete financial statements.
 - CRM is currently closer to customer/supplier directories than a full lead and opportunity management system.
 - The barcode field exists, but a complete camera/scanner workflow is not implemented.
-- No complete document inbox/OCR/document-extraction workflow is present in the reviewed repository.
+- A Document Center foundation is now integrated: private company-scoped upload/list/download/archive, a React inbox, extraction-attempt/outbox records, a mock provider worker, and human field-review APIs. Production OCR/provider integration, malware scanning, supplier/product matching, and transaction creation remain unimplemented.
 - AI is currently documented as a roadmap; a runnable AI microservice and production AI features are not present in this snapshot.
 - SaaS commercial capabilities such as subscription plans, trials, billing, usage limits, and self-service organization onboarding need dedicated implementation and verification.
 - Production readiness still requires end-to-end validation, data reconciliation, operational backup/restore evidence, security review, and deployment controls.
 
 ### Validation note
 
-At the reviewed repository head, GitHub Actions showed successful Django backend tests, frontend checks, and microservices validation workflows. This is useful CI evidence, but it does not prove that every browser workflow, external integration, production deployment, backup, or restore has been validated.
+The Document Center integration is not yet fully validated. The latest observed frontend CI run failed on an unrelated unused variable in StockOperationsPage; that variable has since been removed, but a fresh green run for the updated head has not been confirmed. The microservices validation run was cancelled while subsequent integration commits were being made. Local Docker/browser validation is still required.
 
 ## 4. Product capability map
 
@@ -93,7 +93,7 @@ Use the following status labels when planning work:
 | CRM | Basic customer/supplier directory | Leads, pipeline, activities, tasks, follow-ups, interaction history, segments |
 | Finance | Partial invoicing/payment capabilities | Double-entry ledger, accounts, expenses, bills, cash/bank, reconciliation, receivable/payable ageing and statements |
 | Reporting | Existing event-based reports and exports | Profitability, COGS, stock valuation, cash flow, ageing, saved reports and scheduled reports |
-| Document center | Planned | Upload inbox, scanning, OCR, field extraction, matching, review, archival and audit |
+| Document center | Partial foundation | Production OCR, supplier/product matching, reviewed draft transaction creation, retention and malware scanning |
 | AI | Planned | Explainable stock/sales forecasts, suggested replenishment, grounded read-only assistant and anomaly review |
 | SaaS operations | Partial technical tenant foundation | Self-service signup, plans, trial, billing, usage limits, tenant lifecycle and admin console |
 | Integrations | Foundation needed | API keys, webhooks, accounting/e-commerce/shipping/payment integrations |
