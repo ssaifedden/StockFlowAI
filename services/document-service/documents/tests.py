@@ -173,6 +173,24 @@ class DocumentExtractionFoundationTests(TestCase):
         self.assertEqual((first.version, second.version), (1, 2))
 
 
+    def test_process_endpoint_queues_company_document(self):
+        from .views import DocumentProcessView
+        from .models import DocumentOutboxEvent
+
+        request = self.factory.post(f"/api/documents/{self.document.pk}/process/")
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 7,
+            "company_id": 10,
+            "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS"}),
+        })())
+        response = DocumentProcessView.as_view()(request, document_id=self.document.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.data["version"], 1)
+        self.assertEqual(DocumentOutboxEvent.objects.count(), 1)
+
+
 class MockExtractionProviderContractTests(SimpleTestCase):
     def test_mock_provider_returns_empty_proposal_without_side_effects(self):
         from .extraction_providers import MockExtractionProvider, ExtractionOutput
