@@ -20,6 +20,11 @@ class ProductSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Selling price cannot be negative.")
         return value
 
+    def validate_tax_rate(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError("Tax rate must be between 0 and 100.")
+        return value
+
     def validate_sku(self, value):
         company_id = self.context["request"].user.company_id
         qs = Product.objects.filter(company_id=company_id, sku=value)
@@ -39,5 +44,5 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ["id", "category", "category_name", "name", "sku", "barcode", "description", "purchase_price", "selling_price", "unit", "is_active", "created_at", "updated_at"]
+        fields = ["id", "category", "category_name", "name", "sku", "barcode", "description", "purchase_price", "tax_rate", "selling_price", "unit", "is_active", "created_at", "updated_at"]
         read_only_fields = ["id", "category_name", "created_at", "updated_at"]
