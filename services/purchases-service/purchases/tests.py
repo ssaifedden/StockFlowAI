@@ -1,0 +1,203 @@
+from django.test import SimpleTestCase
+from rest_framework.test import APIClient
+
+
+class ServiceHealthTests(SimpleTestCase):
+    def test_health_endpoint_is_public_and_identifies_service(self):
+        response = APIClient().get("/health/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["service"], "purchases-service")
+        self.assertEqual(response.data["status"], "ok")
+
+
+from datetime import date, timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.test import TestCase
+from django.utils import timezone
+from eventing.models import OutboxEvent, SagaExecution
+from purchases.models import (
+    GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem,
+    SupplierReturn, SupplierReturnItem,
+)
+from purchases.sagas import create_purchase_saga, execute_purchase_saga
+
+
+class PurchaseSagaTests(TestCase):
+    def setUp(self):
+        self.order = PurchaseOrder.objects.create(
+            company_id=7, supplier_id=91, order_number="PO-SAGA-1",
+            status=PurchaseOrder.Status.APPROVED, order_date=date(2026, 12, 4),
+        )
+        self.line = PurchaseOrderItem.objects.create(
+            order=self.order, product_id=501, product_name="Widget",
+            sku="W-501", quantity=Decimal("10.000"),
+            unit_cost=Decimal("4.00"), subtotal=Decimal("40.00"),
+        )
+
+    @patch("purchases.sagas.inventory_stock_many", return_value={"operation_id": "op-1"})
+    def test_goods_receipt_saga_posts_inventory_then_completes_receipt(self, inventory_call):
+        receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="receipt-1", request_hash="a" * 64,
+            status=GoodsReceipt.Status.PENDING_INVENTORY, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=receipt, purchase_order_item_id=self.line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("3.000"),
+        )
+        key = "goods-receipt-7-" + "b" * 64
+        create_purchase_saga(
+            saga_type="purchases.goods_receipt", aggregate_type="GoodsReceipt",
+            aggregate_id=receipt.pk, company_id=7, idempotency_key=key,
+            payload={"receipt_id": receipt.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "inv-receipt-1", "order_number": self.order.order_number,
+                     "request_hash": "a" * 64},
+        )
+
+        saga = execute_purchase_saga(key)
+
+        receipt.refresh_from_db()
+        self.line.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(saga.status, SagaExecution.Status.COMPLETED)
+        self.assertEqual(receipt.status, GoodsReceipt.Status.COMPLETED)
+        self.assertEqual(self.line.received_quantity, Decimal("3.000"))
+        self.assertEqual(self.order.status, PurchaseOrder.Status.PARTIALLY_RECEIVED)
+        inventory_call.assert_called_once()
+        self.assertTrue(OutboxEvent.objects.filter(event_type="purchases.goods_receipt.completed").exists())
+
+    @patch("purchases.sagas.inventory_stock_many", return_value={"operation_id": "op-2"})
+    def test_supplier_return_saga_posts_stock_out_and_completes(self, inventory_call):
+        supplier_return = SupplierReturn.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            return_number="SR-1", reason="Damaged",
+            idempotency_key="return-1", request_hash="c" * 64,
+            status=SupplierReturn.Status.PENDING_INVENTORY,
+            created_by=22, approved_by=22,
+        )
+        SupplierReturnItem.objects.create(
+            supplier_return=supplier_return, goods_receipt_item_id=9001,
+            product_id=501, product_name="Widget", quantity=Decimal("2.000"),
+        )
+        key = "supplier-return-7-" + "d" * 64
+        create_purchase_saga(
+            saga_type="purchases.supplier_return", aggregate_type="SupplierReturn",
+            aggregate_id=supplier_return.pk, company_id=7, idempotency_key=key,
+            payload={"return_id": supplier_return.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "inv-return-1", "return_number": "SR-1",
+                     "reason": "Damaged", "request_hash": "c" * 64},
+        )
+
+        saga = execute_purchase_saga(key)
+
+        supplier_return.refresh_from_db()
+        self.assertEqual(saga.status, SagaExecution.Status.COMPLETED)
+        self.assertEqual(supplier_return.status, SupplierReturn.Status.COMPLETED)
+        self.assertEqual(inventory_call.call_args.kwargs["direction"], "OUT")
+        self.assertTrue(OutboxEvent.objects.filter(event_type="purchases.supplier_return.completed").exists())
+
+    @patch("purchases.sagas.inventory_stock_many", side_effect=RuntimeError("inventory offline"))
+    def test_inventory_failure_is_durable_and_retryable(self, inventory_call):
+        receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="receipt-fail", request_hash="e" * 64,
+            status=GoodsReceipt.Status.PENDING_INVENTORY, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=receipt, purchase_order_item_id=self.line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("1.000"),
+        )
+        key = "goods-receipt-7-" + "f" * 64
+        create_purchase_saga(
+            saga_type="purchases.goods_receipt", aggregate_type="GoodsReceipt",
+            aggregate_id=receipt.pk, company_id=7, idempotency_key=key,
+            payload={"receipt_id": receipt.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "inv-receipt-fail", "order_number": self.order.order_number,
+                     "request_hash": "e" * 64},
+        )
+
+        saga = execute_purchase_saga(key)
+
+        receipt.refresh_from_db()
+        self.assertEqual(saga.status, SagaExecution.Status.RETRY)
+        self.assertEqual(receipt.status, GoodsReceipt.Status.PENDING_INVENTORY)
+        self.assertIn("inventory offline", saga.last_error)
+        inventory_call.assert_called_once()
+
+
+    @patch("purchases.sagas.inventory_stock_many")
+    def test_retry_backoff_is_enforced_even_when_saga_is_called_directly(self, inventory_call):
+        receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="receipt-backoff", request_hash="1" * 64,
+            status=GoodsReceipt.Status.PENDING_INVENTORY, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=receipt, purchase_order_item_id=self.line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("1.000"),
+        )
+        key = "goods-receipt-7-" + "2" * 64
+        saga = create_purchase_saga(
+            saga_type="purchases.goods_receipt", aggregate_type="GoodsReceipt",
+            aggregate_id=receipt.pk, company_id=7, idempotency_key=key,
+            payload={"receipt_id": receipt.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "inv-receipt-backoff",
+                     "request_hash": "1" * 64},
+        )
+        saga.next_attempt_at = timezone.now() + timedelta(hours=1)
+        saga.save(update_fields=["next_attempt_at"])
+
+        result = execute_purchase_saga(key)
+
+        self.assertEqual(result.status, SagaExecution.Status.PENDING)
+        self.assertEqual(result.attempts, 0)
+        inventory_call.assert_not_called()
+
+    def test_retry_after_inventory_success_reuses_same_idempotency_key(self):
+        receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="receipt-finalize-retry", request_hash="3" * 64,
+            status=GoodsReceipt.Status.PENDING_INVENTORY, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=receipt, purchase_order_item_id=self.line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("2.000"),
+        )
+        key = "goods-receipt-7-" + "4" * 64
+        create_purchase_saga(
+            saga_type="purchases.goods_receipt", aggregate_type="GoodsReceipt",
+            aggregate_id=receipt.pk, company_id=7, idempotency_key=key,
+            payload={"receipt_id": receipt.pk, "company_id": 7, "user_id": 22,
+                     "inventory_key": "stable-inventory-idempotency-key",
+                     "request_hash": "3" * 64},
+        )
+
+        with patch("purchases.sagas.inventory_stock_many", return_value={"operation_id": "op-stable"}) as first_call:
+            with patch("purchases.sagas._complete_saga", side_effect=RuntimeError("local finalization failed")):
+                failed = execute_purchase_saga(key)
+
+        receipt.refresh_from_db()
+        self.assertEqual(failed.status, SagaExecution.Status.RETRY)
+        self.assertEqual(receipt.status, GoodsReceipt.Status.PENDING_INVENTORY)
+        first_call.assert_called_once()
+        self.assertEqual(
+            first_call.call_args.kwargs["idempotency_key"],
+            "stable-inventory-idempotency-key",
+        )
+
+        failed.next_attempt_at = None
+        failed.save(update_fields=["next_attempt_at"])
+        with patch("purchases.sagas.inventory_stock_many", return_value={"operation_id": "op-stable"}) as retry_call:
+            completed = execute_purchase_saga(key)
+
+        receipt.refresh_from_db()
+        self.assertEqual(completed.status, SagaExecution.Status.COMPLETED)
+        self.assertEqual(receipt.status, GoodsReceipt.Status.COMPLETED)
+        retry_call.assert_called_once()
+        self.assertEqual(
+            retry_call.call_args.kwargs["idempotency_key"],
+            "stable-inventory-idempotency-key",
+        )

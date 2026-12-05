@@ -1,0 +1,57 @@
+name: Frontend checks
+
+on:
+  pull_request:
+    branches:
+      - feat/frontend-foundation
+      - feat/frontend-catalog-integration
+      - feat/frontend-inventory-integration
+      - feat/frontend-crm-integration
+      - feat/frontend-sales-integration
+      - feat/frontend-purchases-integration
+      - feat/frontend-live-dashboard-v2
+      - feat/frontend-sales-order-details
+      - feat/frontend-workflow-polish
+      - feat/sales-inventory-integration
+      - main
+  push:
+    branches:
+      - feat/frontend-catalog-integration
+      - feat/frontend-inventory-integration
+      - feat/frontend-crm-integration
+      - feat/frontend-sales-integration
+      - feat/frontend-purchases-integration
+      - feat/frontend-live-dashboard-v2
+      - feat/frontend-sales-order-details
+      - feat/frontend-workflow-polish
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Production build
+        run: npm run build

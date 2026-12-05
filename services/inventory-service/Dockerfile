@@ -1,0 +1,9 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY services/inventory-service/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY services/inventory-service/ /app/
+COPY services/eventing/ /app/eventing/
+EXPOSE 8000
+CMD ["gunicorn","inventory_service.wsgi:application","--bind","0.0.0.0:8000","--workers","3","--timeout","60"]

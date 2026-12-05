@@ -16,7 +16,7 @@ class CategoryListCreateView(generics.ListCreateAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -43,7 +43,7 @@ class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -86,7 +86,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -113,7 +113,7 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         self.required_permission = (
             'VIEW_PRODUCTS'
-            if self.request.method == 'GET'
+            if self.request.method in ('GET', 'HEAD', 'OPTIONS')
             else 'MANAGE_PRODUCTS'
         )
 
@@ -126,3 +126,10 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Product.objects.filter(
             company_id=self.request.user.company_id
         ).select_related('category')
+
+    def perform_destroy(self, instance):
+        # Inventory and Sales keep scalar product IDs across separate
+        # databases, so preserve this row for historical references and
+        # possible cancellation reversals.
+        instance.is_active = False
+        instance.save(using='catalog', update_fields=['is_active', 'updated_at'])

@@ -27,3 +27,14 @@ staticfiles/
 # OS
 .DS_Store
 Thumbs.db
+
+# Node.js / Frontend
+node_modules/
+frontend/dist/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local-only generated test credentials (never commit)
+test-users-credentials.txt

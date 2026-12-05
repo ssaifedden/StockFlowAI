@@ -1,0 +1,29 @@
+from django.urls import path
+
+from reporting.exports import (
+    InventoryExcelExportView,
+    PurchasesExcelExportView,
+    SalesExcelExportView,
+)
+from reporting.views import (
+    DashboardView,
+    HealthView,
+    InventorySummaryView,
+    PurchasesSummaryView,
+    SalesOverviewView,
+    SalesTrendView,
+    TopProductsView,
+)
+
+urlpatterns = [
+    path("health/", HealthView.as_view()),
+    path("api/reports/dashboard/", DashboardView.as_view()),
+    path("api/reports/sales/overview/", SalesOverviewView.as_view()),
+    path("api/reports/sales/trends/", SalesTrendView.as_view()),
+    path("api/reports/sales/top-products/", TopProductsView.as_view()),
+    path("api/reports/inventory/summary/", InventorySummaryView.as_view()),
+    path("api/reports/purchases/summary/", PurchasesSummaryView.as_view()),
+    path("api/reports/exports/sales.xlsx", SalesExcelExportView.as_view()),
+    path("api/reports/exports/inventory.xlsx", InventoryExcelExportView.as_view()),
+    path("api/reports/exports/purchases.xlsx", PurchasesExcelExportView.as_view()),
+]

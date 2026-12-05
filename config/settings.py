@@ -31,8 +31,62 @@ if not SECRET_KEY:
     )
 
 DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() == 'true'
+DJANGO_ENV = os.getenv("DJANGO_ENV", "development").strip().lower()
+if DJANGO_ENV not in {"development", "test", "production"}:
+    raise ValueError("DJANGO_ENV must be development, test, or production.")
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        'DJANGO_ALLOWED_HOSTS',
+        'localhost,127.0.0.1'
+    ).split(',')
+    if host.strip()
+]
+
+# Explicitly opt in to HTTPS-only protections in production. Keep these
+# disabled for local HTTP development and enable them behind a correctly
+# configured TLS termination layer.
+SECURE_SSL_REDIRECT = os.getenv("DJANGO_SECURE_SSL_REDIRECT", "False").lower() == "true"
+SESSION_COOKIE_SECURE = os.getenv("DJANGO_SESSION_COOKIE_SECURE", "False").lower() == "true"
+CSRF_COOKIE_SECURE = os.getenv("DJANGO_CSRF_COOKIE_SECURE", "False").lower() == "true"
+SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", "False").lower() == "true"
+SECURE_HSTS_PRELOAD = os.getenv("DJANGO_SECURE_HSTS_PRELOAD", "False").lower() == "true"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+# Only enable this when the reverse proxy is trusted, strips incoming
+# X-Forwarded-Proto headers, and writes its own value.
+if os.getenv("DJANGO_TRUST_PROXY_SSL_HEADER", "False").lower() == "true":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+if DJANGO_ENV == "production":
+    production_errors = []
+    if DEBUG:
+        production_errors.append("DJANGO_DEBUG must be False.")
+    if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        production_errors.append("DJANGO_ALLOWED_HOSTS must contain explicit hostnames (no wildcard).")
+    if not SECURE_SSL_REDIRECT:
+        production_errors.append("DJANGO_SECURE_SSL_REDIRECT must be True.")
+    if not SESSION_COOKIE_SECURE:
+        production_errors.append("DJANGO_SESSION_COOKIE_SECURE must be True.")
+    if not CSRF_COOKIE_SECURE:
+        production_errors.append("DJANGO_CSRF_COOKIE_SECURE must be True.")
+    if SECURE_HSTS_SECONDS < 3600:
+        production_errors.append("DJANGO_SECURE_HSTS_SECONDS must be at least 3600 after HTTPS is configured.")
+    if len(SECRET_KEY) < 50 or SECRET_KEY == "replace-me":
+        production_errors.append("DJANGO_SECRET_KEY must be a unique, high-entropy secret of at least 50 characters.")
+    if production_errors:
+        raise ValueError(
+            "Unsafe production configuration: " + " ".join(production_errors)
+        )
 
 
 # =========================================================
@@ -49,6 +103,7 @@ INSTALLED_APPS = [
 
     # Third-party apps
     'rest_framework',
+    'drf_spectacular',
     'rest_framework.authtoken',
 
     # StockFlowAI apps
@@ -57,6 +112,10 @@ INSTALLED_APPS = [
     'inventory',
     'crm',
     'sales',
+    'purchases',
+    'reports',
+    'auditlog',
+    'healthcheck',
 ]
 
 
@@ -66,6 +125,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'auditlog.middleware.AuditLogMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -103,12 +163,15 @@ DB_HOST = os.getenv('DB_HOST', 'localhost')
 DB_PORT = os.getenv('DB_PORT', '5432')
 
 
-def get_database_config(database_name):
+def get_database_config(database_name, credential_suffix):
     return {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': os.getenv(database_name),
-        'USER': DB_USER,
-        'PASSWORD': DB_PASSWORD,
+        # Alias-specific credentials allow each service database to use a
+        # separate least-privilege PostgreSQL role. Shared credentials remain
+        # a development-only compatibility fallback.
+        'USER': os.getenv(f'DB_USER_{credential_suffix}', DB_USER),
+        'PASSWORD': os.getenv(f'DB_PASSWORD_{credential_suffix}', DB_PASSWORD),
         'HOST': DB_HOST,
         'PORT': DB_PORT,
         'TEST': {
@@ -119,23 +182,61 @@ def get_database_config(database_name):
 
 DATABASES = {
     # Authentication database
-    'default': get_database_config('DB_NAME_AUTH'),
+    'default': get_database_config('DB_NAME_AUTH', 'AUTH'),
 
     # Catalog service database
-    'catalog': get_database_config('DB_NAME_CATALOG'),
+    'catalog': get_database_config('DB_NAME_CATALOG', 'CATALOG'),
 
     # Inventory service database
-    'inventory': get_database_config('DB_NAME_INVENTORY'),
+    'inventory': get_database_config('DB_NAME_INVENTORY', 'INVENTORY'),
 
     # CRM service database
-    'crm': get_database_config('DB_NAME_CRM'),
+    'crm': get_database_config('DB_NAME_CRM', 'CRM'),
 
     # Sales service database
-    'sales': get_database_config('DB_NAME_SALES'),
+    'sales': get_database_config('DB_NAME_SALES', 'SALES'),
+
+    # Procurement service database
+    'purchases': get_database_config('DB_NAME_PURCHASES', 'PURCHASES'),
 }
 
 
 # Database Router
+# Production requires explicit per-database credentials. A shared DB_USER /
+# DB_PASSWORD remains supported for local development and tests only.
+if DJANGO_ENV == "production":
+    credential_suffixes = ("AUTH", "CATALOG", "INVENTORY", "CRM", "SALES", "PURCHASES")
+    missing_database_credentials = [
+        variable
+        for suffix in credential_suffixes
+        for variable in (f"DB_USER_{suffix}", f"DB_PASSWORD_{suffix}")
+        if not os.getenv(variable)
+    ]
+    if missing_database_credentials:
+        raise ValueError(
+            "Production requires alias-specific database credentials: "
+            + ", ".join(missing_database_credentials)
+        )
+    database_name_variables = (
+        "DB_NAME_AUTH", "DB_NAME_CATALOG", "DB_NAME_INVENTORY",
+        "DB_NAME_CRM", "DB_NAME_SALES", "DB_NAME_PURCHASES",
+    )
+    missing_database_names = [
+        variable for variable in database_name_variables if not os.getenv(variable)
+    ]
+    configured_database_names = [
+        os.getenv(variable) for variable in database_name_variables
+        if os.getenv(variable)
+    ]
+    if missing_database_names:
+        raise ValueError(
+            "Production requires all six database names: "
+            + ", ".join(missing_database_names)
+        )
+    if len(set(configured_database_names)) != len(database_name_variables):
+        raise ValueError("Each production database alias must use a distinct PostgreSQL database.")
+
+
 DATABASE_ROUTERS = [
     'config.db_routers.StockFlowRouter',
 ]
@@ -174,11 +275,22 @@ USE_I18N = True
 USE_TZ = True
 
 
+# Optional issuer details for Moroccan invoice PDFs. Core identity (name,
+# address, phone, email and ICE) is read from the company's default database.
+INVOICE_ISSUER_NAME = os.getenv("INVOICE_ISSUER_NAME", "")
+INVOICE_ISSUER_IF = os.getenv("INVOICE_ISSUER_IF", "")
+INVOICE_ISSUER_RC = os.getenv("INVOICE_ISSUER_RC", "")
+INVOICE_ISSUER_TP = os.getenv("INVOICE_ISSUER_TP", "")
+INVOICE_BANK_DETAILS = os.getenv("INVOICE_BANK_DETAILS", "")
+INVOICE_PAYMENT_TERMS = os.getenv("INVOICE_PAYMENT_TERMS", "")
+
+
 # =========================================================
 # STATIC FILES
 # =========================================================
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # =========================================================
@@ -204,11 +316,43 @@ AUTH_USER_MODEL = 'accounts.User'
 # =========================================================
 
 REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
+        'config.authentication.AuthServiceTokenAuthentication',
         'rest_framework.authentication.TokenAuthentication',
     ],
 
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ],
+
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '30/hour',
+        'user': '1000/hour',
+        'login': '5/minute',
+    },
 }
+
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "StockFlowAI API",
+    "DESCRIPTION": (
+        "Multi-company business management API for catalogue, inventory, "
+        "CRM, sales, procurement, reporting, and audit operations."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
+
+# Optional transitional bridge to the independently deployed Auth Service.
+# When configured, new tokens are introspected remotely and a local user/RBAC
+# projection is maintained for legacy business code. Old DRF tokens still fall
+# through to the legacy TokenAuthentication backend.
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "").rstrip("/")
+AUTH_SERVICE_SHARED_SECRET = os.getenv("AUTH_SERVICE_SHARED_SECRET", "")

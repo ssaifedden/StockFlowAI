@@ -1,0 +1,513 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-stockflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  auth-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME:-stockflow_auth}
+      POSTGRES_USER: ${AUTH_DB_USER:-stockflow_auth}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in the environment}
+    volumes: [auth-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${AUTH_DB_USER:-stockflow_auth} -d ${AUTH_DB_NAME:-stockflow_auth}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: ..
+      dockerfile: services/auth-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${AUTH_DJANGO_SECRET_KEY:?Set AUTH_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "auth-service,localhost,127.0.0.1"
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-stockflow_auth}
+      AUTH_DB_USER: ${AUTH_DB_USER:-stockflow_auth}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      AUTH_DB_HOST: auth-db
+      AUTH_DB_PORT: "5432"
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      LEGACY_AUTH_DB_NAME: ${LEGACY_AUTH_DB_NAME:-}
+      LEGACY_AUTH_DB_USER: ${LEGACY_AUTH_DB_USER:-}
+      LEGACY_AUTH_DB_PASSWORD: ${LEGACY_AUTH_DB_PASSWORD:-}
+      LEGACY_AUTH_DB_HOST: ${LEGACY_AUTH_DB_HOST:-host.docker.internal}
+      LEGACY_AUTH_DB_PORT: ${LEGACY_AUTH_DB_PORT:-5432}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8001:8000"]
+    depends_on:
+      auth-db: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  catalog-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${CATALOG_DB_NAME:-stockflow_catalog}
+      POSTGRES_USER: ${CATALOG_DB_USER:-stockflow_catalog}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+    volumes: [catalog-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${CATALOG_DB_USER:-stockflow_catalog} -d ${CATALOG_DB_NAME:-stockflow_catalog}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  catalog-service:
+    build:
+      context: ..
+      dockerfile: services/catalog-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${CATALOG_DJANGO_SECRET_KEY:?Set CATALOG_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "catalog-service,localhost,127.0.0.1"
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-stockflow_catalog}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-stockflow_catalog}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      CATALOG_DB_HOST: catalog-db
+      CATALOG_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      LEGACY_CATALOG_DB_NAME: ${LEGACY_CATALOG_DB_NAME:-}
+      LEGACY_CATALOG_DB_USER: ${LEGACY_CATALOG_DB_USER:-}
+      LEGACY_CATALOG_DB_PASSWORD: ${LEGACY_CATALOG_DB_PASSWORD:-}
+      LEGACY_CATALOG_DB_HOST: ${LEGACY_CATALOG_DB_HOST:-host.docker.internal}
+      LEGACY_CATALOG_DB_PORT: ${LEGACY_CATALOG_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      catalog-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn catalog_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+
+  crm-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${CRM_DB_NAME:-stockflow_crm}
+      POSTGRES_USER: ${CRM_DB_USER:-stockflow_crm}
+      POSTGRES_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD}
+    volumes: [crm-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${CRM_DB_USER:-stockflow_crm} -d ${CRM_DB_NAME:-stockflow_crm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  crm-service:
+    build:
+      context: ..
+      dockerfile: services/crm-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${CRM_DJANGO_SECRET_KEY:?Set CRM_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "crm-service,localhost,127.0.0.1"
+      CRM_DB_NAME: ${CRM_DB_NAME:-stockflow_crm}
+      CRM_DB_USER: ${CRM_DB_USER:-stockflow_crm}
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD}
+      CRM_DB_HOST: crm-db
+      CRM_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      LEGACY_CRM_DB_NAME: ${LEGACY_CRM_DB_NAME:-}
+      LEGACY_CRM_DB_USER: ${LEGACY_CRM_DB_USER:-}
+      LEGACY_CRM_DB_PASSWORD: ${LEGACY_CRM_DB_PASSWORD:-}
+      LEGACY_CRM_DB_HOST: ${LEGACY_CRM_DB_HOST:-host.docker.internal}
+      LEGACY_CRM_DB_PORT: ${LEGACY_CRM_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      crm-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn crm_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+
+  inventory-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${INVENTORY_DB_NAME:-stockflow_inventory}
+      POSTGRES_USER: ${INVENTORY_DB_USER:-stockflow_inventory}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+    volumes: [inventory-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${INVENTORY_DB_USER:-stockflow_inventory} -d ${INVENTORY_DB_NAME:-stockflow_inventory}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  inventory-service:
+    build:
+      context: ..
+      dockerfile: services/inventory-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${INVENTORY_DJANGO_SECRET_KEY:?Set INVENTORY_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "inventory-service,localhost,127.0.0.1"
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-stockflow_inventory}
+      INVENTORY_DB_USER: ${INVENTORY_DB_USER:-stockflow_inventory}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+      INVENTORY_DB_HOST: inventory-db
+      INVENTORY_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      CATALOG_INTERNAL_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      LEGACY_INVENTORY_DB_NAME: ${LEGACY_INVENTORY_DB_NAME:-}
+      LEGACY_INVENTORY_DB_USER: ${LEGACY_INVENTORY_DB_USER:-}
+      LEGACY_INVENTORY_DB_PASSWORD: ${LEGACY_INVENTORY_DB_PASSWORD:-}
+      LEGACY_INVENTORY_DB_HOST: ${LEGACY_INVENTORY_DB_HOST:-host.docker.internal}
+      LEGACY_INVENTORY_DB_PORT: ${LEGACY_INVENTORY_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      inventory-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn inventory_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+
+  sales-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${SALES_DB_NAME:-stockflow_sales}
+      POSTGRES_USER: ${SALES_DB_USER:-stockflow_sales}
+      POSTGRES_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
+    volumes: [sales-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${SALES_DB_USER:-stockflow_sales} -d ${SALES_DB_NAME:-stockflow_sales}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  sales-service:
+    build:
+      context: ..
+      dockerfile: services/sales-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${SALES_DJANGO_SECRET_KEY:?Set SALES_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "sales-service,localhost,127.0.0.1"
+      SALES_DB_NAME: ${SALES_DB_NAME:-stockflow_sales}
+      SALES_DB_USER: ${SALES_DB_USER:-stockflow_sales}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
+      SALES_DB_HOST: sales-db
+      SALES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      CRM_SERVICE_URL: http://crm-service:8000
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+      LEGACY_SALES_DB_NAME: ${LEGACY_SALES_DB_NAME:-}
+      LEGACY_SALES_DB_USER: ${LEGACY_SALES_DB_USER:-}
+      LEGACY_SALES_DB_PASSWORD: ${LEGACY_SALES_DB_PASSWORD:-}
+      LEGACY_SALES_DB_HOST: ${LEGACY_SALES_DB_HOST:-host.docker.internal}
+      LEGACY_SALES_DB_PORT: ${LEGACY_SALES_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      sales-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+      crm-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn sales_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+
+  purchases-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      POSTGRES_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      POSTGRES_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+    volumes: [purchases-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PURCHASES_DB_USER:-stockflow_purchases} -d ${PURCHASES_DB_NAME:-stockflow_purchases}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  purchases-service:
+    build:
+      context: ..
+      dockerfile: services/purchases-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${PURCHASES_DJANGO_SECRET_KEY:?Set PURCHASES_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "purchases-service,localhost,127.0.0.1"
+      PURCHASES_DB_NAME: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      PURCHASES_DB_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      PURCHASES_DB_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+      PURCHASES_DB_HOST: purchases-db
+      PURCHASES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      CRM_SERVICE_URL: http://crm-service:8000
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+      LEGACY_PURCHASES_DB_NAME: ${LEGACY_PURCHASES_DB_NAME:-}
+      LEGACY_PURCHASES_DB_USER: ${LEGACY_PURCHASES_DB_USER:-}
+      LEGACY_PURCHASES_DB_PASSWORD: ${LEGACY_PURCHASES_DB_PASSWORD:-}
+      LEGACY_PURCHASES_DB_HOST: ${LEGACY_PURCHASES_DB_HOST:-host.docker.internal}
+      LEGACY_PURCHASES_DB_PORT: ${LEGACY_PURCHASES_DB_PORT:-5432}
+    volumes: ["../scripts/demo:/app/demo:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      purchases-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+      crm-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn purchases_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+
+  reporting-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stockflow_reporting
+      POSTGRES_USER: stockflow_reporting
+      POSTGRES_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+    volumes: [reporting-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U stockflow_reporting -d stockflow_reporting"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  reporting-service:
+    build:
+      context: ..
+      dockerfile: services/reporting-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${REPORTING_DJANGO_SECRET_KEY:?Set REPORTING_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "reporting-service,localhost,127.0.0.1"
+      REPORTING_DB_NAME: stockflow_reporting
+      REPORTING_DB_USER: stockflow_reporting
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      REPORTING_DB_HOST: reporting-db
+      REPORTING_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+    volumes: ["../scripts/demo:/app/demo:ro"]
+    depends_on:
+      reporting-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn reporting_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  reporting-event-consumer:
+    build: {context: .., dockerfile: services/reporting-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${REPORTING_DJANGO_SECRET_KEY:?Set REPORTING_DJANGO_SECRET_KEY}
+      REPORTING_DB_NAME: stockflow_reporting
+      REPORTING_DB_USER: stockflow_reporting
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      REPORTING_DB_HOST: reporting-db
+      REPORTING_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+      EVENT_QUEUE: stockflow.reporting
+      EVENT_CONSUMER_NAME: reporting-projections-v1
+      EVENT_ROUTING_KEYS: "sales.#,purchases.#,inventory.#"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+    depends_on:
+      reporting-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py consume_events
+    restart: unless-stopped
+
+
+  reporting-archive-worker:
+    build: {context: .., dockerfile: services/reporting-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${REPORTING_DJANGO_SECRET_KEY:?Set REPORTING_DJANGO_SECRET_KEY}
+      REPORTING_DB_NAME: stockflow_reporting
+      REPORTING_DB_USER: stockflow_reporting
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?Set REPORTING_DB_PASSWORD}
+      REPORTING_DB_HOST: reporting-db
+      REPORTING_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    volumes:
+      - reporting-archive-data:/var/lib/stockflow/archive
+    depends_on:
+      reporting-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py archive_events --path /var/lib/stockflow/archive/events.jsonl
+    restart: unless-stopped
+
+  sales-outbox-worker:
+    build: {context: .., dockerfile: services/sales-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${SALES_DJANGO_SECRET_KEY:?Set SALES_DJANGO_SECRET_KEY}
+      SALES_DB_NAME: ${SALES_DB_NAME:-stockflow_sales}
+      SALES_DB_USER: ${SALES_DB_USER:-stockflow_sales}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
+      SALES_DB_HOST: sales-db
+      SALES_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      sales-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  sales-saga-reconciler:
+    build: {context: .., dockerfile: services/sales-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${SALES_DJANGO_SECRET_KEY:?Set SALES_DJANGO_SECRET_KEY}
+      SALES_DB_NAME: ${SALES_DB_NAME:-stockflow_sales}
+      SALES_DB_USER: ${SALES_DB_USER:-stockflow_sales}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Set SALES_DB_PASSWORD}
+      SALES_DB_HOST: sales-db
+      SALES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+    depends_on:
+      sales-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: python manage.py process_sales_sagas --loop --interval 15 --batch-size 100
+    restart: unless-stopped
+
+  purchases-saga-reconciler:
+    build: {context: .., dockerfile: services/purchases-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${PURCHASES_DJANGO_SECRET_KEY:?Set PURCHASES_DJANGO_SECRET_KEY}
+      PURCHASES_DB_NAME: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      PURCHASES_DB_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      PURCHASES_DB_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+      PURCHASES_DB_HOST: purchases-db
+      PURCHASES_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+    depends_on:
+      purchases-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+    command: python manage.py process_purchase_sagas --loop --interval 15 --batch-size 100
+    restart: unless-stopped
+
+  purchases-outbox-worker:
+    build: {context: .., dockerfile: services/purchases-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${PURCHASES_DJANGO_SECRET_KEY:?Set PURCHASES_DJANGO_SECRET_KEY}
+      PURCHASES_DB_NAME: ${PURCHASES_DB_NAME:-stockflow_purchases}
+      PURCHASES_DB_USER: ${PURCHASES_DB_USER:-stockflow_purchases}
+      PURCHASES_DB_PASSWORD: ${PURCHASES_DB_PASSWORD:?Set PURCHASES_DB_PASSWORD}
+      PURCHASES_DB_HOST: purchases-db
+      PURCHASES_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      purchases-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  inventory-outbox-worker:
+    build: {context: .., dockerfile: services/inventory-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${INVENTORY_DJANGO_SECRET_KEY:?Set INVENTORY_DJANGO_SECRET_KEY}
+      INVENTORY_DB_NAME: ${INVENTORY_DB_NAME:-stockflow_inventory}
+      INVENTORY_DB_USER: ${INVENTORY_DB_USER:-stockflow_inventory}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
+      INVENTORY_DB_HOST: inventory-db
+      INVENTORY_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      inventory-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: infra/gateway/Dockerfile
+    ports: ["${GATEWAY_PORT:-8080}:80"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+      crm-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+      sales-service: {condition: service_healthy}
+      purchases-service: {condition: service_healthy}
+      reporting-service: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  auth-db-data:
+  catalog-db-data:
+  crm-db-data:
+  inventory-db-data:
+  sales-db-data:
+  purchases-db-data:
+  reporting-db-data:
+  reporting-archive-data:

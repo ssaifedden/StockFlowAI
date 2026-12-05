@@ -1,0 +1,170 @@
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.db import transaction
+
+from rest_framework import serializers
+
+from .integrations import catalog_product, crm_supplier
+from .models import PurchaseOrder, PurchaseOrderItem
+
+
+class PurchaseOrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PurchaseOrderItem
+        fields = ["id", "product_id", "product_name", "sku", "quantity", "received_quantity", "unit_cost", "subtotal"]
+        read_only_fields = ["id", "product_name", "sku", "received_quantity", "subtotal"]
+
+    def validate_quantity(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Quantity must be greater than zero.")
+        return value
+
+    def validate_unit_cost(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Unit cost cannot be negative.")
+        return value
+
+
+class PurchaseOrderSerializer(serializers.ModelSerializer):
+    items = PurchaseOrderItemSerializer(many=True, required=False)
+
+    class Meta:
+        model = PurchaseOrder
+        fields = [
+            "id", "company_id", "supplier_id", "order_number", "status",
+            "order_date", "expected_delivery_date", "currency", "subtotal",
+            "discount", "total", "notes", "items", "created_by",
+            "approved_by", "approved_at", "created_at", "updated_at",
+        ]
+        read_only_fields = [
+            "id", "company_id", "status", "subtotal", "total", "created_by",
+            "approved_by", "approved_at", "created_at", "updated_at",
+        ]
+
+    def validate_discount(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Discount cannot be negative.")
+        return value
+
+    def validate_currency(self, value):
+        value = value.upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("Use a valid three-letter currency code.")
+        return value
+
+    def validate(self, attrs):
+        company_id = self.context.get("company_id")
+        supplier_id = attrs.get("supplier_id", getattr(self.instance, "supplier_id", None))
+        if company_id is None:
+            raise serializers.ValidationError({"detail": "Company context is required."})
+        if supplier_id is not None:
+            try:
+                crm_supplier(supplier_id,company_id,self.context.get("token"))
+            except Exception:
+                raise serializers.ValidationError({"supplier_id":"Supplier not found, inactive, or outside this company."})
+
+        order_date = attrs.get("order_date", getattr(self.instance, "order_date", None))
+        expected = attrs.get("expected_delivery_date", getattr(self.instance, "expected_delivery_date", None))
+        if order_date and expected and expected < order_date:
+            raise serializers.ValidationError({
+                "expected_delivery_date": "Expected delivery cannot be before the order date."
+            })
+
+        items = attrs.get("items")
+        if self.instance is None and not items:
+            raise serializers.ValidationError({"items": "At least one purchase item is required."})
+        if "items" in attrs and not items:
+            raise serializers.ValidationError({"items": "A purchase order must contain at least one item."})
+        if items is not None:
+            for row in items:
+                try:
+                    product= catalog_product(row["product_id"],company_id,self.context.get("token"))
+                except Exception:
+                    raise serializers.ValidationError({"items":f"Product {row['product_id']} is unavailable for this company."})
+                row["product_name"]=product.get("name","")
+                row["sku"]=product.get("sku","")
+
+        # Validate the document-level discount before persistence so clients
+        # receive a normal field validation response rather than a save error.
+        if items is not None:
+            subtotal = sum(
+                (
+                    (row["quantity"] * row["unit_cost"]).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                    for row in items
+                ),
+                Decimal("0.00"),
+            )
+            discount = attrs.get("discount", getattr(self.instance, "discount", Decimal("0.00")))
+            if discount > subtotal:
+                raise serializers.ValidationError({
+                    "discount": "Discount cannot exceed the subtotal."
+                })
+        return attrs
+
+    @staticmethod
+    def _line_instances(order, items):
+        result = []
+        for row in items:
+            line_total = (row["quantity"] * row["unit_cost"]).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            result.append(PurchaseOrderItem(
+                order=order,
+                product_id=row["product_id"],
+                product_name=row["product_name"],
+                sku=row.get("sku", ""),
+                quantity=row["quantity"],
+                unit_cost=row["unit_cost"],
+                subtotal=line_total,
+            ))
+        return result
+
+    def _totals(self, items, discount):
+        subtotal = sum(
+            ((row["quantity"] * row["unit_cost"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) for row in items),
+            Decimal("0.00"),
+        )
+        if discount > subtotal:
+            raise serializers.ValidationError({"discount": "Discount cannot exceed the subtotal."})
+        return {"subtotal": subtotal, "discount": discount, "total": subtotal - discount}
+
+    def create(self, validated_data):
+        items = validated_data.pop("items")
+        discount = validated_data.pop("discount", Decimal("0.00"))
+        totals = self._totals(items, discount)
+        # Keep the order header and all order lines in one Purchases transaction.
+        # A failed bulk insert must not leave an empty draft order behind.
+        with transaction.atomic():
+            order = PurchaseOrder.objects.create(**validated_data, **totals)
+            PurchaseOrderItem.objects.bulk_create(
+                self._line_instances(order, items)
+            )
+        return order
+
+    def update(self, instance, validated_data):
+        items = validated_data.pop("items", None)
+        requested_discount = validated_data.pop("discount", None)
+        from django.db import transaction
+        with transaction.atomic():
+            order = PurchaseOrder.objects.select_for_update().get(
+                pk=instance.pk, company_id=self.context["company_id"]
+            )
+            if order.status != PurchaseOrder.Status.DRAFT:
+                raise serializers.ValidationError("Only draft purchase orders can be modified.")
+            if items is None:
+                items = list(order.items.values(
+                    "product_id", "product_name", "sku", "quantity", "unit_cost"
+                ))
+            discount = requested_discount if requested_discount is not None else order.discount
+            totals = self._totals(items, discount)
+            for key, value in validated_data.items():
+                setattr(order, key, value)
+            for key, value in totals.items():
+                setattr(order, key, value)
+            order.save()
+            if "items" in self.initial_data:
+                order.items.all().delete()
+                PurchaseOrderItem.objects.bulk_create(self._line_instances(order, items))
+        return order

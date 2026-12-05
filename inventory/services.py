@@ -1,10 +1,36 @@
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
 
 from .models import Warehouse, StockBalance, StockMovement
 from decimal import Decimal, InvalidOperation
 
+
+
+
+def validate_product_belongs_to_company(*, company_id, product_id, require_active=True):
+    """
+    Validate a product reference against the catalog database.
+
+    Product IDs are scalar references across databases, so the inventory
+    database cannot enforce this relationship with a foreign key.
+    """
+    from catalog.models import Product
+
+    product_query = Product.objects.using("catalog").filter(
+        id=product_id,
+        company_id=company_id,
+    )
+    if require_active:
+        product_query = product_query.filter(is_active=True)
+
+    if not product_query.exists():
+        message = (
+            "Product not found, inactive, or does not belong to this company."
+            if require_active
+            else "Product not found or does not belong to this company."
+        )
+        raise ValidationError(message)
 
 
 
@@ -53,6 +79,11 @@ def stock_in(
     notes=""
 ):
     quantity = validate_stock_quantity(quantity)
+
+    validate_product_belongs_to_company(
+        company_id=company_id,
+        product_id=product_id
+    )
 
     with transaction.atomic(using='inventory'):
 
@@ -128,6 +159,11 @@ def stock_out(
     notes=""
 ):
     quantity = validate_stock_quantity(quantity)
+
+    validate_product_belongs_to_company(
+        company_id=company_id,
+        product_id=product_id
+    )
 
     with transaction.atomic(using='inventory'):
 
@@ -205,6 +241,11 @@ def stock_adjustment(
     new_quantity = validate_stock_quantity(
         new_quantity,
         allow_zero=True
+    )
+
+    validate_product_belongs_to_company(
+        company_id=company_id,
+        product_id=product_id
     )
 
     with transaction.atomic(using='inventory'):
@@ -472,6 +513,15 @@ def stock_out_many(
 
             return operation, existing_movements, False
 
+        # A matching idempotent retry returns its original result even
+        # if a referenced catalog product was deactivated after execution.
+        # Validate catalog ownership only for a genuinely new operation.
+        for item in normalized_items:
+            validate_product_belongs_to_company(
+                company_id=company_id,
+                product_id=item["product_id"]
+            )
+
         # ======================================
         # 8. Lock active warehouse
         # ======================================
@@ -591,3 +641,401 @@ def stock_out_many(
         # ======================================
 
         return operation, movements, True
+
+
+def stock_in_many(
+    *,
+    company_id,
+    warehouse_id,
+    items,
+    idempotency_key,
+    created_by=None,
+    reference="",
+    notes="",
+    allow_inactive_products=False,
+):
+    """
+    Add multiple products atomically with idempotent retry support.
+
+    allow_inactive_products is reserved for trusted reversals of previously
+    recorded stock deductions (for example, cancelling a confirmed sale).
+    Company ownership is always validated.
+    """
+    import hashlib
+    import json
+    from .models import StockOperation
+
+    if not isinstance(idempotency_key, str):
+        raise ValidationError("Invalid idempotency key.")
+    idempotency_key = idempotency_key.strip()
+    if not idempotency_key or len(idempotency_key) > 100:
+        raise ValidationError("Invalid idempotency key.")
+    if not isinstance(items, list) or not items:
+        raise ValidationError("At least one item is required.")
+
+    normalized_items = []
+    seen_products = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValidationError("Each item must be an object.")
+        raw_product_id = item.get("product_id")
+        if isinstance(raw_product_id, bool):
+            raise ValidationError("Invalid product ID.")
+        if isinstance(raw_product_id, int):
+            product_id = raw_product_id
+        elif isinstance(raw_product_id, str) and raw_product_id.isdecimal():
+            product_id = int(raw_product_id)
+        else:
+            raise ValidationError("Invalid product ID.")
+        if product_id <= 0 or product_id in seen_products:
+            raise ValidationError("Invalid or duplicate product ID.")
+        quantity = validate_stock_quantity(item.get("quantity"))
+        seen_products.add(product_id)
+        normalized_items.append({"product_id": product_id, "quantity": quantity})
+
+    normalized_items.sort(key=lambda item: item["product_id"])
+    payload = {
+        "company_id": company_id,
+        "warehouse_id": warehouse_id,
+        "operation_type": "STOCK_IN",
+        "reference": reference,
+        "notes": notes,
+        "items": [
+            {"product_id": item["product_id"], "quantity": format(item["quantity"], ".3f")}
+            for item in normalized_items
+        ],
+    }
+    request_hash = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    with transaction.atomic(using="inventory"):
+        operation, created = StockOperation.objects.using("inventory").get_or_create(
+            company_id=company_id,
+            idempotency_key=idempotency_key,
+            defaults={
+                "operation_type": StockOperation.OperationType.STOCK_IN,
+                "request_hash": request_hash,
+            },
+        )
+        operation = StockOperation.objects.using("inventory").select_for_update().get(pk=operation.pk)
+        if not created:
+            if (
+                operation.operation_type != StockOperation.OperationType.STOCK_IN
+                or operation.request_hash != request_hash
+            ):
+                raise ValidationError("Idempotency key already used with different data.")
+            return operation, list(operation.movements.using("inventory").order_by("id")), False
+
+        for item in normalized_items:
+            validate_product_belongs_to_company(
+                company_id=company_id,
+                product_id=item["product_id"],
+                require_active=not allow_inactive_products,
+            )
+
+        try:
+            warehouse = Warehouse.objects.using("inventory").select_for_update().get(
+                id=warehouse_id, company_id=company_id, is_active=True
+            )
+        except Warehouse.DoesNotExist:
+            raise ValidationError("Warehouse not found or inactive.")
+
+        movements = []
+        for item in normalized_items:
+            balance, _ = StockBalance.objects.using("inventory").get_or_create(
+                company_id=company_id,
+                warehouse=warehouse,
+                product_id=item["product_id"],
+                defaults={"quantity": Decimal("0.000"), "minimum_stock": Decimal("0.000")},
+            )
+            balance = StockBalance.objects.using("inventory").select_for_update().get(pk=balance.pk)
+            before = balance.quantity
+            after = before + item["quantity"]
+            balance.quantity = after
+            balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+            movement = StockMovement.objects.using("inventory").create(
+                company_id=company_id,
+                operation=operation,
+                warehouse=warehouse,
+                product_id=item["product_id"],
+                movement_type=StockMovement.MovementType.IN,
+                quantity=item["quantity"],
+                quantity_before=before,
+                quantity_after=after,
+                created_by=created_by,
+                reference=reference,
+                notes=notes,
+            )
+            movements.append(movement)
+
+        return operation, movements, True
+
+
+
+def transfer_stock(
+    *,
+    company_id,
+    source_warehouse_id,
+    destination_warehouse_id,
+    items,
+    idempotency_key,
+    created_by=None,
+    reference="",
+    notes="",
+):
+    """Move multiple products between warehouses in one inventory transaction."""
+    import hashlib
+    import json
+    from .models import StockTransfer, StockTransferItem
+
+    if source_warehouse_id == destination_warehouse_id:
+        raise ValidationError("Source and destination warehouses must be different.")
+    if not isinstance(idempotency_key, str):
+        raise ValidationError("Invalid idempotency key.")
+    idempotency_key = idempotency_key.strip()
+    if not idempotency_key or len(idempotency_key) > 100:
+        raise ValidationError("Invalid idempotency key.")
+    if not isinstance(items, list) or not items:
+        raise ValidationError("At least one transfer item is required.")
+
+    normalized = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValidationError("Each item must be an object.")
+        product_id = item.get("product_id")
+        if isinstance(product_id, bool) or not isinstance(product_id, int) or product_id <= 0:
+            raise ValidationError("Invalid product ID.")
+        if product_id in seen:
+            raise ValidationError(f"Duplicate product ID: {product_id}.")
+        seen.add(product_id)
+        quantity = validate_stock_quantity(item.get("quantity"))
+        normalized.append({"product_id": product_id, "quantity": quantity})
+    normalized.sort(key=lambda row: row["product_id"])
+
+    payload = {
+        "company_id": company_id,
+        "source_warehouse_id": source_warehouse_id,
+        "destination_warehouse_id": destination_warehouse_id,
+        "reference": reference,
+        "notes": notes,
+        "items": [
+            {"product_id": row["product_id"], "quantity": format(row["quantity"], ".3f")}
+            for row in normalized
+        ],
+    }
+    request_hash = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    with transaction.atomic(using="inventory"):
+        existing = StockTransfer.objects.using("inventory").filter(
+            company_id=company_id, idempotency_key=idempotency_key
+        ).first()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different data.")
+            return existing, False
+
+        for row in normalized:
+            validate_product_belongs_to_company(
+                company_id=company_id, product_id=row["product_id"]
+            )
+
+        warehouse_ids = sorted([source_warehouse_id, destination_warehouse_id])
+        warehouses = list(
+            Warehouse.objects.using("inventory").select_for_update().filter(
+                id__in=warehouse_ids, company_id=company_id, is_active=True
+            ).order_by("id")
+        )
+        if len(warehouses) != 2:
+            raise ValidationError("Source or destination warehouse not found or inactive.")
+        warehouse_by_id = {warehouse.id: warehouse for warehouse in warehouses}
+        source = warehouse_by_id[source_warehouse_id]
+        destination = warehouse_by_id[destination_warehouse_id]
+
+        product_ids = [row["product_id"] for row in normalized]
+        for product_id in product_ids:
+            StockBalance.objects.using("inventory").get_or_create(
+                company_id=company_id,
+                warehouse=destination,
+                product_id=product_id,
+                defaults={"quantity": Decimal("0.000"), "minimum_stock": Decimal("0.000")},
+            )
+
+        balances = list(
+            StockBalance.objects.using("inventory").select_for_update().filter(
+                company_id=company_id,
+                warehouse_id__in=warehouse_ids,
+                product_id__in=product_ids,
+            ).order_by("warehouse_id", "product_id")
+        )
+        balance_map = {(b.warehouse_id, b.product_id): b for b in balances}
+
+        for row in normalized:
+            source_balance = balance_map.get((source.id, row["product_id"]))
+            if source_balance is None or source_balance.quantity < row["quantity"]:
+                available = source_balance.quantity if source_balance else Decimal("0.000")
+                raise ValidationError(
+                    f"Insufficient stock for product {row['product_id']}. Available: {available}."
+                )
+
+        try:
+            # A concurrent request may have passed the initial lookup while
+            # waiting for the same warehouse locks. Use a savepoint so a
+            # unique-key collision does not poison the outer transaction.
+            with transaction.atomic(using="inventory"):
+                transfer = StockTransfer.objects.using("inventory").create(
+                    company_id=company_id,
+                    source_warehouse=source,
+                    destination_warehouse=destination,
+                    idempotency_key=idempotency_key,
+                    request_hash=request_hash,
+                    reference=reference,
+                    notes=notes,
+                    created_by=created_by,
+                )
+        except IntegrityError:
+            existing = StockTransfer.objects.using("inventory").filter(
+                company_id=company_id, idempotency_key=idempotency_key
+            ).first()
+            if existing is None:
+                raise
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different data.")
+            return existing, False
+        for row in normalized:
+            product_id, quantity = row["product_id"], row["quantity"]
+            source_balance = balance_map[(source.id, product_id)]
+            destination_balance = balance_map[(destination.id, product_id)]
+
+            source_before = source_balance.quantity
+            destination_before = destination_balance.quantity
+            source_balance.quantity -= quantity
+            destination_balance.quantity += quantity
+            source_balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+            destination_balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+
+            StockTransferItem.objects.using("inventory").create(
+                transfer=transfer, product_id=product_id, quantity=quantity
+            )
+            StockMovement.objects.using("inventory").create(
+                company_id=company_id, warehouse=source, product_id=product_id,
+                movement_type=StockMovement.MovementType.OUT, quantity=quantity,
+                quantity_before=source_before, quantity_after=source_balance.quantity,
+                created_by=created_by, reference=f"TRANSFER-{transfer.id}-OUT",
+                notes=notes or f"Transfer to warehouse {destination.id}",
+            )
+            StockMovement.objects.using("inventory").create(
+                company_id=company_id, warehouse=destination, product_id=product_id,
+                movement_type=StockMovement.MovementType.IN, quantity=quantity,
+                quantity_before=destination_before, quantity_after=destination_balance.quantity,
+                created_by=created_by, reference=f"TRANSFER-{transfer.id}-IN",
+                notes=notes or f"Transfer from warehouse {source.id}",
+            )
+        return transfer, True
+
+
+def complete_stock_count(
+    *, company_id, warehouse_id, items, idempotency_key,
+    created_by=None, reference="", notes=""
+):
+    """Apply a physical count atomically and retain an immutable variance record."""
+    import hashlib
+    import json
+    from django.utils import timezone
+    from .models import StockCount, StockCountItem
+
+    if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key.strip()) > 100:
+        raise ValidationError("A valid idempotency key is required.")
+    if not isinstance(items, list) or not items:
+        raise ValidationError("At least one counted item is required.")
+
+    normalized, seen = [], set()
+    for row in items:
+        if not isinstance(row, dict):
+            raise ValidationError("Each count item must be an object.")
+        product_id = row.get("product_id")
+        if isinstance(product_id, bool) or not isinstance(product_id, int) or product_id <= 0 or product_id in seen:
+            raise ValidationError("Invalid or duplicate product ID.")
+        counted = validate_stock_quantity(row.get("counted_quantity"), allow_zero=True)
+        seen.add(product_id)
+        normalized.append({"product_id": product_id, "counted_quantity": counted})
+    normalized.sort(key=lambda row: row["product_id"])
+    payload = {
+        "company_id": company_id, "warehouse_id": warehouse_id,
+        "reference": reference, "notes": notes,
+        "items": [{"product_id": r["product_id"], "counted_quantity": format(r["counted_quantity"], ".3f")} for r in normalized],
+    }
+    request_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    with transaction.atomic(using="inventory"):
+        existing = StockCount.objects.using("inventory").filter(
+            company_id=company_id, idempotency_key=idempotency_key.strip()
+        ).first()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different count data.")
+            return existing, False
+
+        try:
+            warehouse = Warehouse.objects.using("inventory").select_for_update().get(
+                id=warehouse_id, company_id=company_id, is_active=True
+            )
+        except Warehouse.DoesNotExist:
+            raise ValidationError("Warehouse not found or inactive.")
+
+        for row in normalized:
+            validate_product_belongs_to_company(company_id=company_id, product_id=row["product_id"])
+
+        balances = {}
+        for row in normalized:
+            balance, _ = StockBalance.objects.using("inventory").get_or_create(
+                company_id=company_id, warehouse=warehouse, product_id=row["product_id"],
+                defaults={"quantity": Decimal("0.000"), "minimum_stock": Decimal("0.000")},
+            )
+            balances[row["product_id"]] = balance.id
+        locked = {
+            b.product_id: b for b in StockBalance.objects.using("inventory").select_for_update()
+            .filter(id__in=list(balances.values())).order_by("product_id")
+        }
+        try:
+            # Warehouse locking serializes counts for this location, while
+            # the savepoint handles the same key racing across different
+            # request paths without leaving the outer transaction broken.
+            with transaction.atomic(using="inventory"):
+                count = StockCount.objects.using("inventory").create(
+                    company_id=company_id, warehouse=warehouse, idempotency_key=idempotency_key.strip(),
+                    request_hash=request_hash, reference=reference, notes=notes, created_by=created_by,
+                    completed_at=timezone.now(),
+                )
+        except IntegrityError:
+            existing = StockCount.objects.using("inventory").filter(
+                company_id=company_id, idempotency_key=idempotency_key.strip()
+            ).first()
+            if existing is None:
+                raise
+            if existing.request_hash != request_hash:
+                raise ValidationError("Idempotency key already used with different count data.")
+            return existing, False
+        for row in normalized:
+            balance = locked[row["product_id"]]
+            before = balance.quantity
+            counted = row["counted_quantity"]
+            variance = counted - before
+            StockCountItem.objects.using("inventory").create(
+                stock_count=count, product_id=row["product_id"],
+                system_quantity=before, counted_quantity=counted, variance=variance,
+            )
+            if variance:
+                balance.quantity = counted
+                balance.save(using="inventory", update_fields=["quantity", "updated_at"])
+                StockMovement.objects.using("inventory").create(
+                    company_id=company_id, warehouse=warehouse, product_id=row["product_id"],
+                    movement_type=StockMovement.MovementType.ADJUSTMENT,
+                    quantity=abs(variance), quantity_before=before, quantity_after=counted,
+                    created_by=created_by, reference=reference or f"STOCK-COUNT-{count.id}",
+                    notes=notes or f"Physical stock count variance: {variance}",
+                )
+        return count, True

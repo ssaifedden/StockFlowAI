@@ -1,0 +1,392 @@
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.dateparse import parse_date
+from django.db.models import F
+
+from rest_framework import generics, status
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError as DRFValidationError
+
+from .permissions import RolePermissionRequiredMixin
+from .models import Warehouse, StockBalance, StockMovement, StockCount, StockOperation
+from .serializers import (
+    WarehouseSerializer,
+    StockBalanceSerializer,
+    StockMovementSerializer,
+    StockOutSerializer,
+    StockAdjustmentSerializer,
+    StockOutManySerializer,
+    StockInSerializer,
+    StockCountCreateSerializer,
+    StockCountSerializer,
+)
+from .services import stock_in, stock_out, stock_adjustment, stock_out_many, stock_in_many, complete_stock_count
+
+
+
+class HealthView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    def get(self, request):
+        return Response({"service": "inventory-service", "status": "ok"})
+
+
+
+def _positive_int_filter(query_params, name):
+    raw_value = query_params.get(name)
+    if raw_value in (None, ""):
+        return None
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError):
+        raise DRFValidationError({name: "A valid integer is required."})
+    if value < 1:
+        raise DRFValidationError({name: "Value must be greater than zero."})
+    return value
+
+
+def _date_filter(query_params, name):
+    raw_value = query_params.get(name)
+    if raw_value in (None, ""):
+        return None
+    value = parse_date(raw_value)
+    if value is None:
+        raise DRFValidationError({name: "Use the YYYY-MM-DD date format."})
+    return value
+
+
+class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
+    serializer_class = WarehouseSerializer
+    permission_map = {
+        "read": "VIEW_STOCK",
+        "write": "MANAGE_WAREHOUSES",
+    }
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
+    def get_queryset(self):
+        return Warehouse.objects.filter(
+            company_id=self.request.user.company_id,
+            is_active=True,
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(company_id=self.request.user.company_id)
+
+
+class WarehouseDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = WarehouseSerializer
+    permission_map = {
+        "read": "VIEW_STOCK",
+        "write": "MANAGE_WAREHOUSES",
+    }
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["company_id"] = self.request.user.company_id
+        return context
+
+    def get_queryset(self):
+        return Warehouse.objects.filter(
+            company_id=self.request.user.company_id,
+            is_active=True,
+        )
+
+    def perform_destroy(self, instance):
+        # Preserve warehouse history and stock references; deactivate instead
+        # of deleting a warehouse that may have historical movements.
+        instance.is_active = False
+        instance.save(update_fields=["is_active", "updated_at"])
+
+
+class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
+    serializer_class = StockBalanceSerializer
+    permission_map = {"read": "VIEW_STOCK"}
+
+    def get_queryset(self):
+        company_id = self.request.user.company_id
+        queryset = (
+            StockBalance.objects
+            .filter(
+                company_id=company_id,
+                warehouse__company_id=company_id,
+            )
+            .select_related("warehouse")
+        )
+        warehouse_id = _positive_int_filter(self.request.query_params, "warehouse_id")
+        product_id = _positive_int_filter(self.request.query_params, "product_id")
+        if warehouse_id is not None:
+            queryset = queryset.filter(warehouse_id=warehouse_id)
+        if product_id is not None:
+            queryset = queryset.filter(product_id=product_id)
+        return queryset
+
+
+class StockMovementListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
+    serializer_class = StockMovementSerializer
+    permission_map = {"read": "VIEW_STOCK"}
+
+    def get_queryset(self):
+        company_id = self.request.user.company_id
+        queryset = StockMovement.objects.filter(
+            company_id=company_id,
+            warehouse__company_id=company_id,
+        ).select_related("warehouse")
+        warehouse_id = _positive_int_filter(self.request.query_params, "warehouse_id")
+        product_id = _positive_int_filter(self.request.query_params, "product_id")
+        date_from = _date_filter(self.request.query_params, "date_from")
+        date_to = _date_filter(self.request.query_params, "date_to")
+        if date_from and date_to and date_from > date_to:
+            raise DRFValidationError({"date_to": "Must be on or after date_from."})
+        if warehouse_id is not None:
+            queryset = queryset.filter(warehouse_id=warehouse_id)
+        if product_id is not None:
+            queryset = queryset.filter(product_id=product_id)
+        if date_from:
+            queryset = queryset.filter(created_at__date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(created_at__date__lte=date_to)
+        return queryset
+
+
+class StockInAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
+
+    def post(self, request):
+        serializer = StockInSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated_data = serializer.validated_data
+        validated_data["company_id"] = request.user.company_id
+        validated_data["created_by"] = request.user.id
+        try:
+            movement = stock_in(**validated_data)
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StockOutAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
+
+    def post(self, request):
+        serializer = StockOutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated_data = serializer.validated_data
+        validated_data["company_id"] = request.user.company_id
+        validated_data["created_by"] = request.user.id
+        try:
+            movement = stock_out(**validated_data)
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StockAdjustmentAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
+
+    def post(self, request):
+        serializer = StockAdjustmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated_data = serializer.validated_data
+        validated_data["company_id"] = request.user.company_id
+        validated_data["created_by"] = request.user.id
+        try:
+            movement = stock_adjustment(**validated_data)
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StockOutManyAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"write": "MANAGE_STOCK"}
+
+    def post(self, request):
+        serializer = StockOutManySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated_data = serializer.validated_data
+        try:
+            operation, movements, created = stock_out_many(
+                company_id=request.user.company_id,
+                warehouse_id=validated_data["warehouse_id"],
+                items=validated_data["items"],
+                idempotency_key=validated_data["idempotency_key"],
+                created_by=request.user.id,
+                reference=validated_data.get("reference", ""),
+                notes=validated_data.get("notes", ""),
+            )
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+
+        response_serializer = StockMovementSerializer(movements, many=True)
+        return Response(
+            {
+                "operation_id": operation.id,
+                "idempotency_key": operation.idempotency_key,
+                "created": created,
+                "movements": response_serializer.data,
+            },
+            status=(
+                status.HTTP_201_CREATED
+                if created
+                else status.HTTP_200_OK
+            ),
+        )
+
+
+
+class StockTransferListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
+    from .models import StockTransfer
+    from .serializers import StockTransferCreateSerializer, StockTransferSerializer
+    serializer_class = StockTransferSerializer
+    permission_map = {"read": "VIEW_STOCK", "write": "MANAGE_STOCK"}
+
+    def get_queryset(self):
+        return (
+            self.StockTransfer.objects
+            .filter(
+                company_id=self.request.user.company_id,
+                source_warehouse__company_id=self.request.user.company_id,
+                destination_warehouse__company_id=self.request.user.company_id,
+            )
+            .select_related("source_warehouse", "destination_warehouse")
+            .prefetch_related("items")
+        )
+
+    def create(self, request, *args, **kwargs):
+        from .services import transfer_stock
+        serializer = self.StockTransferCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            transfer, created = transfer_stock(
+                company_id=request.user.company_id,
+                source_warehouse_id=data["source_warehouse_id"],
+                destination_warehouse_id=data["destination_warehouse_id"],
+                items=data["items"],
+                idempotency_key=data["idempotency_key"],
+                created_by=request.user.id,
+                reference=data.get("reference", ""),
+                notes=data.get("notes", ""),
+            )
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+        transfer = self.get_queryset().get(pk=transfer.pk)
+        return Response(
+            {"created": created, "transfer": self.StockTransferSerializer(transfer).data},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class LowStockListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
+    serializer_class = StockBalanceSerializer
+    permission_map = {"read": "VIEW_STOCK"}
+
+    def get_queryset(self):
+        company_id = self.request.user.company_id
+        queryset = StockBalance.objects.filter(
+            company_id=company_id,
+            warehouse__company_id=company_id,
+            warehouse__is_active=True,
+            minimum_stock__gt=0,
+            quantity__lte=F("minimum_stock"),
+        ).select_related("warehouse")
+        warehouse_id = _positive_int_filter(self.request.query_params, "warehouse_id")
+        if warehouse_id is not None:
+            queryset = queryset.filter(warehouse_id=warehouse_id)
+        return queryset
+
+
+class StockCountListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
+    permission_map = {"read": "VIEW_STOCK", "write": "MANAGE_STOCK"}
+    serializer_class = StockCountSerializer
+
+    def get_queryset(self):
+        return StockCount.objects.filter(
+            company_id=self.request.user.company_id,
+            warehouse__company_id=self.request.user.company_id,
+        ).select_related("warehouse").prefetch_related("items")
+
+    def create(self, request, *args, **kwargs):
+        serializer = StockCountCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            count, created = complete_stock_count(
+                company_id=request.user.company_id,
+                warehouse_id=data["warehouse_id"],
+                items=data["items"],
+                idempotency_key=data["idempotency_key"],
+                created_by=request.user.id,
+                reference=data.get("reference", ""),
+                notes=data.get("notes", ""),
+            )
+        except DjangoValidationError as error:
+            raise DRFValidationError({"detail": error.messages})
+        count = self.get_queryset().get(pk=count.pk)
+        return Response(
+            {"created": created, "stock_count": StockCountSerializer(count).data},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+
+class InternalInventoryAPIView(APIView):
+    """Private machine-to-machine stock contract for trusted domain services."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @staticmethod
+    def _authorize(request):
+        import hmac
+        from django.conf import settings
+        supplied=request.headers.get("X-Service-Token","")
+        expected=settings.AUTH_SERVICE_SHARED_SECRET
+        if not expected or not supplied or not hmac.compare_digest(supplied,expected):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Invalid service credentials.")
+
+    def post(self,request,action):
+        self._authorize(request)
+        from rest_framework.exceptions import ValidationError
+        data=request.data
+        try: company_id=int(data.get("company_id"))
+        except (TypeError,ValueError): raise ValidationError({"company_id":"A valid company ID is required."})
+        if action=="default-warehouse":
+            warehouse=Warehouse.objects.filter(company_id=company_id,is_default=True,is_active=True).first()
+            return Response({"warehouse_id":warehouse.pk if warehouse else None})
+        if action=="stock-operation":
+            key=str(data.get("idempotency_key","")).strip()
+            operation=StockOperation.objects.filter(company_id=company_id,idempotency_key=key).first()
+            if operation is None: return Response({"found":False})
+            movement=operation.movements.order_by("id").first()
+            return Response({"found":True,"operation_id":operation.pk,"warehouse_id":movement.warehouse_id if movement else None})
+        if action=="stock-many":
+            direction=data.get("direction")
+            if direction not in ("IN","OUT"): raise ValidationError({"direction":"Direction must be IN or OUT."})
+            try:
+                operation,movements,created=(stock_out_many if direction=="OUT" else stock_in_many)(
+                    company_id=company_id,warehouse_id=data.get("warehouse_id"),items=data.get("items"),
+                    idempotency_key=data.get("idempotency_key"),created_by=data.get("created_by"),
+                    reference=str(data.get("reference",""))[:100],notes=str(data.get("notes","")),
+                    **({"allow_inactive_products":bool(data.get("allow_inactive_products",False))} if direction=="IN" else {})
+                )
+            except DjangoValidationError as exc:
+                raise ValidationError({"detail":exc.messages})
+            return Response({"operation_id":operation.pk,"warehouse_id":data.get("warehouse_id"),"idempotency_key":operation.idempotency_key,"created":created,"movements":[{"id":m.pk,"product_id":m.product_id,"quantity":m.quantity,"movement_type":m.movement_type} for m in movements]},status=201 if created else 200)
+        raise ValidationError({"action":"Unknown internal inventory action."})
+

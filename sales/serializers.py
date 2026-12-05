@@ -1,10 +1,11 @@
-
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 from rest_framework import serializers
 
 from .models import SalesOrder, SalesOrderItem
+from catalog.models import Product
+from crm.models import Customer
 from .services import calculate_order_totals
 
 
@@ -45,7 +46,7 @@ class SalesOrderItemSerializer(serializers.ModelSerializer):
 
 class SalesOrderSerializer(serializers.ModelSerializer):
 
-    items = SalesOrderItemSerializer(many=True)
+    items = SalesOrderItemSerializer(many=True, required=False)
 
     class Meta:
         model = SalesOrder
@@ -85,53 +86,142 @@ class SalesOrderSerializer(serializers.ModelSerializer):
 
         return value
 
-    def create(self, validated_data):
+    def validate(self, attrs):
+        company_id = self.context.get("company_id")
+        if company_id is None:
+            request = self.context.get("request")
+            company_id = getattr(getattr(request, "user", None), "company_id", None)
 
-        items_data = validated_data.pop('items')
-
-        discount = validated_data.pop(
-            'discount',
-            Decimal('0.00')
-        )
-
-        try:
-            totals = calculate_order_totals(
-                items_data,
-                discount
+        if company_id is None:
+            raise serializers.ValidationError(
+                {"detail": "Company context is required to validate order references."}
             )
 
-        except ValueError as exc:
+        customer_id = attrs.get(
+            "customer_id",
+            getattr(self.instance, "customer_id", None)
+        )
+        if customer_id is not None and not Customer.objects.using("crm").filter(
+            id=customer_id,
+            company_id=company_id,
+            is_active=True
+        ).exists():
             raise serializers.ValidationError({
-                'discount': str(exc)
+                "customer_id": "Customer not found, inactive, or does not belong to this company."
             })
 
-        with transaction.atomic(using='sales'):
+        items = attrs.get("items")
+        if self.instance is None and not items:
+            raise serializers.ValidationError({
+                "items": "At least one order item is required."
+            })
+        if "items" in attrs and not items:
+            raise serializers.ValidationError({
+                "items": "An order must contain at least one item."
+            })
+        if items is not None:
+            product_ids = {item["product_id"] for item in items}
+            valid_product_ids = set(
+                Product.objects.using("catalog").filter(
+                    id__in=product_ids,
+                    company_id=company_id,
+                    is_active=True
+                ).values_list("id", flat=True)
+            )
+            invalid_product_ids = sorted(product_ids - valid_product_ids)
+            if invalid_product_ids:
+                raise serializers.ValidationError({
+                    "items": (
+                        "These products are unavailable for this company: "
+                        + ", ".join(str(product_id) for product_id in invalid_product_ids)
+                    )
+                })
 
+        return attrs
+
+    @staticmethod
+    def _build_order_items(order, items_data):
+        return [
+            SalesOrderItem(
+                order=order,
+                product_id=item['product_id'],
+                quantity=item['quantity'],
+                unit_price=item['unit_price'],
+                subtotal=(item['quantity'] * item['unit_price']).quantize(
+                    Decimal('0.01'),
+                    rounding=ROUND_HALF_UP
+                ),
+            )
+            for item in items_data
+        ]
+
+    def create(self, validated_data):
+        items_data = validated_data.pop('items', [])
+        discount = validated_data.pop('discount', Decimal('0.00'))
+
+        try:
+            totals = calculate_order_totals(items_data, discount)
+        except ValueError as exc:
+            raise serializers.ValidationError({'discount': str(exc)})
+
+        with transaction.atomic(using='sales'):
             order = SalesOrder.objects.using('sales').create(
                 **validated_data,
                 **totals
             )
+            SalesOrderItem.objects.using('sales').bulk_create(
+                self._build_order_items(order, items_data)
+            )
 
-            order_items = []
+        return order
 
-            for item in items_data:
+    def update(self, instance, validated_data):
+        items_data = validated_data.pop('items', None)
+        requested_discount = validated_data.pop('discount', None)
 
-                item_subtotal = (
-                    item['quantity'] * item['unit_price']
+        with transaction.atomic(using='sales'):
+            # Lock and re-read the order so a concurrent confirmation cannot
+            # be bypassed by a stale serializer instance.
+            company_id = self.context.get("company_id", instance.company_id)
+            order = SalesOrder.objects.using('sales').select_for_update().get(
+                pk=instance.pk,
+                company_id=company_id,
+            )
+            if order.status != SalesOrder.Status.DRAFT:
+                raise serializers.ValidationError(
+                    "Only draft orders can be modified."
                 )
 
-                order_items.append(
-                    SalesOrderItem(
-                        order=order,
-                        product_id=item['product_id'],
-                        quantity=item['quantity'],
-                        unit_price=item['unit_price'],
-                        subtotal=item_subtotal,
+            if items_data is None:
+                items_data = list(
+                    order.items.using('sales').values(
+                        'product_id', 'quantity', 'unit_price'
                     )
                 )
 
-            SalesOrderItem.objects.using('sales').bulk_create(
-                order_items
+            discount = (
+                requested_discount
+                if requested_discount is not None
+                else order.discount
             )
+
+            try:
+                totals = calculate_order_totals(items_data, discount)
+            except ValueError as exc:
+                raise serializers.ValidationError({'discount': str(exc)})
+
+            for attr, value in validated_data.items():
+                setattr(order, attr, value)
+
+            for attr, value in totals.items():
+                setattr(order, attr, value)
+
+            order.save(using='sales')
+
+            if 'items' in self.initial_data:
+                order.items.using('sales').all().delete()
+                SalesOrderItem.objects.using('sales').bulk_create(
+                    self._build_order_items(order, items_data)
+                )
 
         return order

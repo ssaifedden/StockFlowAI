@@ -1,0 +1,142 @@
+name: Microservices validation
+
+on:
+  push:
+    branches:
+      - feat/microservices-migration-foundation
+  pull_request:
+    branches:
+      - feat/frontend-workflow-polish
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: microservices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-and-service-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AUTH_DB_PASSWORD: ci-auth-db-password
+      AUTH_DJANGO_SECRET_KEY: ci-auth-django-secret-key
+      AUTH_SERVICE_SHARED_SECRET: ci-service-shared-secret
+      CATALOG_DB_PASSWORD: ci-catalog-db-password
+      CATALOG_DJANGO_SECRET_KEY: ci-catalog-django-secret-key
+      CRM_DB_PASSWORD: ci-crm-db-password
+      CRM_DJANGO_SECRET_KEY: ci-crm-django-secret-key
+      INVENTORY_DB_PASSWORD: ci-inventory-db-password
+      INVENTORY_DJANGO_SECRET_KEY: ci-inventory-django-secret-key
+      SALES_DB_PASSWORD: ci-sales-db-password
+      SALES_DJANGO_SECRET_KEY: ci-sales-django-secret-key
+      PURCHASES_DB_PASSWORD: ci-purchases-db-password
+      PURCHASES_DJANGO_SECRET_KEY: ci-purchases-django-secret-key
+      REPORTING_DB_PASSWORD: ci-reporting-db-password
+      REPORTING_DJANGO_SECRET_KEY: ci-reporting-django-secret-key
+      RABBITMQ_USER: stockflow
+      RABBITMQ_PASSWORD: ci-rabbitmq-password
+      GATEWAY_PORT: "8080"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        run: docker compose -f infra/docker-compose.microservices.yml config --quiet
+
+      - name: Build all extracted service images
+        run: docker compose -f infra/docker-compose.microservices.yml build
+
+      - name: Compile every extracted service
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          for service in auth catalog crm inventory sales purchases reporting; do
+            echo "=== $service: Python compilation ==="
+            "${compose[@]}" run --rm --no-deps "${service}-service" python -m compileall -q /app
+          done
+
+      - name: Start isolated services, databases, broker and gateway
+        run: docker compose -f infra/docker-compose.microservices.yml up -d --wait --wait-timeout 360
+
+      - name: Run Django checks and migration drift checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          for service in auth catalog crm inventory sales purchases reporting; do
+            echo "=== $service: system check ==="
+            "${compose[@]}" exec -T "${service}-service" python manage.py check
+            echo "=== $service: migration drift ==="
+            "${compose[@]}" exec -T "${service}-service" python manage.py makemigrations --check --dry-run
+            echo "=== $service: unapplied migrations ==="
+            "${compose[@]}" exec -T "${service}-service" python manage.py migrate --check
+          done
+
+      - name: Run extracted service test suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          for service in auth catalog crm inventory sales purchases reporting; do
+            echo "=== $service: tests ==="
+            "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
+          done
+
+      - name: Verify service health and gateway routing boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          # Check every service from inside the gateway's Docker network.
+          "${compose[@]}" exec -T api-gateway sh -ec '
+            for service in auth catalog crm inventory sales purchases reporting; do
+              wget -qO- "http://${service}-service:8000/health/" >/dev/null
+              echo "${service}-service health: ok"
+            done
+          '
+          # Verify the public gateway itself and that each extracted API path
+          # reaches its service (401/403 is expected without an access token).
+          base="http://localhost:${GATEWAY_PORT}"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/health/")" = "200"
+          for path in \
+            /api/auth/me/ \
+            /api/catalog/products/ \
+            /api/crm/customers/ \
+            /api/inventory/warehouses/ \
+            /api/sales/orders/ \
+            /api/purchases/orders/ \
+            /api/reports/sales/overview/; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
+            if [[ "${code}" != "401" && "${code}" != "403" ]]; then
+              echo "Expected unauthenticated 401/403 for ${path}, got ${code}" >&2
+              exit 1
+            fi
+            echo "Gateway route ${path}: protected (${code})"
+          done
+          # Internal service-to-service endpoints must not be reachable publicly.
+          for path in \
+            /api/auth/internal/introspect/ \
+            /api/catalog/internal/product/1/ \
+            /api/crm/internal/customer/1/ \
+            /api/inventory/internal/stock-out/; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
+            if [[ "${code}" != "404" ]]; then
+              echo "Expected internal route ${path} to be hidden (404), got ${code}" >&2
+              exit 1
+            fi
+            echo "Internal route ${path}: hidden (404)"
+          done
+          "${compose[@]}" ps
+
+      - name: Print service logs on failure
+        if: failure()
+        run: docker compose -f infra/docker-compose.microservices.yml logs --no-color --tail=250
+
+      - name: Stop stack
+        if: always()
+        run: docker compose -f infra/docker-compose.microservices.yml down -v
