@@ -17,10 +17,20 @@ LEASE_SECONDS = 300
 
 
 def _connection_parameters():
-    url = settings.DOCUMENTS_RABBITMQ_URL
-    if not url:
-        raise RuntimeError("DOCUMENTS_RABBITMQ_URL must be configured")
-    return pika.URLParameters(url)
+    if not settings.DOCUMENTS_RABBITMQ_PASSWORD:
+        raise RuntimeError("DOCUMENTS_RABBITMQ_PASSWORD must be configured")
+    credentials = pika.PlainCredentials(
+        settings.DOCUMENTS_RABBITMQ_USER,
+        settings.DOCUMENTS_RABBITMQ_PASSWORD,
+    )
+    return pika.ConnectionParameters(
+        host=settings.DOCUMENTS_RABBITMQ_HOST,
+        port=settings.DOCUMENTS_RABBITMQ_PORT,
+        virtual_host=settings.DOCUMENTS_RABBITMQ_VHOST,
+        credentials=credentials,
+        heartbeat=60,
+        blocked_connection_timeout=30,
+    )
 
 
 def publish_pending_events(*, batch_size=50):
