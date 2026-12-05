@@ -34,10 +34,18 @@ From repository root, set unique high-entropy values:
 - `REPORTING_DB_PASSWORD` and `REPORTING_DJANGO_SECRET_KEY`
 - `RABBITMQ_PASSWORD`
 
-Then run:
+First, prepare the root `.env` file in PowerShell (safe to run more than once):
 
-```bash
-docker compose -f infra/docker-compose.microservices.yml up --build
+```powershell
+powershell -ExecutionPolicy Bypass -File .\\scripts\\prepare-microservices-env.ps1
+```
+
+This copies `.env.example` only when `.env` is absent. If `.env` already exists, it preserves existing values and adds only missing or blank Documents Service variables. The script then validates the Compose configuration. Keep `.env` local and never commit it.
+
+After the validation succeeds, start the stack:
+
+```powershell
+docker compose -f infra/docker-compose.microservices.yml up -d --build
 ```
 
 Gateway: `http://localhost:8080`. Auth Service is host-bound to `127.0.0.1:8001` for the legacy monolith's internal introspection call. The legacy monolith must remain running on host port 8000 for routes not yet extracted.
