@@ -213,6 +213,17 @@ class SupplierInvoiceDraftApiTests(TestCase):
             "id": 22, "company_id": 7, "is_authenticated": True,
             "permissions": frozenset({"MANAGE_PURCHASES"}),
         })()
+        self.document_snapshot_patcher = patch(
+            "purchases.serializers.document_snapshot",
+            return_value={
+                "id": "12345678-1234-5678-1234-567812345678",
+                "company_id": 7,
+                "document_type": "SUPPLIER_INVOICE",
+                "status": "VERIFIED",
+            },
+        )
+        self.document_snapshot_patcher.start()
+        self.addCleanup(self.document_snapshot_patcher.stop)
         self.payload = {
             "supplier_id": 91,
             "source_document_id": "12345678-1234-5678-1234-567812345678",
