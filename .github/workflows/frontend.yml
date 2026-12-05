@@ -3,30 +3,11 @@ name: Frontend checks
 
 on:
   pull_request:
-    branches:
-      - feat/frontend-foundation
-      - feat/frontend-catalog-integration
-      - feat/frontend-inventory-integration
-      - feat/frontend-crm-integration
-      - feat/frontend-sales-integration
-      - feat/frontend-purchases-integration
-      - feat/frontend-live-dashboard-v2
-      - feat/frontend-sales-order-details
-      - feat/frontend-workflow-polish
-      - feat/sales-inventory-integration
-      - main
-      - integration/stockflow-v1
+    branches: [main, integration/stockflow-v1]
+    paths: ["frontend/**", ".github/workflows/frontend.yml"]
   push:
-    branches:
-      - feat/frontend-catalog-integration
-      - feat/frontend-inventory-integration
-      - feat/frontend-crm-integration
-      - feat/frontend-sales-integration
-      - feat/frontend-purchases-integration
-      - feat/frontend-live-dashboard-v2
-      - feat/frontend-sales-order-details
-      - feat/frontend-workflow-polish
-      - integration/stockflow-v1
+    branches: [main, integration/stockflow-v1, "feat/**", "chore/**"]
+    paths: ["frontend/**", ".github/workflows/frontend.yml"]
 
 permissions:
   contents: read
@@ -48,13 +29,19 @@ jobs:
           node-version: "22.12"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Check dependency vulnerabilities
         run: npm audit --audit-level=high
 
+      - name: Formatting
+        run: npm run format:check
+
       - name: TypeScript validation
         run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
 
       - name: Production build
         run: npm run build

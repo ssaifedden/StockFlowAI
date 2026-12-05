@@ -63,16 +63,28 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def user_permission_codes(user):
+    codes = (
+        UserRole.objects.filter(user=user)
+        .values_list("role__permission_assignments__permission__code", flat=True)
+        .distinct()
+    )
+    return sorted(code for code in codes if code)
+
+
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        # Permissions are returned so the frontend can hide actions the user
+        # cannot perform; every service still enforces them server-side.
         return Response({
             "id": request.user.id,
             "email": request.user.email,
             "full_name": request.user.full_name,
             "company_id": request.user.company_id,
             "roles": user_role_names(request.user),
+            "permissions": user_permission_codes(request.user),
         })
 
 
@@ -96,11 +108,7 @@ class IntrospectView(APIView):
         if not user.is_active:
             return Response({"active": False}, status=200)
         roles = user_role_names(user)
-        permission_codes = list(
-            UserRole.objects.filter(user=user)
-            .values_list("role__permission_assignments__permission__code", flat=True)
-            .distinct()
-        )
+        permission_codes = user_permission_codes(user)
         return Response({
             "active": True,
             "user": {
@@ -109,7 +117,7 @@ class IntrospectView(APIView):
                 "full_name": user.full_name,
                 "company_id": user.company_id,
                 "roles": roles,
-                "permissions": [code for code in permission_codes if code],
+                "permissions": permission_codes,
             },
         })
 

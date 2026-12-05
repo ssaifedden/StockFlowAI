@@ -3,6 +3,9 @@ export interface AuthUser {
   email: string;
   full_name: string;
   company_id: number | null;
+  /** Filled from GET /auth/me/. `undefined` until the session has been validated. */
+  roles?: string[];
+  permissions?: string[];
 }
 
 export interface LoginCredentials {
@@ -18,4 +21,5 @@ export interface LoginResponse {
 
 export interface SessionResponse extends AuthUser {
   roles: string[];
+  permissions: string[];
 }

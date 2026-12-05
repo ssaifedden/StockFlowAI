@@ -11,6 +11,12 @@ interface AuthContextValue {
   status: AuthStatus;
   signIn: (credentials: LoginCredentials) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * UI-only permission check used to hide navigation and actions.
+   * Returns true while permissions are still unknown; services always enforce
+   * permissions server-side.
+   */
+  can: (permission?: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -37,7 +43,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!token || !storedUser) {
       clearStoredSession();
       setStatus("unauthenticated");
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }
 
     validateSession()
@@ -48,6 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: session.email,
           full_name: session.full_name,
           company_id: session.company_id,
+          roles: session.roles ?? [],
+          permissions: session.permissions ?? [],
         };
         storeSession(token, validatedUser);
         setUser(validatedUser);
@@ -60,7 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("unauthenticated");
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   const signIn = useCallback(async (credentials: LoginCredentials) => {
@@ -68,6 +80,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     storeSession(response.token, response.user);
     setUser(response.user);
     setStatus("authenticated");
+    // Load roles and permissions for navigation; failure keeps the basic session.
+    try {
+      const session = await validateSession();
+      const fullUser: AuthUser = {
+        ...response.user,
+        roles: session.roles ?? [],
+        permissions: session.permissions ?? [],
+      };
+      storeSession(response.token, fullUser);
+      setUser(fullUser);
+    } catch {
+      /* Navigation falls back to showing every section. */
+    }
   }, []);
 
   const signOut = useCallback(async () => {
@@ -80,7 +105,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ user, status, signIn, signOut }), [user, status, signIn, signOut]);
+  const can = useCallback(
+    (permission?: string) => !permission || !user?.permissions || user.permissions.includes(permission),
+    [user],
+  );
+
+  const value = useMemo(() => ({ user, status, signIn, signOut, can }), [user, status, signIn, signOut, can]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

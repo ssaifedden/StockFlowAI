@@ -38,12 +38,16 @@ export const queryKeys = {
     orders: (filters?: Record<string, unknown>) => ["purchases", "orders", filters ?? {}] as const,
     order: (id: number) => ["purchases", "orders", id] as const,
     receipts: (orderId: number) => ["purchases", "receipts", orderId] as const,
-    supplierReturns: (orderId?: number) => ["purchases", "supplier-returns", ...(orderId === undefined ? [] : [orderId])] as const,
+    supplierReturns: (orderId?: number) =>
+      ["purchases", "supplier-returns", ...(orderId === undefined ? [] : [orderId])] as const,
   },
   documents: {
     all: ["documents"] as const,
     detail: (id: string) => ["documents", id] as const,
     extraction: (id: string) => ["documents", id, "latest-extraction"] as const,
+  },
+  audit: {
+    events: (filters?: Record<string, unknown>) => ["audit", "events", filters ?? {}] as const,
   },
   reports: {
     all: ["reports"] as const,

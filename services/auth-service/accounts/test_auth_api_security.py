@@ -174,3 +174,11 @@ class AuthApiSecurityTests(TestCase):
         self.assertTrue(response.data["active"])
         self.assertEqual(response.data["user"]["company_id"], self.company_a.id)
         self.assertIn("MANAGE_USERS", response.data["user"]["permissions"])
+
+    def test_me_returns_roles_and_permission_codes(self):
+        response = self.client.get("/api/auth/me/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["company_id"], self.company_a.id)
+        self.assertEqual(response.data["roles"], ["ADMIN"])
+        self.assertEqual(response.data["permissions"], ["MANAGE_USERS"])

@@ -1,7 +1,7 @@
 # StockFlowAI — Project Reference
 
 > **The single living reference for the project.** Every change to the code, infrastructure or scope must be reflected here, and recorded in the [Change log](#12-change-log) at the end.
-> Last reviewed: 2026-12-05 · Working branch: `feat/audit-service` (from `integration/stockflow-v1`)
+> Last reviewed: 2026-12-05 · Working branch: `chore/cleanup-and-frontend` (on top of `feat/audit-service`, from `integration/stockflow-v1`)
 
 ## 0. Status at a glance
 
@@ -10,7 +10,7 @@
 | Microservices migration | **9 services extracted** (auth, catalog, crm, inventory, sales, purchases, reporting, documents, audit). The root Django monolith still serves health/OpenAPI/admin and is the gateway fallback for unknown `/api/` paths. See section 7 for what remains. |
 | Messaging | RabbitMQ topic exchange `stockflow.events`, transactional Outbox + idempotent Inbox, Sagas for Sales/Purchases ↔ Inventory |
 | Audit trail | ✅ Audit Service (2026-12-05) — every service publishes `audit.<service>.api_mutation` events |
-| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind; domain pages exist; no automated tests yet |
+| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind; all domain pages + audit trail; permission-aware menu; Prettier + Vitest (15 tests) in CI |
 | Document intelligence | Document Service with mock / Tesseract OCR (FR/EN/AR), human review, supplier-invoice drafts |
 | AI (forecasting, replenishment, assistant) | ❌ Planned only (section 8) |
 | Observability (metrics, tracing, central logs) | ❌ Not started |
@@ -224,7 +224,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 | Domain | Main routes |
 |---|---|
-| Auth | `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`, `/api/auth/users/` |
+| Auth | `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/` (id, company, roles, permissions), `/api/auth/users/` |
 | Catalog | `/api/catalog/categories/`, `/api/catalog/products/` |
 | CRM | `/api/crm/customers/`, `/api/crm/suppliers/` |
 | Inventory | `/warehouses/`, `/stock-balances/`, `/stock-movements/`, `/stock-in/`, `/stock-out/`, `/stock-out-many/`, `/stock-adjustment/`, `/transfers/`, `/stock-counts/`, `/low-stock/` under `/api/inventory/` |
@@ -259,13 +259,15 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 - ⬜ Shared `stockflow-common` package for the duplicated `authentication.py` / `permissions.py`.
 - ⬜ Signed JWT (RS256 + JWKS) or cached introspection to remove the per-request Auth Service call.
 - ⬜ Rate limiting at the gateway.
-- ⬜ More service tests (catalog, crm and inventory have very few), contract tests, frontend tests, Playwright E2E, k6 load test.
+- ✅ Frontend unit tests (Vitest) and formatting gate (Prettier) in CI.
+- ⬜ More service tests (catalog, crm and inventory have very few), contract tests, Playwright E2E, k6 load test.
 
 ### 7.3 PFA differentiators
 - ⬜ AI Service: demand/stock-out forecasting, replenishment recommendations, sales forecast, read-only assistant (section 8).
 - ⬜ Observability: Prometheus + Grafana, structured logs, OpenTelemetry tracing (Jaeger).
 - ⬜ Notification Service: low-stock / payment / failed-saga alerts by email and WebSocket.
-- ⬜ Frontend audit-trail page and AI Center.
+- ✅ Frontend audit-trail page (2026-12-05).
+- ⬜ Frontend AI Center.
 - ⬜ Optional: Kubernetes (Helm) deployment and image publishing in CI.
 - ⬜ Report material: C4 diagrams, saga sequence diagrams, monolith vs microservices comparison.
 
@@ -303,6 +305,7 @@ See `docs/DEPLOYMENT_SECURITY.md` and `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`.
 | `services/eventing/README.md` | Outbox/Inbox/Saga contract |
 | `docs/AI_ROADMAP.md`, `docs/AI_ARCHITECTURE.md` | AI scope |
 | `docs/PRODUCT_VISION_AND_ROADMAP.md`, `docs/EXECUTION_BACKLOG.md` | Product direction and backlog |
+| `frontend/README.md` | Frontend structure, permissions, pages, quality checks |
 | `docs/FRONTEND_API_MAP.md` | Frontend ↔ API map |
 
 ## 11. Development rules
@@ -416,6 +419,28 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-05 — Cleanup and frontend pass (branch `chore/cleanup-and-frontend`)
+**Removed (obsolete)**
+- `docs/architecture.md`, `docs/api-reference.md`, `docs/security-api-review.md`: described the monolith only and were superseded by this document, `docs/architecture/MICROSERVICES_ARCHITECTURE.md` and the service READMEs (`api-reference.md` also listed a non-existent `/api/auth/protected/`).
+- Local junk: empty `db.sqlite3` (the project uses PostgreSQL) and all `__pycache__` folders (both already git-ignored).
+- Frontend CI triggers on ~10 stale feature branches replaced by `main`, `integration/stockflow-v1`, `feat/**`, `chore/**`, limited to `frontend/**` changes; `npm install` → `npm ci` and `package-lock.json` committed for reproducible builds.
+- The root monolith is **kept** on purpose: it is still the gateway fallback (removal is roadmap item 7.1).
+
+**Backend**
+- `GET /api/auth/me/` now also returns `permissions` (shared `user_permission_codes()` helper, also used by introspection). New test; auth suite 15/15.
+
+**Frontend**
+- Permission-aware navigation: one `navigation` list drives menu and routes; items hidden without the permission, direct URLs show a "no access" screen (`components/RequirePermission.tsx`). Quick actions filtered the same way. UX only; services still enforce.
+- New **Audit trail** page (`/audit`) on the Audit Service: filters (service, operation, action, dates), pagination, request id and IP.
+- Dashboard moved to `features/dashboard/DashboardPage.tsx`: time-based greeting with the user's name, no report calls without `VIEW_REPORTS`, footnote corrected (it wrongly said "Django API" and "current balances").
+- `lib/errors.ts` replaces 10 copy-pasted `errorMessage` functions (messages no longer mention "Django"; field errors are labelled; 401/403/404/5xx/network explained). `lib/format.ts` for money/dates.
+- RTL (Arabic) layout fixed: the old CSS selector `.lg\:pl-64` never matched; the layout now uses logical utilities (`start-0`, `ps-64`, `border-e`).
+- Removed the non-functional "theme" setting stub. Sidebar menu scrolls on small screens. Role shown under the user name.
+- Prettier applied to all of `src` (pages written on single very long lines are now readable), Vitest + Testing Library with 15 tests (errors, formatting, session storage, permission guard). Vitest 5 (Vitest 3 had critical advisories).
+- `frontend/README.md` rewritten (it still described Django on port 8000).
+
+**Verified** — `npm run format:check`, `npm run typecheck`, `npm test` (15/15), `npm run build`, `npm audit --audit-level=high` (0 vulnerabilities); auth-service rebuilt and tests 15/15; `/api/auth/me/` through the gateway returns `['ADMIN']` and 24 permissions; Vite dev server serves the app and proxies `/api` to the gateway. Not done: clicking through every page in a real browser.
 
 ### 2026-12-05 — Audit Service (branch `feat/audit-service`)
 **What**
