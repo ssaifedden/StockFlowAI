@@ -1,4 +1,5 @@
 name: Frontend checks
+# Run the complete TypeScript and production-build gate for the integration branch.
 
 on:
   pull_request:
