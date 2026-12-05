@@ -112,6 +112,14 @@ export const erpApi = {
     },
   },
 
+  documents: {
+    list: <T>() => api.get<T>("/documents/").then((r) => r.data),
+    get: <T>(id: string) => api.get<T>(`/documents/${id}/`).then((r) => r.data),
+    upload: <T>(body: FormData) => api.post<T>("/documents/", body, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data),
+    archive: <T>(id: string) => api.post<T>(`/documents/${id}/archive/`).then((r) => r.data),
+    download: (id: string) => api.get<Blob>(`/documents/${id}/download/`, { responseType: "blob" }).then((r) => r.data),
+  },
+
   reports: {
     dashboard: <T>(params?: QueryParams) => api.get<T>("/reports/dashboard/", { params: query(params) }).then((r) => r.data),
     salesOverview: <T>(params?: QueryParams) => api.get<T>("/reports/sales/overview/", { params: query(params) }).then((r) => r.data),
