@@ -79,3 +79,36 @@ class DocumentArchiveView(APIView):
         document.status = Document.Status.ARCHIVED
         document.save(update_fields=["status", "updated_at"])
         return Response({"status": document.status}, status=status.HTTP_200_OK)
+
+
+class DocumentProcessView(APIView):
+    """Queue an extraction proposal; this endpoint never creates business records."""
+
+    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    required_permission = "MANAGE_DOCUMENTS"
+
+    def post(self, request, document_id):
+        from django.core.exceptions import ObjectDoesNotExist
+        from .extraction_services import enqueue_document_extraction
+
+        try:
+            extraction = enqueue_document_extraction(
+                document_id=document_id,
+                company_id=request.user.company_id,
+                requested_by=request.user.id,
+            )
+        except ObjectDoesNotExist:
+            return Response({"detail": "Document not found."}, status=status.HTTP_404_NOT_FOUND)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {
+                "extraction_id": str(extraction.id),
+                "document_id": str(document_id),
+                "version": extraction.version,
+                "status": extraction.status,
+                "dispatch": "queued",
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
