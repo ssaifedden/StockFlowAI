@@ -90,17 +90,25 @@ class DocumentSerializer(serializers.ModelSerializer):
         if Document.objects.filter(company_id=company_id, sha256=self._checksum).exists():
             raise serializers.ValidationError({"file": "This exact document has already been uploaded to your company."})
 
+        document = Document(
+            **validated_data,
+            company_id=company_id,
+            original_filename=original_name,
+            detected_content_type=self._detected_type,
+            size_bytes=upload.size,
+            sha256=self._checksum,
+            uploaded_by=request.user.id,
+        )
         try:
             with transaction.atomic():
-                return Document.objects.create(
-                    **validated_data,
-                    company_id=company_id,
-                    original_filename=original_name,
-                    file=upload,
-                    detected_content_type=self._detected_type,
-                    size_bytes=upload.size,
-                    sha256=self._checksum,
-                    uploaded_by=request.user.id,
-                )
+                document.file = upload
+                document.save(force_insert=True)
+            return document
         except IntegrityError as exc:
-            raise serializers.ValidationError({"file": "This exact document has already been uploaded to your company."}) from exc
+            # FileField writes to storage before the database INSERT. Remove
+            # that object if a concurrent upload wins the unique checksum race.
+            if document.file and document.file.name:
+                document.file.storage.delete(document.file.name)
+            raise serializers.ValidationError(
+                {"file": "This exact document has already been uploaded to your company."}
+            ) from exc
