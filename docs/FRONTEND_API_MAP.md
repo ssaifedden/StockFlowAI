@@ -119,3 +119,18 @@ Authentication and health-check endpoints remain in their existing dedicated mod
 - Confirm pagination envelope for each list endpoint.
 - Verify permission behavior with representative roles and two companies.
 - Run frontend typecheck/build and integration tests against a running local Django instance.
+
+## Documents
+
+Base path: `/api/documents/` (Document Service)
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/documents/` | `VIEW_DOCUMENTS` | List the caller's company documents |
+| POST | `/api/documents/` | `MANAGE_DOCUMENTS` | Upload a PDF, PNG, or JPEG using multipart form data |
+| GET | `/api/documents/{uuid}/` | `VIEW_DOCUMENTS` | Read document metadata |
+| GET | `/api/documents/{uuid}/download/` | `VIEW_DOCUMENTS` | Download the private original file |
+| POST | `/api/documents/{uuid}/archive/` | `MANAGE_DOCUMENTS` | Archive a document without deleting its original |
+
+DOC-01 is capture/archive only. OCR, AI extraction, field matching, and business transaction creation are not available.
+
