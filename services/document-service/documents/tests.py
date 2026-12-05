@@ -344,6 +344,11 @@ class MockExtractionProviderContractTests(SimpleTestCase):
         with self.assertRaisesMessage(ValueError, "Unsupported document extraction provider"):
             get_extraction_provider("not-configured")
 
+    def test_tesseract_provider_is_registered_without_loading_native_runtime(self):
+        from .extraction_providers import TesseractOCRProvider, get_extraction_provider
+
+        self.assertIsInstance(get_extraction_provider("tesseract"), TesseractOCRProvider)
+
     def test_invoice_parser_suggests_fields_with_evidence_and_confidence(self):
         from .extraction_providers import extract_invoice_field_suggestions
 
