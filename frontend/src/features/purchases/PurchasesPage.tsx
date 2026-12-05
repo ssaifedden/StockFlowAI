@@ -10,7 +10,8 @@ interface Supplier { id:number; name:string; is_active:boolean; }
 interface Product { id:number; name:string; sku:string; purchase_price:string; is_active:boolean; }
 interface Warehouse { id:number; name:string; is_active:boolean; }
 interface PurchaseLine { id:number; product_id:number; product_name:string; sku:string; quantity:string; received_quantity:string; unit_cost:string; subtotal:string; }
-interface SupplierInvoiceDraft { id:number; supplier_id:number; invoice_number:string; invoice_date:string; currency:string; total:string; status:string; source_document_id:string; created_at:string; }\ninterface PurchaseOrder { id:number; supplier_id:number; order_number:string; status:string; order_date:string; expected_delivery_date:string|null; currency:string; subtotal:string; discount:string; total:string; notes:string; items:PurchaseLine[]; created_at:string; }
+interface SupplierInvoiceDraft { id:number; supplier_id:number; invoice_number:string; invoice_date:string; currency:string; total:string; status:string; source_document_id:string; created_at:string; }
+interface PurchaseOrder { id:number; supplier_id:number; order_number:string; status:string; order_date:string; expected_delivery_date:string|null; currency:string; subtotal:string; discount:string; total:string; notes:string; items:PurchaseLine[]; created_at:string; }
 interface Page<T>{count:number;results:T[];}
 type LineForm={product_id:string;quantity:string;unit_cost:string;};
 const blankLine:LineForm={product_id:"",quantity:"1",unit_cost:"0.00"};
@@ -25,7 +26,8 @@ export default function PurchasesPage(){
  const [orderDate,setOrderDate]=useState(localDate(new Date()));const [expectedDate,setExpectedDate]=useState("");
  const [discount,setDiscount]=useState("0.00");const [notes,setNotes]=useState("");const [lines,setLines]=useState<LineForm[]>([{...blankLine}]);const [formError,setFormError]=useState("");
  const [receivingOrder,setReceivingOrder]=useState<PurchaseOrder|null>(null);const [warehouseId,setWarehouseId]=useState("");const [receiveQuantities,setReceiveQuantities]=useState<Record<number,string>>({});const [receiveError,setReceiveError]=useState("");const [receiptKey,setReceiptKey]=useState("");
- const ordersQuery=useQuery({queryKey:queryKeys.purchases.orders({status:statusFilter}),queryFn:()=>erpApi.purchases.orders.list<PurchaseOrder[]>({status:statusFilter==="all"?undefined:statusFilter})});\n const invoiceDraftsQuery=useQuery({queryKey:queryKeys.purchases.supplierInvoiceDrafts,queryFn:()=>erpApi.purchases.supplierInvoiceDrafts.list<SupplierInvoiceDraft[]>()});
+ const ordersQuery=useQuery({queryKey:queryKeys.purchases.orders({status:statusFilter}),queryFn:()=>erpApi.purchases.orders.list<PurchaseOrder[]>({status:statusFilter==="all"?undefined:statusFilter})});
+ const invoiceDraftsQuery=useQuery({queryKey:queryKeys.purchases.supplierInvoiceDrafts,queryFn:()=>erpApi.purchases.supplierInvoiceDrafts.list<SupplierInvoiceDraft[]>()});
  const suppliersQuery=useQuery({queryKey:queryKeys.crm.suppliers({page_size:100}),queryFn:()=>erpApi.crm.suppliers.list<Page<Supplier>>({page_size:100})});
  const productsQuery=useQuery({queryKey:queryKeys.catalog.products(),queryFn:()=>erpApi.catalog.products.list<Product[]>()});
  const warehousesQuery=useQuery({queryKey:queryKeys.inventory.warehouses(),queryFn:()=>erpApi.inventory.warehouses.list<Warehouse[]>()});
