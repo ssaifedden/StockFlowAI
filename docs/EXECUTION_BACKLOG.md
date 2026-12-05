@@ -44,6 +44,7 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [x] Add frontend extraction queue action, status polling, and accept/correct/reject review panel wired to verified Document Service routes.
 - [x] Add explicit extraction-provider registry and environment selection; `mock` and local Tesseract OCR are bundled, and unsupported provider names fail explicitly.
 - [x] Add French/English/Arabic Tesseract runtime, PDF rasterization, page/language limits, and conservative ICE/invoice-number/date/total/currency suggestions with confidence/evidence for human review.
+- [x] Enable CRM supplier lookup by ICE and show company-scoped supplier match candidates after the extracted ICE field is accepted or corrected.
 - [ ] Evaluate OCR quality against representative Moroccan supplier invoices and tune extraction patterns; current suggestions are heuristic, not production-validated.
 - [ ] Build a reviewed supplier-invoice-to-draft-purchase workflow with supplier/product matching and explicit human confirmation; do not create orders from unverified OCR output.
 - [ ] Validate Document Service Compose startup, migrations, permissions, upload/download/archive, extraction worker, latest frontend build, and browser workflow. Frontend CI passed on the review-UI commit; the matching microservices job was cancelled during image build, and subsequent provider-registry commits still need fresh CI validation.
