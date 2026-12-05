@@ -486,6 +486,106 @@ services:
     command: python manage.py publish_outbox --loop
     restart: unless-stopped
 
+  documents-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DOCUMENTS_DB_NAME:-stockflow_documents}
+      POSTGRES_USER: ${DOCUMENTS_DB_USER:-stockflow_documents}
+      POSTGRES_PASSWORD: ${DOCUMENTS_DB_PASSWORD:?Set DOCUMENTS_DB_PASSWORD}
+    volumes: [documents-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DOCUMENTS_DB_USER:-stockflow_documents} -d ${DOCUMENTS_DB_NAME:-stockflow_documents}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  documents-service:
+    build:
+      context: ..
+      dockerfile: services/document-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${DOCUMENTS_DJANGO_SECRET_KEY:?Set DOCUMENTS_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "documents-service,localhost,127.0.0.1"
+      DOCUMENTS_DB_NAME: ${DOCUMENTS_DB_NAME:-stockflow_documents}
+      DOCUMENTS_DB_USER: ${DOCUMENTS_DB_USER:-stockflow_documents}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:?Set DOCUMENTS_DB_PASSWORD}
+      DOCUMENTS_DB_HOST: documents-db
+      DOCUMENTS_DB_PORT: "5432"
+      DOCUMENT_STORAGE_ROOT: /var/lib/stockflow/documents
+      DOCUMENT_MAX_UPLOAD_BYTES: ${DOCUMENT_MAX_UPLOAD_BYTES:-20971520}
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      DOCUMENTS_RABBITMQ_HOST: rabbitmq
+      DOCUMENTS_RABBITMQ_PORT: "5672"
+      DOCUMENTS_RABBITMQ_USER: ${RABBITMQ_USER:-stockflow}
+      DOCUMENTS_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      DOCUMENTS_RABBITMQ_VHOST: /
+    volumes: ["documents-private-data:/var/lib/stockflow/documents"]
+    depends_on:
+      documents-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn document_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  documents-worker:
+    build:
+      context: ..
+      dockerfile: services/document-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${DOCUMENTS_DJANGO_SECRET_KEY:?Set DOCUMENTS_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DOCUMENTS_DB_NAME: ${DOCUMENTS_DB_NAME:-stockflow_documents}
+      DOCUMENTS_DB_USER: ${DOCUMENTS_DB_USER:-stockflow_documents}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:?Set DOCUMENTS_DB_PASSWORD}
+      DOCUMENTS_DB_HOST: documents-db
+      DOCUMENTS_DB_PORT: "5432"
+      DOCUMENT_STORAGE_ROOT: /var/lib/stockflow/documents
+      DOCUMENTS_RABBITMQ_HOST: rabbitmq
+      DOCUMENTS_RABBITMQ_PORT: "5672"
+      DOCUMENTS_RABBITMQ_USER: ${RABBITMQ_USER:-stockflow}
+      DOCUMENTS_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      DOCUMENTS_RABBITMQ_VHOST: /
+    volumes: ["documents-private-data:/var/lib/stockflow/documents"]
+    depends_on:
+      documents-db: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      documents-service: {condition: service_healthy}
+    command: ["python", "manage.py", "run_document_extraction_worker"]
+    restart: unless-stopped
+
+  documents-outbox:
+    build:
+      context: ..
+      dockerfile: services/document-service/Dockerfile
+    environment:
+      DJANGO_SECRET_KEY: ${DOCUMENTS_DJANGO_SECRET_KEY:?Set DOCUMENTS_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DOCUMENTS_DB_NAME: ${DOCUMENTS_DB_NAME:-stockflow_documents}
+      DOCUMENTS_DB_USER: ${DOCUMENTS_DB_USER:-stockflow_documents}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:?Set DOCUMENTS_DB_PASSWORD}
+      DOCUMENTS_DB_HOST: documents-db
+      DOCUMENTS_DB_PORT: "5432"
+      DOCUMENT_STORAGE_ROOT: /var/lib/stockflow/documents
+      DOCUMENTS_RABBITMQ_HOST: rabbitmq
+      DOCUMENTS_RABBITMQ_PORT: "5672"
+      DOCUMENTS_RABBITMQ_USER: ${RABBITMQ_USER:-stockflow}
+      DOCUMENTS_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      DOCUMENTS_RABBITMQ_VHOST: /
+    volumes: ["documents-private-data:/var/lib/stockflow/documents"]
+    depends_on:
+      documents-db: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      documents-service: {condition: service_healthy}
+    command: ["python", "manage.py", "run_document_outbox_dispatcher"]
+    restart: unless-stopped
+
   api-gateway:
     build:
       context: ..
@@ -511,3 +611,5 @@ volumes:
   purchases-db-data:
   reporting-db-data:
   reporting-archive-data:
+  documents-db-data:
+  documents-private-data:
