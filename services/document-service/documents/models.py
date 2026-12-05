@@ -22,6 +22,11 @@ class Document(models.Model):
 
     class Status(models.TextChoices):
         UPLOADED = "UPLOADED", "Uploaded"
+        QUEUED = "QUEUED", "Queued"
+        PROCESSING = "PROCESSING", "Processing"
+        NEEDS_REVIEW = "NEEDS_REVIEW", "Needs review"
+        VERIFIED = "VERIFIED", "Verified"
+        FAILED = "FAILED", "Failed"
         ARCHIVED = "ARCHIVED", "Archived"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
