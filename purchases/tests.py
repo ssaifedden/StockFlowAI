@@ -41,9 +41,36 @@ class PurchaseOrderSerializerTests(TestCase):
         order = serializer.save(company_id=1, created_by=7)
         line = order.items.using("purchases").get()
         self.assertEqual(order.subtotal, Decimal("30.00"))
-        self.assertEqual(order.total, Decimal("28.00"))
+        self.assertEqual(order.tax_total, Decimal("5.60"))
+        self.assertEqual(order.total, Decimal("33.60"))
+        self.assertEqual(line.tax_rate, Decimal("20.00"))
+        self.assertEqual(line.tax_amount, Decimal("5.60"))
         self.assertEqual(line.product_name, "Steel")
         self.assertEqual(line.sku, "STEEL-01")
+
+    def test_purchase_totals_apply_mixed_vat_rates_after_discount(self):
+        serializer = PurchaseOrderSerializer()
+        items = [
+            {"quantity": Decimal("2.000"), "unit_cost": Decimal("100.00"), "tax_rate": Decimal("20.00")},
+            {"quantity": Decimal("1.000"), "unit_cost": Decimal("50.00"), "tax_rate": Decimal("10.00")},
+            {"quantity": Decimal("1.000"), "unit_cost": Decimal("25.00"), "tax_rate": Decimal("0.00")},
+        ]
+        totals = serializer._totals(items, Decimal("0.00"))
+        self.assertEqual(totals["subtotal"], Decimal("275.00"))
+        self.assertEqual(totals["tax_total"], Decimal("45.50"))
+        self.assertEqual(totals["total"], Decimal("320.50"))
+        self.assertEqual(
+            [line["tax_amount"] for line in totals["line_tax"]],
+            [Decimal("40.00"), Decimal("5.00"), Decimal("0.00")],
+        )
+
+    def test_purchase_vat_rejects_rate_above_100(self):
+        serializer = PurchaseOrderSerializer()
+        with self.assertRaises(Exception):
+            serializer._totals(
+                [{"quantity": Decimal("1"), "unit_cost": Decimal("10"), "tax_rate": Decimal("101")}],
+                Decimal("0"),
+            )
 
     def test_supplier_from_another_company_is_rejected(self):
         other = Supplier.objects.using("crm").create(company_id=2, name="Private Supplier")
