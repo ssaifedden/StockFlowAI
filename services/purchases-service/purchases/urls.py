@@ -13,6 +13,7 @@ from .views import (
     SupplierInvoiceDraftLinesAPIView,
     SupplierInvoiceDraftMatchAPIView,
     SupplierInvoiceDraftApproveAPIView,
+    SupplierInvoiceDraftLinkOrderAPIView,
 )
 
 urlpatterns = [
@@ -21,6 +22,7 @@ urlpatterns = [
     path("supplier-invoice-drafts/<int:draft_id>/lines/", SupplierInvoiceDraftLinesAPIView.as_view(), name="supplier-invoice-draft-lines"),
     path("supplier-invoice-drafts/<int:draft_id>/match/", SupplierInvoiceDraftMatchAPIView.as_view(), name="supplier-invoice-draft-match"),
     path("supplier-invoice-drafts/<int:draft_id>/approve/", SupplierInvoiceDraftApproveAPIView.as_view(), name="supplier-invoice-draft-approve"),
+    path("supplier-invoice-drafts/<int:draft_id>/link-order/", SupplierInvoiceDraftLinkOrderAPIView.as_view(), name="supplier-invoice-draft-link-order"),
     path("orders/", PurchaseOrderListCreateAPIView.as_view(), name="purchase-order-list-create"),
     path("orders/<int:pk>/", PurchaseOrderDetailAPIView.as_view(), name="purchase-order-detail"),
     path("orders/<int:pk>/submit/", PurchaseOrderSubmitAPIView.as_view(), name="purchase-order-submit"),
