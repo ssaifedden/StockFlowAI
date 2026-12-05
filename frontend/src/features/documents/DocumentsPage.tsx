@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Download, FileText, RefreshCw, UploadCloud } from "lucide-react";
-import api from "../../lib/api";
+import { erpApi } from "../../lib/erpApi";
+import { queryKeys } from "../../lib/queryKeys";
 
 type DocumentType =
   | "SUPPLIER_INVOICE"
@@ -53,8 +54,8 @@ export default function DocumentsPage() {
   const [message, setMessage] = useState("");
 
   const documentsQuery = useQuery({
-    queryKey: ["documents"],
-    queryFn: async () => (await api.get<DocumentRecord[]>("/documents/")).data,
+    queryKey: queryKeys.documents.all,
+    queryFn: () => erpApi.documents.list<DocumentRecord[]>(),
   });
 
   const uploadMutation = useMutation({
@@ -64,15 +65,13 @@ export default function DocumentsPage() {
       body.append("file", file);
       body.append("document_type", documentType);
       body.append("notes", notes);
-      return api.post<DocumentRecord>("/documents/", body, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      return erpApi.documents.upload<DocumentRecord>(body);
     },
     onSuccess: () => {
       setFile(null);
       setNotes("");
       setMessage("Document uploaded to your private company inbox.");
-      void queryClient.invalidateQueries({ queryKey: ["documents"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all });
     },
     onError: (error) => {
       const detail = (error as { response?: { data?: { detail?: string; file?: string[] } } }).response?.data;
@@ -81,14 +80,14 @@ export default function DocumentsPage() {
   });
 
   const archiveMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/documents/${id}/archive/`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["documents"] }),
+    mutationFn: (id: string) => erpApi.documents.archive(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }),
   });
 
   async function downloadDocument(document: DocumentRecord) {
     try {
-      const response = await api.get<Blob>(`/documents/${document.id}/download/`, { responseType: "blob" });
-      const url = URL.createObjectURL(response.data);
+      const blob = await erpApi.documents.download(document.id);
+      const url = URL.createObjectURL(blob);
       const anchor = window.document.createElement("a");
       anchor.href = url;
       anchor.download = document.original_filename;
