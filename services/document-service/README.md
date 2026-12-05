@@ -40,7 +40,9 @@ The asynchronous extraction lifecycle, durable outbox/worker, provider contract,
 
 `DOCUMENT_EXTRACTION_PROVIDER` defaults to `mock`. Set it to `tesseract` to enable local OCR for PDF/PNG/JPEG documents. The image includes Tesseract language data for French, English, and Arabic; `DOCUMENT_OCR_LANGUAGES` and `DOCUMENT_OCR_MAX_PAGES` configure language selection and the PDF page cap. The Tesseract adapter extracts text and conservative suggestions for Moroccan ICE, invoice number/date, total amount, and currency. These are heuristic suggestions only: accuracy must be evaluated against representative real invoices, and every field requires human review. Unknown provider names fail explicitly rather than silently falling back.
 
-Supplier/product matching and conversion to a supplier bill or purchase workflow are also **not implemented**. No upload or extraction action creates a purchase, payment, invoice, or stock movement. Human review is required before any future business transaction flow.
+Accepted/corrected invoice number, date, total, currency, and ICE can be reviewed in the frontend. A CRM supplier can be selected by ICE, then the frontend requests a Purchases supplier-invoice draft. Purchases verifies the source document through a shared-secret internal endpoint and accepts only a company-owned `SUPPLIER_INVOICE` in `VERIFIED` state. Duplicate supplier invoice numbers are rejected.
+
+The current Purchases integration stores a draft invoice header only. Line-item/product matching, tax/VAT breakdown, due dates, supplier-bill approval/posting, payment, accounting entries, and stock movements are **not implemented**. OCR output never directly posts a transaction.
 
 ## Local development
 
