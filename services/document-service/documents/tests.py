@@ -327,12 +327,18 @@ class DocumentExtractionFoundationTests(TestCase):
 
 class MockExtractionProviderContractTests(SimpleTestCase):
     def test_mock_provider_returns_empty_proposal_without_side_effects(self):
-        from .extraction_providers import MockExtractionProvider, ExtractionOutput
+        from .extraction_providers import MockExtractionProvider, ExtractionOutput, get_extraction_provider
 
-        result = MockExtractionProvider().extract(
+        result = get_extraction_provider("mock").extract(
             file_path="/tmp/source.pdf",
             content_type="application/pdf",
         )
         self.assertIsInstance(result, ExtractionOutput)
         self.assertEqual(result.provider_version, "mock-1")
         self.assertEqual(result.fields, ())
+
+    def test_unknown_provider_fails_explicitly(self):
+        from .extraction_providers import get_extraction_provider
+
+        with self.assertRaisesMessage(ValueError, "Unsupported document extraction provider"):
+            get_extraction_provider("not-configured")
