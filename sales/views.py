@@ -389,7 +389,7 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                 due_date=due_date,
                 subtotal=order.subtotal,
                 discount=order.discount,
-                tax_total=Decimal("0.00"),
+                tax_total=order.tax_total,
                 total=order.total,
                 amount_paid=Decimal("0.00"),
                 notes=order.notes,
@@ -405,6 +405,8 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                     quantity=line.quantity,
                     unit_price=line.unit_price,
                     subtotal=line.subtotal,
+                    tax_rate=line.tax_rate,
+                    tax_amount=line.tax_amount,
                 )
                 for line in order_items
             ])
@@ -438,6 +440,8 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                     "quantity": item.quantity,
                     "unit_price": item.unit_price,
                     "subtotal": item.subtotal,
+                    "tax_rate": item.tax_rate,
+                    "tax_amount": item.tax_amount,
                 }
                 for item in invoice.items.all()
             ],
