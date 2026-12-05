@@ -42,6 +42,7 @@ export const queryKeys = {
   documents: {
     all: ["documents"] as const,
     detail: (id: string) => ["documents", id] as const,
+    extraction: (id: string) => ["documents", id, "latest-extraction"] as const,
   },
   reports: {
     all: ["reports"] as const,
