@@ -16,6 +16,7 @@ import {
   Truck,
   Warehouse,
   RotateCcw,
+  FileText,
 } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -38,6 +39,7 @@ const InvoicesPage = lazy(() => import("./features/sales/InvoicesPage"));
 const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
 const ReportsPage = lazy(() => import("./features/reports/ReportsPage"));
 const SupplierReturnsPage = lazy(() => import("./features/purchases/SupplierReturnsPage"));
+const DocumentsPage = lazy(() => import("./features/documents/DocumentsPage"));
 
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
@@ -82,6 +84,7 @@ const navigation = [
   { key: "sales", to: "/sales", icon: ShoppingCart },
   { key: "purchases", to: "/purchases", icon: ShoppingBag },
   { key: "supplierReturns", to: "/supplier-returns", icon: RotateCcw },
+  { key: "documents", to: "/documents", icon: FileText },
   { key: "payments", to: "/payments", icon: CreditCard },
   { key: "reports", to: "/reports", icon: FileBarChart },
 ];
@@ -190,6 +193,7 @@ function DashboardLayout() {
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/purchases" element={<PurchasesPage />} />
             <Route path="/supplier-returns" element={<SupplierReturnsPage />} />
+            <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/payments" element={<InvoicesPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
