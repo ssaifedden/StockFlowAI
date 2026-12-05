@@ -213,6 +213,19 @@ class SalesOrderSerializer(serializers.ModelSerializer):
                     )
                 )
 
+            if items_data is not None and any('tax_rate' not in item for item in items_data):
+                product_map = {
+                    product.pk: product
+                    for product in Product.objects.using('catalog').filter(
+                        company_id=company_id,
+                        pk__in=[item['product_id'] for item in items_data],
+                        is_active=True,
+                    )
+                }
+                for item in items_data:
+                    if 'tax_rate' not in item:
+                        item['tax_rate'] = product_map[item['product_id']].tax_rate
+
             discount = (
                 requested_discount
                 if requested_discount is not None
