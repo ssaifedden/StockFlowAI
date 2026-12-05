@@ -127,8 +127,11 @@ class Command(BaseCommand):
                     outcome = handle_extraction_message(payload)
                     ch.basic_ack(delivery_tag=method.delivery_tag)
                     self.stdout.write(f"Extraction message {outcome}")
+                except (ValueError, DocumentExtraction.DoesNotExist):
+                    logger.exception("Discarding invalid or unresolvable extraction message")
+                    ch.basic_ack(delivery_tag=method.delivery_tag)
                 except Exception:
-                    logger.exception("Extraction message failed; requeueing")
+                    logger.exception("Transient extraction message failure; requeueing")
                     ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
 
             channel.basic_consume(queue=QUEUE_NAME, on_message_callback=callback)
