@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Download, FileText, Play, RefreshCw, UploadCloud } from "lucide-react";
+import { Archive, Check, Download, FileText, Play, RefreshCw, UploadCloud, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 
@@ -36,6 +36,11 @@ const documentTypes: { value: DocumentType; label: string }[] = [
   { value: "OTHER", label: "Other" },
 ];
 
+interface ExtractionRecord {
+  id: string; version: number; status: string; provider_key: string; provider_version: string; error_message: string;
+  fields: Array<{ id: string; field_key: string; value: unknown; confidence: string | null; evidence: string; review_status: string; reviewed_value: unknown }>;
+}
+
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -52,10 +57,26 @@ export default function DocumentsPage() {
   const [documentType, setDocumentType] = useState<DocumentType>("SUPPLIER_INVOICE");
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState("");
+  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
+  const [corrections, setCorrections] = useState<Record<string, string>>({});
   const processMutation = useMutation({
     mutationFn: (id: string) => erpApi.documents.process<{ extraction_id: string }>(id),
     onSuccess: () => { setMessage("Extraction queued. Refresh the inbox to see its status."); void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }); },
     onError: () => setMessage("Could not queue extraction. Check MANAGE_DOCUMENTS permission and retry."),
+  });
+
+  const extractionQuery = useQuery({
+    queryKey: queryKeys.documents.extraction(selectedDocumentId ?? ""),
+    queryFn: () => erpApi.documents.latestExtraction<ExtractionRecord>(selectedDocumentId!),
+    enabled: Boolean(selectedDocumentId), retry: false,
+    refetchInterval: (query) => ["QUEUED", "PROCESSING"].includes(query.state.data?.status ?? "") ? 2500 : false,
+  });
+  const reviewMutation = useMutation({
+    mutationFn: ({ fieldId, decision, value }: { fieldId: string; decision: "ACCEPTED" | "CORRECTED" | "REJECTED"; value?: string }) => {
+      if (!selectedDocumentId || !extractionQuery.data) throw new Error("No extraction selected.");
+      return erpApi.documents.reviewField(selectedDocumentId, extractionQuery.data.id, fieldId, { review_status: decision, ...(decision === "CORRECTED" ? { reviewed_value: value } : {}) });
+    },
+    onSuccess: () => { if (selectedDocumentId) { void queryClient.invalidateQueries({ queryKey: queryKeys.documents.extraction(selectedDocumentId) }); void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all }); } },
   });
 
   const documentsQuery = useQuery({
@@ -183,7 +204,7 @@ export default function DocumentsPage() {
                     <td className="px-5 py-4 text-slate-600">{formatBytes(document.size_bytes)}</td>
                     <td className="px-5 py-4 text-slate-600">{formatDate(document.created_at)}</td>
                     <td className="px-5 py-4"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{document.status.replaceAll("_", " ")}</span></td>
-                    <td className="px-5 py-4"><div className="flex items-center gap-2"><button type="button" title="Download original" onClick={() => void downloadDocument(document)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Download size={16} /></button>{document.status !== "ARCHIVED" && <button type="button" title="Queue extraction" disabled={processMutation.isPending} onClick={() => processMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Play size={16} /></button>}{document.status !== "ARCHIVED" && <button type="button" title="Archive document" disabled={archiveMutation.isPending} onClick={() => archiveMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Archive size={16} /></button>}</div></td>
+                    <td className="px-5 py-4"><div className="flex items-center gap-2"><button type="button" title="Download original" onClick={() => void downloadDocument(document)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Download size={16} /></button>{document.status !== "ARCHIVED" && <button type="button" title="Queue extraction" disabled={processMutation.isPending} onClick={() => processMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Play size={16} /></button>{document.status !== "ARCHIVED" && <button type="button" title="Review extraction" onClick={() => setSelectedDocumentId(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><FileText size={16} /></button>}}{document.status !== "ARCHIVED" && <button type="button" title="Archive document" disabled={archiveMutation.isPending} onClick={() => archiveMutation.mutate(document.id)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Archive size={16} /></button>}</div></td>
                   </tr>
                 ))}
               </tbody>
@@ -191,6 +212,18 @@ export default function DocumentsPage() {
           </div>
         )}
       </section>
+
+
+      {selectedDocumentId && (
+        <section className="card p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold text-slate-900">Extraction review</h2><p className="mt-1 text-xs text-slate-500">Verify suggested values. This does not create a purchase order.</p></div><button type="button" onClick={() => setSelectedDocumentId(null)} className="btn-secondary"><X size={15} /> Close</button></div>
+          {extractionQuery.isLoading ? <p className="py-5 text-sm text-slate-500">Loading extraction…</p> : extractionQuery.isError ? <div className="py-5 text-sm text-slate-600"><p>No extraction exists yet, or the worker has not finished.</p><button type="button" onClick={() => void extractionQuery.refetch()} className="mt-2 font-semibold text-brand-700 underline">Retry</button></div> : extractionQuery.data && <>
+            <p className="mt-4 text-sm text-slate-700">Version {extractionQuery.data.version} · {extractionQuery.data.status.replaceAll("_", " ")} · {extractionQuery.data.provider_key} {extractionQuery.data.provider_version}</p>
+            {extractionQuery.data.error_message && <p role="alert" className="mt-2 text-sm text-rose-700">{extractionQuery.data.error_message}</p>}
+            {extractionQuery.data.fields.length === 0 ? <p className="mt-4 text-sm text-slate-500">No fields were extracted.</p> : <div className="mt-4 divide-y divide-slate-100">{extractionQuery.data.fields.map((field) => <div key={field.id} className="py-4"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="min-w-0"><p className="text-sm font-semibold capitalize text-slate-800">{field.field_key.replaceAll("_", " ")}</p><p className="mt-1 break-words text-sm text-slate-600">{typeof field.value === "string" ? field.value : JSON.stringify(field.value)}</p>{field.evidence && <p className="mt-1 text-xs text-slate-400">Evidence: {field.evidence}</p>}<p className="mt-1 text-xs text-slate-400">Confidence: {field.confidence ?? "n/a"} · {field.review_status}</p></div>{field.review_status === "PENDING" && <div className="flex shrink-0 flex-wrap gap-2"><button type="button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "ACCEPTED" })} className="btn-secondary"><Check size={14} /> Accept</button><button type="button" disabled={reviewMutation.isPending || !corrections[field.id]?.trim()} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "CORRECTED", value: corrections[field.id] })} className="btn-secondary">Correct</button><button type="button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "REJECTED" })} className="btn-secondary"><X size={14} /> Reject</button></div>}</div>{field.review_status === "PENDING" && <label className="mt-3 block text-xs font-medium text-slate-500">Corrected value<input value={corrections[field.id] ?? ""} onChange={(event) => setCorrections((current) => ({ ...current, [field.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700" placeholder="Enter verified value, then choose Correct" /></label>}</div>)}</div>}
+          </>}
+        </section>
+      )}
 
       <aside className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <strong>Extraction is currently a mock foundation.</strong> The process action queues a review proposal; production OCR is not enabled and no purchase, payment, or stock movement is created.
