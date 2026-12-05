@@ -11,8 +11,8 @@ from .models import PurchaseOrder, PurchaseOrderItem
 class PurchaseOrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = PurchaseOrderItem
-        fields = ["id", "product_id", "product_name", "sku", "quantity", "received_quantity", "unit_cost", "subtotal"]
-        read_only_fields = ["id", "product_name", "sku", "received_quantity", "subtotal"]
+        fields = ["id", "product_id", "product_name", "sku", "quantity", "received_quantity", "unit_cost", "tax_rate", "tax_amount", "subtotal"]
+        read_only_fields = ["id", "product_name", "sku", "received_quantity", "tax_rate", "tax_amount", "subtotal"]
 
     def validate_quantity(self, value):
         if value <= 0:
@@ -33,11 +33,11 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
         fields = [
             "id", "company_id", "supplier_id", "order_number", "status",
             "order_date", "expected_delivery_date", "currency", "subtotal",
-            "discount", "total", "notes", "items", "created_by",
+            "discount", "tax_total", "total", "notes", "items", "created_by",
             "approved_by", "approved_at", "created_at", "updated_at",
         ]
         read_only_fields = [
-            "id", "company_id", "status", "subtotal", "total", "created_by",
+            "id", "company_id", "status", "subtotal", "tax_total", "total", "created_by",
             "approved_by", "approved_at", "created_at", "updated_at",
         ]
 
@@ -83,6 +83,7 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError({"items":f"Product {row['product_id']} is unavailable for this company."})
                 row["product_name"]=product.get("name","")
                 row["sku"]=product.get("sku","")
+                row["tax_rate"]=Decimal(str(product.get("tax_rate", "0.00")) )
 
         # Validate the document-level discount before persistence so clients
         # receive a normal field validation response rather than a save error.
@@ -118,17 +119,51 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                 quantity=row["quantity"],
                 unit_cost=row["unit_cost"],
                 subtotal=line_total,
+                tax_rate=row.get("tax_rate", Decimal("0.00")),
+                tax_amount=row.get("tax_amount", Decimal("0.00")),
             ))
         return result
 
     def _totals(self, items, discount):
-        subtotal = sum(
-            ((row["quantity"] * row["unit_cost"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) for row in items),
-            Decimal("0.00"),
-        )
+        cent = Decimal("0.01")
+        line_bases = [
+            (row["quantity"] * row["unit_cost"]).quantize(cent, rounding=ROUND_HALF_UP)
+            for row in items
+        ]
+        subtotal = sum(line_bases, Decimal("0.00"))
         if discount > subtotal:
             raise serializers.ValidationError({"discount": "Discount cannot exceed the subtotal."})
-        return {"subtotal": subtotal, "discount": discount, "total": subtotal - discount}
+
+        remaining_discount = discount
+        tax_total = Decimal("0.00")
+        for index, (row, base) in enumerate(zip(items, line_bases)):
+            if index == len(items) - 1:
+                allocated_discount = remaining_discount
+            elif subtotal:
+                allocated_discount = (discount * base / subtotal).quantize(
+                    cent, rounding=ROUND_HALF_UP
+                )
+                allocated_discount = min(allocated_discount, remaining_discount)
+            else:
+                allocated_discount = Decimal("0.00")
+            remaining_discount -= allocated_discount
+            taxable_base = base - allocated_discount
+            rate = Decimal(str(row.get("tax_rate", "0.00")))
+            if rate < 0 or rate > 100:
+                raise serializers.ValidationError({"items": "Tax rate must be between 0 and 100."})
+            tax_amount = (taxable_base * rate / Decimal("100")).quantize(
+                cent, rounding=ROUND_HALF_UP
+            )
+            row["tax_rate"] = rate
+            row["tax_amount"] = tax_amount
+            tax_total += tax_amount
+
+        return {
+            "subtotal": subtotal,
+            "discount": discount,
+            "tax_total": tax_total,
+            "total": subtotal - discount + tax_total,
+        }
 
     def create(self, validated_data):
         items = validated_data.pop("items")
@@ -155,7 +190,7 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Only draft purchase orders can be modified.")
             if items is None:
                 items = list(order.items.values(
-                    "product_id", "product_name", "sku", "quantity", "unit_cost"
+                    "product_id", "product_name", "sku", "quantity", "unit_cost", "tax_rate"
                 ))
             discount = requested_discount if requested_discount is not None else order.discount
             totals = self._totals(items, discount)
