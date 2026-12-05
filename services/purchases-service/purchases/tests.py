@@ -25,7 +25,7 @@ from purchases.models import (
 from purchases.sagas import create_purchase_saga, execute_purchase_saga
 from purchases.models import SupplierInvoiceDraft
 from rest_framework.test import APIRequestFactory, force_authenticate
-from purchases.views import SupplierInvoiceDraftCreateAPIView
+from purchases.views import SupplierInvoiceDraftCreateAPIView, SupplierInvoiceDraftLinkOrderAPIView
 
 
 class PurchaseSagaTests(TestCase):
@@ -296,3 +296,63 @@ class SupplierInvoiceDraftApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["invoice_number"], "LOCAL-1")
+
+
+class SupplierInvoiceDraftPurchaseOrderLinkTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = type("Principal", (), {
+            "id": 22, "company_id": 7, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_PURCHASES", "VIEW_PURCHASES"}),
+        })()
+        self.order = PurchaseOrder.objects.create(
+            company_id=7, supplier_id=91, order_number="PO-INVOICE-LINK",
+            status=PurchaseOrder.Status.APPROVED, order_date=date(2026, 12, 5),
+        )
+        self.draft = SupplierInvoiceDraft.objects.create(
+            company_id=7, supplier_id=91,
+            source_document_id="32345678-1234-5678-1234-567812345678",
+            invoice_number="FAC-LINK-1", invoice_date=date(2026, 12, 5),
+            currency="MAD", total=Decimal("100.00"), created_by=22,
+        )
+
+    def test_links_approved_order_for_same_company_and_supplier(self):
+        request = self.factory.post(
+            f"/api/purchases/supplier-invoice-drafts/{self.draft.pk}/link-order/",
+            {"purchase_order_id": self.order.pk}, format="json",
+        )
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftLinkOrderAPIView.as_view()(request, draft_id=self.draft.pk)
+        self.assertEqual(response.status_code, 200)
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.purchase_order_id, self.order.pk)
+
+    def test_rejects_order_from_another_company(self):
+        foreign_order = PurchaseOrder.objects.create(
+            company_id=8, supplier_id=91, order_number="PO-FOREIGN-LINK",
+            status=PurchaseOrder.Status.APPROVED, order_date=date(2026, 12, 5),
+        )
+        request = self.factory.post(
+            f"/api/purchases/supplier-invoice-drafts/{self.draft.pk}/link-order/",
+            {"purchase_order_id": foreign_order.pk}, format="json",
+        )
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftLinkOrderAPIView.as_view()(request, draft_id=self.draft.pk)
+        self.assertEqual(response.status_code, 400)
+        self.draft.refresh_from_db()
+        self.assertIsNone(self.draft.purchase_order_id)
+
+    def test_rejects_order_for_different_supplier(self):
+        other_supplier_order = PurchaseOrder.objects.create(
+            company_id=7, supplier_id=92, order_number="PO-WRONG-SUPPLIER",
+            status=PurchaseOrder.Status.APPROVED, order_date=date(2026, 12, 5),
+        )
+        request = self.factory.post(
+            f"/api/purchases/supplier-invoice-drafts/{self.draft.pk}/link-order/",
+            {"purchase_order_id": other_supplier_order.pk}, format="json",
+        )
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftLinkOrderAPIView.as_view()(request, draft_id=self.draft.pk)
+        self.assertEqual(response.status_code, 400)
+        self.draft.refresh_from_db()
+        self.assertIsNone(self.draft.purchase_order_id)
