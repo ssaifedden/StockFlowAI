@@ -635,6 +635,19 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
     permission_classes = [HasRolePermission]
     required_permission = "MANAGE_PURCHASES"
 
+    def get_permissions(self):
+        self.required_permission = (
+            "VIEW_PURCHASES" if self.request.method in ("GET", "HEAD", "OPTIONS")
+            else "MANAGE_PURCHASES"
+        )
+        return super().get_permissions()
+
+    def get(self, request):
+        drafts = SupplierInvoiceDraft.objects.filter(
+            company_id=request.user.company_id
+        ).order_by("-created_at")
+        return Response(SupplierInvoiceDraftSerializer(drafts, many=True).data)
+
     def post(self, request):
         serializer = SupplierInvoiceDraftSerializer(
             data=request.data,
