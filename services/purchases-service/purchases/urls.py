@@ -13,6 +13,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("supplier-invoice-drafts/", SupplierInvoiceDraftCreateAPIView.as_view(), name="supplier-invoice-draft-list"),
     path("supplier-invoice-drafts/from-document/", SupplierInvoiceDraftCreateAPIView.as_view(), name="supplier-invoice-draft-from-document"),
     path("orders/", PurchaseOrderListCreateAPIView.as_view(), name="purchase-order-list-create"),
     path("orders/<int:pk>/", PurchaseOrderDetailAPIView.as_view(), name="purchase-order-detail"),
