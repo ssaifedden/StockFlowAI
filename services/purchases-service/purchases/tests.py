@@ -23,6 +23,9 @@ from purchases.models import (
     SupplierReturn, SupplierReturnItem,
 )
 from purchases.sagas import create_purchase_saga, execute_purchase_saga
+from purchases.models import SupplierInvoiceDraft
+from rest_framework.test import APIRequestFactory, force_authenticate
+from purchases.views import SupplierInvoiceDraftCreateAPIView
 
 
 class PurchaseSagaTests(TestCase):
@@ -201,3 +204,63 @@ class PurchaseSagaTests(TestCase):
             retry_call.call_args.kwargs["idempotency_key"],
             "stable-inventory-idempotency-key",
         )
+
+
+class SupplierInvoiceDraftApiTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = type("Principal", (), {
+            "id": 22, "company_id": 7, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_PURCHASES"}),
+        })()
+        self.payload = {
+            "supplier_id": 91,
+            "source_document_id": "12345678-1234-5678-1234-567812345678",
+            "invoice_number": "FAC-2026-001",
+            "invoice_date": "2026-12-05",
+            "currency": "MAD",
+            "total": "1234.50",
+            "notes": "Human-reviewed source document",
+        }
+
+    @patch("purchases.serializers.crm_supplier", return_value={"id": 91, "company_id": 7, "is_active": True})
+    def test_creates_company_scoped_draft_without_posting_stock(self, supplier_lookup):
+        request = self.factory.post("/api/purchases/supplier-invoice-drafts/from-document/", self.payload, format="json")
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
+        self.assertEqual(response.status_code, 201)
+        draft = SupplierInvoiceDraft.objects.get()
+        self.assertEqual(draft.company_id, 7)
+        self.assertEqual(draft.created_by, 22)
+        self.assertEqual(draft.status, SupplierInvoiceDraft.Status.DRAFT)
+        self.assertEqual(draft.total, Decimal("1234.50"))
+        self.assertEqual(str(draft.source_document_id), self.payload["source_document_id"])
+        supplier_lookup.assert_called_once_with(91, 7, None)
+
+    @patch("purchases.serializers.crm_supplier", return_value={"id": 91, "company_id": 7, "is_active": True})
+    def test_duplicate_supplier_invoice_number_returns_conflict(self, supplier_lookup):
+        for _ in range(2):
+            request = self.factory.post("/api/purchases/supplier-invoice-drafts/from-document/", self.payload, format="json")
+            force_authenticate(request, user=self.user)
+            response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(SupplierInvoiceDraft.objects.count(), 1)
+
+    @patch("purchases.serializers.crm_supplier", return_value={"id": 91, "company_id": 7, "is_active": True})
+    def test_nonpositive_invoice_total_is_rejected(self, supplier_lookup):
+        payload = {**self.payload, "total": "0"}
+        request = self.factory.post("/api/purchases/supplier-invoice-drafts/from-document/", payload, format="json")
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(SupplierInvoiceDraft.objects.count(), 0)
+
+    def test_requires_manage_purchases_permission(self):
+        user = type("Principal", (), {
+            "id": 23, "company_id": 7, "is_authenticated": True,
+            "permissions": frozenset({"VIEW_PURCHASES"}),
+        })()
+        request = self.factory.post("/api/purchases/supplier-invoice-drafts/from-document/", self.payload, format="json")
+        force_authenticate(request, user=user)
+        response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
+        self.assertEqual(response.status_code, 403)
