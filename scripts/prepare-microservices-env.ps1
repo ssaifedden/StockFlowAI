@@ -50,7 +50,7 @@ else {
 
 Push-Location $repoRoot
 try {
-    docker compose -f infra/docker-compose.microservices.yml config --quiet
+    docker compose --env-file $envFile -f infra/docker-compose.microservices.yml config --quiet
     if ($LASTEXITCODE -ne 0) {
         throw "Docker Compose configuration validation failed."
     }
