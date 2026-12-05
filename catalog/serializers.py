@@ -46,6 +46,13 @@ class ProductSerializer(serializers.ModelSerializer):
             )
         return value
     
+    def validate_tax_rate(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError(
+                "VAT rate must be between 0 and 100 percent."
+            )
+        return value
+
     def validate_sku(self, value):
         company_id = self.context['request'].user.company_id
 
@@ -90,6 +97,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'description',
             'purchase_price',
             'selling_price',
+            'tax_rate',
             'unit',
             'is_active',
             'created_at',
