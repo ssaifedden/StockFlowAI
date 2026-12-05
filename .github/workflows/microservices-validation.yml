@@ -114,7 +114,7 @@ jobs:
             /api/inventory/warehouses/ \
             /api/sales/orders/ \
             /api/purchases/orders/ \
-            /api/reports/sales/overview/ \\
+            /api/reports/sales/overview/ \
             /api/documents/; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
             if [[ "${code}" != "401" && "${code}" != "403" ]]; then
