@@ -71,6 +71,10 @@ These are product observations from official product/documentation pages, not a 
 - SaaS commercial capabilities such as subscription plans, trials, billing, usage limits, and self-service organization onboarding need dedicated implementation and verification.
 - Production readiness still requires end-to-end validation, data reconciliation, operational backup/restore evidence, security review, and deployment controls.
 
+### Document Center implementation note
+
+DOC-01 adds a separate Document Service for tenant-scoped private PDF/PNG/JPEG upload, checksum-based duplicate rejection, metadata listing, authenticated download, and archive. This is capture-and-archive only; OCR and AI extraction are not yet implemented or evaluated.
+
 ### Validation note
 
 At the reviewed repository head, GitHub Actions showed successful Django backend tests, frontend checks, and microservices validation workflows. This is useful CI evidence, but it does not prove that every browser workflow, external integration, production deployment, backup, or restore has been validated.
@@ -93,7 +97,7 @@ Use the following status labels when planning work:
 | CRM | Basic customer/supplier directory | Leads, pipeline, activities, tasks, follow-ups, interaction history, segments |
 | Finance | Partial invoicing/payment capabilities | Double-entry ledger, accounts, expenses, bills, cash/bank, reconciliation, receivable/payable ageing and statements |
 | Reporting | Existing event-based reports and exports | Profitability, COGS, stock valuation, cash flow, ageing, saved reports and scheduled reports |
-| Document center | Planned | Upload inbox, scanning, OCR, field extraction, matching, review, archival and audit |
+| Document center | Partial (DOC-01 capture/archive) | OCR, field extraction, matching, review, transaction linkage and audit expansion |
 | AI | Planned | Explainable stock/sales forecasts, suggested replenishment, grounded read-only assistant and anomaly review |
 | SaaS operations | Partial technical tenant foundation | Self-service signup, plans, trial, billing, usage limits, tenant lifecycle and admin console |
 | Integrations | Foundation needed | API keys, webhooks, accounting/e-commerce/shipping/payment integrations |
