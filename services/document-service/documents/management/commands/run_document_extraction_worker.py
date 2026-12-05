@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from documents.extraction_providers import MockExtractionProvider
-from documents.models import Document, DocumentExtraction, DocumentOutboxEvent
+from documents.models import Document, DocumentExtraction, ExtractedField
 from documents.outbox import QUEUE_NAME
 
 logger = logging.getLogger(__name__)
@@ -22,6 +22,8 @@ def handle_extraction_message(payload):
     if not extraction_id or not document_id or not company_id:
         raise ValueError("Message is missing extraction_id, document_id, or company_id")
 
+    # Keep the row lock and transaction through provider execution. If the worker
+    # crashes, the transaction rolls back and RabbitMQ can safely redeliver.
     with transaction.atomic():
         extraction = (
             DocumentExtraction.objects.select_for_update()
@@ -48,20 +50,17 @@ def handle_extraction_message(payload):
             return "rejected"
 
         extraction.status = DocumentExtraction.Status.PROCESSING
-        extraction.started_at = extraction.started_at or timezone.now()
+        extraction.started_at = timezone.now()
         extraction.save(update_fields=("status", "started_at"))
         document.status = Document.Status.PROCESSING
         document.save(update_fields=("status", "updated_at"))
 
-    provider = MockExtractionProvider()
-    try:
-        output = provider.extract(
-            file_path=extraction.document.file.path,
-            content_type=extraction.document.detected_content_type,
-        )
-    except Exception as exc:
-        with transaction.atomic():
-            extraction = DocumentExtraction.objects.select_for_update().get(pk=extraction_id)
+        try:
+            output = MockExtractionProvider().extract(
+                file_path=document.file.path,
+                content_type=document.detected_content_type,
+            )
+        except Exception as exc:
             extraction.status = DocumentExtraction.Status.FAILED
             extraction.error_code = "PROVIDER_ERROR"
             extraction.error_message = str(exc)[:500]
@@ -69,14 +68,11 @@ def handle_extraction_message(payload):
             extraction.save(update_fields=(
                 "status", "error_code", "error_message", "completed_at"
             ))
-            Document.objects.filter(pk=document_id, company_id=company_id).update(
-                status=Document.Status.FAILED
-            )
-        logger.exception("Document extraction failed: %s", extraction_id)
-        return "failed"
+            document.status = Document.Status.FAILED
+            document.save(update_fields=("status", "updated_at"))
+            logger.exception("Document extraction failed: %s", extraction_id)
+            return "failed"
 
-    with transaction.atomic():
-        extraction = DocumentExtraction.objects.select_for_update().get(pk=extraction_id)
         extraction.provider_version = output.provider_version
         extraction.language = output.language
         extraction.raw_text = output.raw_text
@@ -86,7 +82,6 @@ def handle_extraction_message(payload):
             "provider_version", "language", "raw_text", "status", "completed_at"
         ))
         for item in output.fields:
-            from documents.models import ExtractedField
             ExtractedField.objects.update_or_create(
                 extraction=extraction,
                 field_key=item.key,
@@ -98,11 +93,9 @@ def handle_extraction_message(payload):
                     "review_status": ExtractedField.ReviewStatus.PENDING,
                 },
             )
-        Document.objects.filter(pk=document_id, company_id=company_id).update(
-            status=Document.Status.NEEDS_REVIEW
-        )
+        document.status = Document.Status.NEEDS_REVIEW
+        document.save(update_fields=("status", "updated_at"))
     return "processed"
-
 
 class Command(BaseCommand):
     help = "Consume durable document extraction requests and create review proposals."
