@@ -210,7 +210,7 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Only draft purchase orders can be modified.")
             if items is None:
                 items = list(order.items.using("purchases").values(
-                    "product_id", "product_name", "sku", "quantity", "unit_cost"
+                    "product_id", "product_name", "sku", "quantity", "unit_cost", "tax_rate"
                 ))
             discount = requested_discount if requested_discount is not None else order.discount
             totals = self._totals(items, discount)
