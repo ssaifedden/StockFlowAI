@@ -9,11 +9,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .permissions import RolePermissionRequiredMixin
+from .permissions import RolePermissionRequiredMixin, HasRolePermission
 from .sagas import create_purchase_saga, execute_purchase_saga
 from eventing.models import enqueue_event
-from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem
-from .serializers import PurchaseOrderSerializer
+from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem, SupplierInvoiceDraft
+from .serializers import PurchaseOrderSerializer, SupplierInvoiceDraftSerializer
 
 
 def _purchase_order_event_payload(order):
@@ -627,4 +627,37 @@ class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
         return Response(
             PurchaseOrderSupplierReturnAPIView._return_data(supplier_return),
             status=status.HTTP_200_OK,
+        )
+
+
+class SupplierInvoiceDraftCreateAPIView(APIView):
+    """Create a company-scoped draft from human-reviewed document fields only."""
+    permission_classes = [HasRolePermission]
+    required_permission = "MANAGE_PURCHASES"
+
+    def post(self, request):
+        serializer = SupplierInvoiceDraftSerializer(
+            data=request.data,
+            context={
+                "company_id": request.user.company_id,
+                "token": (request.auth or {}).get("token") if isinstance(request.auth, dict) else None,
+            },
+        )
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        data["company_id"] = request.user.company_id
+        data["created_by"] = request.user.id
+        try:
+            draft = SupplierInvoiceDraft.objects.create(**data)
+        except Exception as exc:
+            from django.db import IntegrityError
+            if isinstance(exc, IntegrityError):
+                return Response(
+                    {"detail": "A draft for this supplier invoice number already exists."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            raise
+        return Response(
+            SupplierInvoiceDraftSerializer(draft).data,
+            status=status.HTTP_201_CREATED,
         )
