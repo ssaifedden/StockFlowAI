@@ -59,3 +59,6 @@ DOCUMENTS_RABBITMQ_VHOST = os.getenv("DOCUMENTS_RABBITMQ_VHOST", "/")
 
 # Provider selection is explicit; mock remains the safe default until a real OCR adapter is configured.
 DOCUMENT_EXTRACTION_PROVIDER = os.getenv("DOCUMENT_EXTRACTION_PROVIDER", "mock").strip().lower()
+
+DOCUMENT_OCR_LANGUAGES = os.getenv("DOCUMENT_OCR_LANGUAGES", "fra+eng+ara")
+DOCUMENT_OCR_MAX_PAGES = int(os.getenv("DOCUMENT_OCR_MAX_PAGES", "20"))
