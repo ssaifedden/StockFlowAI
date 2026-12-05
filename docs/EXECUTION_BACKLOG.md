@@ -48,6 +48,17 @@ See [`PRODUCT_VISION_AND_ROADMAP.md`](./PRODUCT_VISION_AND_ROADMAP.md) for the c
 - [ ] Document production-only release gates (DB grants, TLS/proxy, backup/restore, secrets).
 - [ ] Do not perform destructive database changes or merge without user approval.
 
+## Document Center — DOC-01 capture and archive
+- [x] Add a separate Document Service with its own PostgreSQL database and private file volume.
+- [x] Add tenant-scoped upload, list, detail, authenticated download, and archive endpoints.
+- [x] Validate PDF/PNG/JPEG file signatures, enforce upload size limits, and reject same-company duplicate checksums.
+- [x] Add Auth Service permission codes and gateway routing for document access.
+- [x] Add the Documents frontend inbox and upload form.
+- [ ] Run Compose, migration, security, API, and browser validation on the current branch.
+- [ ] DOC-02: evaluate OCR providers against permission-cleared Moroccan documents before implementing extraction.
+
+**Boundary:** DOC-01 stores originals only. OCR, AI extraction, confidence scoring, field review, matching, and transaction creation are not implemented.
+
 ## Phase 4 — AI foundation
 - [ ] Audit data readiness and history coverage before selecting models.
 - [ ] Define AI service boundaries and secure Django-to-AI service contract.
