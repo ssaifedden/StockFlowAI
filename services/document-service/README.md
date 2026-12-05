@@ -36,15 +36,15 @@ This command defines `VIEW_DOCUMENTS` and `MANAGE_DOCUMENTS`; it does not grant 
 
 ## Extraction and review boundary
 
-The asynchronous extraction lifecycle, durable outbox/worker, provider contract, mock provider, confidence/evidence fields, and human accept/correct/reject review API are implemented as a foundation. The frontend can queue processing, poll status, and review proposed fields.
+The asynchronous extraction lifecycle, durable outbox/worker, provider contract, mock provider, local Tesseract OCR adapter, confidence/evidence fields, and human accept/correct/reject review API are implemented. The frontend can queue processing, poll status, and review proposed fields.
 
-`DOCUMENT_EXTRACTION_PROVIDER` defaults to `mock`; this is the only bundled provider. The mock deliberately returns no extracted fields. A real OCR adapter (including PDF/image OCR, language support, structured invoice parsing, and representative Moroccan invoice validation) is **not implemented**. Unknown provider names fail explicitly rather than silently falling back.
+`DOCUMENT_EXTRACTION_PROVIDER` defaults to `mock`. Set it to `tesseract` to enable local OCR for PDF/PNG/JPEG documents. The image includes Tesseract language data for French, English, and Arabic; `DOCUMENT_OCR_LANGUAGES` and `DOCUMENT_OCR_MAX_PAGES` configure language selection and the PDF page cap. The Tesseract adapter extracts text and conservative suggestions for Moroccan ICE, invoice number/date, total amount, and currency. These are heuristic suggestions only: accuracy must be evaluated against representative real invoices, and every field requires human review. Unknown provider names fail explicitly rather than silently falling back.
 
 Supplier/product matching and conversion to a supplier bill or purchase workflow are also **not implemented**. No upload or extraction action creates a purchase, payment, invoice, or stock movement. Human review is required before any future business transaction flow.
 
 ## Local development
 
-Configure `DOCUMENTS_DB_PASSWORD`, `DOCUMENTS_DJANGO_SECRET_KEY`, and `DOCUMENT_EXTRACTION_PROVIDER=mock` in the ignored root `.env`, then start the stack:
+Configure `DOCUMENTS_DB_PASSWORD`, `DOCUMENTS_DJANGO_SECRET_KEY`, and `DOCUMENT_EXTRACTION_PROVIDER=mock` (or `tesseract` to opt into OCR) in the ignored root `.env`, then start the stack:
 
 ```bash
 docker compose --env-file .env -f infra/docker-compose.microservices.yml up -d --build documents-db documents-service api-gateway
