@@ -23,6 +23,7 @@ interface Product {
   description: string;
   purchase_price: string;
   selling_price: string;
+  tax_rate: string;
   unit: string;
   is_active: boolean;
   created_at: string;
@@ -37,6 +38,7 @@ interface ProductPayload {
   description: string;
   purchase_price: string;
   selling_price: string;
+  tax_rate: string;
   unit: string;
   is_active: boolean;
 }
@@ -61,6 +63,7 @@ const emptyForm: ProductForm = {
   description: "",
   purchase_price: "0.00",
   selling_price: "0.00",
+  tax_rate: "20.00",
   unit: "unit",
   is_active: true,
 };
@@ -185,6 +188,7 @@ export default function ProductsPage() {
       description: product.description ?? "",
       purchase_price: product.purchase_price,
       selling_price: product.selling_price,
+      tax_rate: product.tax_rate,
       unit: product.unit,
       is_active: product.is_active,
     });
@@ -203,6 +207,7 @@ export default function ProductsPage() {
       description: form.description.trim(),
       purchase_price: form.purchase_price,
       selling_price: form.selling_price,
+      tax_rate: form.tax_rate,
       unit: form.unit.trim() || "unit",
       is_active: form.is_active,
     };
@@ -224,8 +229,13 @@ export default function ProductsPage() {
     }
     const purchasePrice = Number(payload.purchase_price);
     const sellingPrice = Number(payload.selling_price);
+    const taxRate = Number(payload.tax_rate);
     if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || !Number.isFinite(sellingPrice) || sellingPrice < 0) {
       setFormError("Purchase and selling prices must be valid non-negative amounts.");
+      return;
+    }
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      setFormError("VAT rate must be between 0 and 100%.");
       return;
     }
     saveMutation.mutate({ id: editingProduct?.id, payload });
@@ -313,6 +323,7 @@ export default function ProductsPage() {
                   <th className="px-5 py-3 font-semibold">Category</th>
                   <th className="px-5 py-3 font-semibold">Purchase price</th>
                   <th className="px-5 py-3 font-semibold">Selling price</th>
+                  <th className="px-5 py-3 font-semibold">VAT</th>
                   <th className="px-5 py-3 font-semibold">Status</th>
                   <th className="px-5 py-3 text-right font-semibold">Actions</th>
                 </tr>
@@ -328,6 +339,7 @@ export default function ProductsPage() {
                     <td className="px-5 py-4 text-slate-600">{product.category_name || "—"}</td>
                     <td className="px-5 py-4 text-slate-600">{formatPrice(product.purchase_price)}</td>
                     <td className="px-5 py-4 font-medium text-slate-800">{formatPrice(product.selling_price)}</td>
+                    <td className="px-5 py-4 text-slate-600">{Number(product.tax_rate).toLocaleString()}%</td>
                     <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${product.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{product.is_active ? "Active" : "Archived"}</span></td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1">
@@ -407,7 +419,7 @@ export default function ProductsPage() {
                 <label className="text-sm font-medium text-slate-700">Purchase price (MAD)
                   <input required type="number" min="0" step="0.01" value={form.purchase_price} onChange={(event) => setForm({ ...form, purchase_price: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
                 </label>
-                <label className="text-sm font-medium text-slate-700">Selling price (MAD)
+                <label className="text-sm font-medium text-slate-700">VAT rate (%)\n                  <input required type="number" min="0" max="100" step="0.01" value={form.tax_rate} onChange={(event) => setForm({ ...form, tax_rate: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />\n                </label>\n                <label className="text-sm font-medium text-slate-700">Selling price (MAD)
                   <input required type="number" min="0" step="0.01" value={form.selling_price} onChange={(event) => setForm({ ...form, selling_price: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" />
                 </label>
                 <label className="text-sm font-medium text-slate-700 sm:col-span-2">Description
