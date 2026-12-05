@@ -292,6 +292,7 @@ services:
       SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
       CATALOG_SERVICE_URL: http://catalog-service:8000
       CRM_SERVICE_URL: http://crm-service:8000
+      DOCUMENT_SERVICE_URL: http://documents-service:8000
       INVENTORY_SERVICE_URL: http://inventory-service:8000
       LEGACY_PURCHASES_DB_NAME: ${LEGACY_PURCHASES_DB_NAME:-}
       LEGACY_PURCHASES_DB_USER: ${LEGACY_PURCHASES_DB_USER:-}
@@ -306,6 +307,7 @@ services:
       catalog-service: {condition: service_healthy}
       crm-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
+      documents-service: {condition: service_healthy}
       documents-service: {condition: service_healthy}
     command: sh -c "python manage.py migrate && gunicorn purchases_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
@@ -345,6 +347,7 @@ services:
       REPORTING_DB_PORT: "5432"
       AUTH_SERVICE_URL: http://auth-service:8000
       AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
     volumes: ["../scripts/demo:/app/demo:ro"]
     depends_on:
       reporting-db: {condition: service_healthy}
