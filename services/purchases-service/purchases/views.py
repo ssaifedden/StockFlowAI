@@ -19,7 +19,7 @@ from .serializers import PurchaseOrderSerializer, SupplierInvoiceDraftSerializer
 def _purchase_order_event_payload(order):
     """Stable reporting snapshot emitted with purchase-order lifecycle events."""
     items = list(order.items.values(
-        "product_id", "product_name", "sku", "quantity", "unit_cost", "subtotal"
+        "product_id", "product_name", "sku", "quantity", "unit_cost", "tax_rate", "tax_amount", "subtotal"
     ))
     return {
         "company_id": order.company_id,
@@ -31,12 +31,15 @@ def _purchase_order_event_payload(order):
         "currency": order.currency,
         "subtotal": str(order.subtotal),
         "discount": str(order.discount),
+        "tax_total": str(order.tax_total),
         "total": str(order.total),
         "items": [
             {
                 **item,
                 "quantity": str(item["quantity"]),
                 "unit_cost": str(item["unit_cost"]),
+                "tax_rate": str(item["tax_rate"]),
+                "tax_amount": str(item["tax_amount"]),
                 "subtotal": str(item["subtotal"]),
             }
             for item in items
