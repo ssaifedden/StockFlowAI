@@ -20,12 +20,12 @@ from django.utils import timezone
 from eventing.models import OutboxEvent, SagaExecution
 from purchases.models import (
     GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem,
-    SupplierReturn, SupplierReturnItem,
+    SupplierReturn, SupplierReturnItem, SupplierInvoiceDraftLine,
 )
 from purchases.sagas import create_purchase_saga, execute_purchase_saga
 from purchases.models import SupplierInvoiceDraft
 from rest_framework.test import APIRequestFactory, force_authenticate
-from purchases.views import SupplierInvoiceDraftCreateAPIView, SupplierInvoiceDraftLinkOrderAPIView
+from purchases.views import (SupplierInvoiceDraftCreateAPIView, SupplierInvoiceDraftLinkOrderAPIView, SupplierInvoiceDraftMatchAPIView)
 
 
 class PurchaseSagaTests(TestCase):
@@ -356,3 +356,88 @@ class SupplierInvoiceDraftPurchaseOrderLinkTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.draft.refresh_from_db()
         self.assertIsNone(self.draft.purchase_order_id)
+
+
+class SupplierInvoiceThreeWayMatchSafetyTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = type("Principal", (), {
+            "id": 22, "company_id": 7, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_PURCHASES", "VIEW_PURCHASES"}),
+        })()
+        self.order = PurchaseOrder.objects.create(
+            company_id=7, supplier_id=91, order_number="PO-MATCH-SAFETY",
+            status=PurchaseOrder.Status.PARTIALLY_RECEIVED, order_date=date(2026, 12, 5),
+        )
+        self.po_line = PurchaseOrderItem.objects.create(
+            order=self.order, product_id=501, product_name="Widget",
+            quantity=Decimal("10.000"), received_quantity=Decimal("5.000"),
+            unit_cost=Decimal("4.00"), tax_rate=Decimal("20.00"),
+            tax_amount=Decimal("8.00"), subtotal=Decimal("40.00"),
+        )
+        self.receipt = GoodsReceipt.objects.create(
+            company_id=7, order=self.order, warehouse_id=3,
+            idempotency_key="match-receipt-1", request_hash="b" * 64,
+            status=GoodsReceipt.Status.COMPLETED, received_by=22,
+        )
+        GoodsReceiptItem.objects.create(
+            receipt=self.receipt, purchase_order_item_id=self.po_line.pk,
+            product_id=501, product_name="Widget", quantity=Decimal("5.000"),
+        )
+        self.draft = SupplierInvoiceDraft.objects.create(
+            company_id=7, supplier_id=91,
+            source_document_id="42345678-1234-5678-1234-567812345678",
+            purchase_order=self.order, invoice_number="FAC-MATCH-1",
+            invoice_date=date(2026, 12, 5), currency="MAD",
+            total=Decimal("28.80"), created_by=22,
+        )
+
+    def _match(self):
+        request = self.factory.get(
+            f"/api/purchases/supplier-invoice-drafts/{self.draft.pk}/match/"
+        )
+        force_authenticate(request, user=self.user)
+        return SupplierInvoiceDraftMatchAPIView().get(request, draft_id=self.draft.pk)
+
+    def test_cumulative_split_invoice_quantity_cannot_exceed_received_quantity(self):
+        for line_number in (1, 2):
+            SupplierInvoiceDraftLine.objects.create(
+                draft=self.draft, line_number=line_number, description="Widget",
+                product_id=501, purchase_order_item_id=self.po_line.pk,
+                quantity=Decimal("3.000"), unit_price=Decimal("4.00"),
+                tax_rate=Decimal("20.00"), tax_amount=Decimal("2.40"),
+                line_total=Decimal("14.40"),
+            )
+
+        response = self._match()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["approval_allowed"])
+        self.assertEqual(response.data["status"], "VARIANCE")
+        self.assertEqual(
+            response.data["lines"][0]["total_invoiced_quantity_for_po_line"],
+            "6.000",
+        )
+        self.assertFalse(response.data["lines"][0]["quantity_match"])
+
+    def test_product_only_match_is_rejected_when_product_has_multiple_po_lines(self):
+        PurchaseOrderItem.objects.create(
+            order=self.order, product_id=501, product_name="Widget alternate line",
+            quantity=Decimal("2.000"), unit_cost=Decimal("4.00"),
+            tax_rate=Decimal("20.00"), tax_amount=Decimal("0.00"),
+            subtotal=Decimal("8.00"),
+        )
+        SupplierInvoiceDraftLine.objects.create(
+            draft=self.draft, line_number=1, description="Widget",
+            product_id=501, quantity=Decimal("1.000"),
+            unit_price=Decimal("4.00"), tax_rate=Decimal("20.00"),
+            tax_amount=Decimal("0.80"), line_total=Decimal("4.80"),
+        )
+        self.draft.total = Decimal("4.80")
+        self.draft.save(update_fields=["total"])
+
+        response = self._match()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["approval_allowed"])
+        self.assertEqual(response.data["lines"][0]["status"], "UNMATCHED")
