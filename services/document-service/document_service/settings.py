@@ -1,0 +1,52 @@
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    raise RuntimeError("DJANGO_SECRET_KEY must be configured")
+DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
+ALLOWED_HOSTS = [
+    value.strip()
+    for value in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,documents-service").split(",")
+    if value.strip()
+]
+
+INSTALLED_APPS = [
+    "django.contrib.contenttypes",
+    "django.contrib.auth",
+    "rest_framework",
+    "documents",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+]
+ROOT_URLCONF = "document_service.urls"
+WSGI_APPLICATION = "document_service.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("DOCUMENTS_DB_NAME", "stockflow_documents"),
+        "USER": os.getenv("DOCUMENTS_DB_USER", "stockflow_documents"),
+        "PASSWORD": os.getenv("DOCUMENTS_DB_PASSWORD", ""),
+        "HOST": os.getenv("DOCUMENTS_DB_HOST", "localhost"),
+        "PORT": os.getenv("DOCUMENTS_DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
+TIME_ZONE = "UTC"
+MEDIA_ROOT = os.getenv("DOCUMENT_STORAGE_ROOT", "/var/lib/stockflow/documents")
+MEDIA_URL = ""  # Deliberately no public media URL.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["documents.authentication.AuthServiceAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+}
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "http://auth-service:8000").rstrip("/")
+AUTH_SERVICE_SHARED_SECRET = os.getenv("AUTH_SERVICE_SHARED_SECRET", "")
+DOCUMENT_MAX_UPLOAD_BYTES = int(os.getenv("DOCUMENT_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
