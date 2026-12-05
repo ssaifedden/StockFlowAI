@@ -56,3 +56,6 @@ DOCUMENTS_RABBITMQ_PORT = int(os.getenv("DOCUMENTS_RABBITMQ_PORT", "5672"))
 DOCUMENTS_RABBITMQ_USER = os.getenv("DOCUMENTS_RABBITMQ_USER", "stockflow")
 DOCUMENTS_RABBITMQ_PASSWORD = os.getenv("DOCUMENTS_RABBITMQ_PASSWORD", "")
 DOCUMENTS_RABBITMQ_VHOST = os.getenv("DOCUMENTS_RABBITMQ_VHOST", "/")
+
+# Provider selection is explicit; mock remains the safe default until a real OCR adapter is configured.
+DOCUMENT_EXTRACTION_PROVIDER = os.getenv("DOCUMENT_EXTRACTION_PROVIDER", "mock").strip().lower()
