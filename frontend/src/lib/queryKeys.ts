@@ -36,6 +36,8 @@ export const queryKeys = {
     all: ["purchases"] as const,
     orders: (filters?: Record<string, unknown>) => ["purchases", "orders", filters ?? {}] as const,
     order: (id: number) => ["purchases", "orders", id] as const,
+    receipts: (orderId: number) => ["purchases", "receipts", orderId] as const,
+    supplierReturns: (orderId?: number) => ["purchases", "supplier-returns", ...(orderId === undefined ? [] : [orderId])] as const,
   },
   reports: {
     all: ["reports"] as const,
