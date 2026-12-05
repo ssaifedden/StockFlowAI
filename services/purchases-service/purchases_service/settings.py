@@ -31,3 +31,10 @@ RABBITMQ_URL=os.getenv("RABBITMQ_URL","amqp://guest:guest@rabbitmq:5672/%2F")
 EVENT_EXCHANGE=os.getenv("EVENT_EXCHANGE","stockflow.events")
 
 DOCUMENT_SERVICE_URL=os.getenv("DOCUMENT_SERVICE_URL","http://documents-service:8000").rstrip("/")
+
+# Audit trail: authenticated API mutations are written to the local outbox
+# and published to the Audit Service (see services/eventing/audit.py).
+AUDIT_SERVICE_NAME = "purchases"
+if "eventing" not in INSTALLED_APPS:
+    INSTALLED_APPS.append("eventing")
+MIDDLEWARE.append("eventing.audit.AuditOutboxMiddleware")

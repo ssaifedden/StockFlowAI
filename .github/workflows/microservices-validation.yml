@@ -41,6 +41,8 @@ jobs:
       REPORTING_DJANGO_SECRET_KEY: ci-reporting-django-secret-key
       DOCUMENTS_DB_PASSWORD: ci-documents-db-password
       DOCUMENTS_DJANGO_SECRET_KEY: ci-documents-django-secret-key
+      AUDIT_DB_PASSWORD: ci-audit-db-password
+      AUDIT_DJANGO_SECRET_KEY: ci-audit-django-secret-key
       RABBITMQ_USER: stockflow
       RABBITMQ_PASSWORD: ci-rabbitmq-password
       GATEWAY_PORT: "8080"
@@ -60,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting documents; do
+          for service in auth catalog crm inventory sales purchases reporting documents audit; do
             echo "=== $service: Python compilation ==="
             "${compose[@]}" run --rm --no-deps "${service}-service" python -m compileall -q /app
           done
@@ -73,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting documents; do
+          for service in auth catalog crm inventory sales purchases reporting documents audit; do
             echo "=== $service: system check ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py check
             echo "=== $service: migration drift ==="
@@ -87,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting documents; do
+          for service in auth catalog crm inventory sales purchases reporting documents audit; do
             echo "=== $service: tests ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
           done
@@ -99,7 +101,7 @@ jobs:
           compose=(docker compose -f infra/docker-compose.microservices.yml)
           # Check every service from inside the gateway's Docker network.
           "${compose[@]}" exec -T api-gateway sh -ec '
-            for service in auth catalog crm inventory sales purchases reporting documents; do
+            for service in auth catalog crm inventory sales purchases reporting documents audit; do
               wget -qO- "http://${service}-service:8000/health/" >/dev/null
               echo "${service}-service health: ok"
             done
@@ -116,7 +118,7 @@ jobs:
             /api/sales/orders/ \
             /api/purchases/orders/ \
             /api/reports/sales/overview/ \
-            /api/documents/; do
+            /api/documents/ \n            /api/audit/events/; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
             if [[ "${code}" != "401" && "${code}" != "403" ]]; then
               echo "Expected unauthenticated 401/403 for ${path}, got ${code}" >&2

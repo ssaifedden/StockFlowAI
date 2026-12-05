@@ -26,6 +26,10 @@ def publish_pending(batch_size=100):
         channel.queue_declare(queue="stockflow.reporting", durable=True)
         for key in ("sales.#", "purchases.#", "inventory.#"):
             channel.queue_bind(exchange=settings.EVENT_EXCHANGE, queue="stockflow.reporting", routing_key=key)
+        # Declare the Audit Service queue up front so audit events published
+        # before the audit consumer first starts are retained, not dropped.
+        channel.queue_declare(queue="stockflow.audit", durable=True)
+        channel.queue_bind(exchange=settings.EVENT_EXCHANGE, queue="stockflow.audit", routing_key="audit.#")
         channel.confirm_delivery()
 
         max_attempts = max(1, int(getattr(settings, "EVENT_OUTBOX_MAX_ATTEMPTS", 10)))

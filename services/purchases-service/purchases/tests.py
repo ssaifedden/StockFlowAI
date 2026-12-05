@@ -397,7 +397,7 @@ class SupplierInvoiceThreeWayMatchSafetyTests(TestCase):
             f"/api/purchases/supplier-invoice-drafts/{self.draft.pk}/match/"
         )
         force_authenticate(request, user=self.user)
-        return SupplierInvoiceDraftMatchAPIView().get(request, draft_id=self.draft.pk)
+        return SupplierInvoiceDraftMatchAPIView.as_view()(request, draft_id=self.draft.pk)
 
     def test_cumulative_split_invoice_quantity_cannot_exceed_received_quantity(self):
         for line_number in (1, 2):

@@ -16,7 +16,7 @@ if (-not (Test-Path $envFile)) {
 else {
     $currentLines = @(Get-Content $envFile)
     $exampleLines = @(Get-Content $envExample)
-    $keysToEnsure = @("DOCUMENTS_DB_PASSWORD", "DOCUMENTS_DJANGO_SECRET_KEY")
+    $keysToEnsure = @("DOCUMENTS_DB_PASSWORD", "DOCUMENTS_DJANGO_SECRET_KEY", "AUDIT_DB_PASSWORD", "AUDIT_DJANGO_SECRET_KEY")
     $updated = $false
 
     foreach ($key in $keysToEnsure) {

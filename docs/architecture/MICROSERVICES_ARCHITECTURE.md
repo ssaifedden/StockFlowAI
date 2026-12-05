@@ -13,11 +13,12 @@ The original backend was a Django modular monolith with multiple PostgreSQL alia
 - **Sales Service:** independent project/database, orders, invoices, invoice numbering, idempotent payments and PDF generation; Catalog/CRM reads and Inventory stock mutations use private HTTP contracts.
 - **Purchases Service:** independent project/database, purchase orders, goods receipts, supplier returns and approvals; Catalog/CRM snapshots and Inventory stock changes use private HTTP contracts.
 - **Reporting Service:** independent project/database and API; consumes Sales, Purchases and Inventory events into local event-fact projections without querying domain databases. Its inventory and purchase summaries are currently partial and eventually consistent.
-- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*`, `/api/sales/*`, `/api/purchases/*` and `/api/reports/*` to their owning services; remaining API routes still go to the legacy monolith.
+- **Audit Service:** independent project/database; consumes `audit.<service>.api_mutation` events published through each service's transactional outbox and stores an append-only, company-scoped audit trail at `/api/audit/events/`. Includes an idempotent `import_legacy_audit` command.
+- **API Gateway:** routes `/api/auth/*`, `/api/catalog/*`, `/api/crm/*`, `/api/inventory/*`, `/api/sales/*`, `/api/purchases/*`, `/api/reports/*`, `/api/documents/*` and `/api/audit/*` to their owning services; remaining API routes still go to the legacy monolith.
 - **Controlled imports:** explicit, ID-preserving import commands exist for Auth, Catalog, CRM, Inventory, Sales and Purchases; imports are opt-in and do not run automatically.
 
 ## Still in the monolith / outstanding boundaries
-The root Django project remains the compatibility runtime for legacy audit-trail endpoints, operational health routes, OpenAPI/schema/docs, Django admin, and any API paths not yet routed to an extracted owner. AI remains planned and has no runnable AI service or model implementation. The API Gateway deliberately keeps a legacy fallback for these routes.
+The root Django project remains the compatibility runtime for operational health routes, OpenAPI/schema/docs, Django admin, and any API paths not yet routed to an extracted owner. AI remains planned and has no runnable AI service or model implementation. The API Gateway deliberately keeps a legacy fallback for these routes.
 
 Sales, Purchases and Inventory persist transactional Outbox events in their own databases and publish through dedicated RabbitMQ workers. Reporting consumes Sales, Purchases and Inventory events with a durable queue and idempotent Inbox, then stores event-fact projections in its own database. A separate Reporting archive worker drains the durable all-events RabbitMQ archive queue into append-only JSONL files on a named persistent volume; it fsyncs each record before acknowledging the delivery and retains malformed envelopes in a separate repair file. This creates a durable local archive from the time the queue binding is active, but does not recreate earlier history or replace off-host immutable backups. Sales invoice/order/payment/void, Inventory movement, and Purchases order/receipt/return events are represented in the current projections. Reporting remains eventually consistent and incomplete: inventory summaries are movement-based rather than live balance/valuation reports, and purchase financial projections are partial. Historical completeness requires a trusted event archive; legacy current-state tables must not be used to fabricate event history.
 
@@ -33,6 +34,7 @@ Sales confirmation/cancellation and Purchases goods-receipt/supplier-return work
 | Sales | Orders, invoices, invoice lines, payments and numbering | Inventory balances or customer master data |
 | Purchases | Purchase orders, receipts, supplier returns | Inventory balances or supplier master data |
 | Reporting | Reporting projections and export orchestration | Authoritative transactional records |
+| Audit | Append-only audit trail of API mutations | Business state or authorization decisions |
 | Gateway | Routing, request IDs, edge rate limits and forwarding | Business rules or persistent business entities |
 
 ## Communication and reliability rules

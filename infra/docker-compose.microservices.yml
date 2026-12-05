@@ -597,6 +597,134 @@ services:
     command: ["python", "manage.py", "run_document_outbox_dispatcher"]
     restart: unless-stopped
 
+  audit-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${AUDIT_DB_NAME:-stockflow_audit}
+      POSTGRES_USER: ${AUDIT_DB_USER:-stockflow_audit}
+      POSTGRES_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
+    volumes: [audit-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${AUDIT_DB_USER:-stockflow_audit} -d ${AUDIT_DB_NAME:-stockflow_audit}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  audit-service:
+    build:
+      context: ..
+      dockerfile: services/audit-service/Dockerfile
+    environment: &audit-env
+      DJANGO_SECRET_KEY: ${AUDIT_DJANGO_SECRET_KEY:?Set AUDIT_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "audit-service,localhost,127.0.0.1"
+      AUDIT_DB_NAME: ${AUDIT_DB_NAME:-stockflow_audit}
+      AUDIT_DB_USER: ${AUDIT_DB_USER:-stockflow_audit}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
+      AUDIT_DB_HOST: audit-db
+      AUDIT_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+      EVENT_QUEUE: stockflow.audit
+      EVENT_CONSUMER_NAME: audit-trail-v1
+      EVENT_ROUTING_KEYS: "audit.#"
+      LEGACY_AUDIT_DB_NAME: ${LEGACY_AUDIT_DB_NAME:-}
+      LEGACY_AUDIT_DB_USER: ${LEGACY_AUDIT_DB_USER:-}
+      LEGACY_AUDIT_DB_PASSWORD: ${LEGACY_AUDIT_DB_PASSWORD:-}
+      LEGACY_AUDIT_DB_HOST: ${LEGACY_AUDIT_DB_HOST:-host.docker.internal}
+      LEGACY_AUDIT_DB_PORT: ${LEGACY_AUDIT_DB_PORT:-5432}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      audit-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn audit_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  audit-event-consumer:
+    build: {context: .., dockerfile: services/audit-service/Dockerfile}
+    environment: *audit-env
+    depends_on:
+      audit-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py consume_events
+    restart: unless-stopped
+
+  auth-audit-outbox-worker:
+    build: {context: .., dockerfile: services/auth-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${AUTH_DJANGO_SECRET_KEY:?Set AUTH_DJANGO_SECRET_KEY}
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-stockflow_auth}
+      AUTH_DB_USER: ${AUTH_DB_USER:-stockflow_auth}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      AUTH_DB_HOST: auth-db
+      AUTH_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      auth-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  catalog-audit-outbox-worker:
+    build: {context: .., dockerfile: services/catalog-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${CATALOG_DJANGO_SECRET_KEY:?Set CATALOG_DJANGO_SECRET_KEY}
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-stockflow_catalog}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-stockflow_catalog}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD}
+      CATALOG_DB_HOST: catalog-db
+      CATALOG_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      catalog-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  crm-audit-outbox-worker:
+    build: {context: .., dockerfile: services/crm-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${CRM_DJANGO_SECRET_KEY:?Set CRM_DJANGO_SECRET_KEY}
+      CRM_DB_NAME: ${CRM_DB_NAME:-stockflow_crm}
+      CRM_DB_USER: ${CRM_DB_USER:-stockflow_crm}
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD}
+      CRM_DB_HOST: crm-db
+      CRM_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      crm-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  documents-audit-outbox-worker:
+    build: {context: .., dockerfile: services/document-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${DOCUMENTS_DJANGO_SECRET_KEY:?Set DOCUMENTS_DJANGO_SECRET_KEY}
+      DOCUMENTS_DB_NAME: ${DOCUMENTS_DB_NAME:-stockflow_documents}
+      DOCUMENTS_DB_USER: ${DOCUMENTS_DB_USER:-stockflow_documents}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:?Set DOCUMENTS_DB_PASSWORD}
+      DOCUMENTS_DB_HOST: documents-db
+      DOCUMENTS_DB_PORT: "5432"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+    depends_on:
+      documents-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
   api-gateway:
     build:
       context: ..
@@ -611,6 +739,8 @@ services:
       sales-service: {condition: service_healthy}
       purchases-service: {condition: service_healthy}
       reporting-service: {condition: service_healthy}
+      documents-service: {condition: service_healthy}
+      audit-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
@@ -624,3 +754,4 @@ volumes:
   reporting-archive-data:
   documents-db-data:
   documents-private-data:
+  audit-db-data:

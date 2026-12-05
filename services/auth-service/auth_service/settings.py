@@ -78,3 +78,12 @@ if os.environ.get("LEGACY_AUTH_DB_NAME"):
         "CONN_MAX_AGE": 0,
         "OPTIONS": {"options": "-c default_transaction_read_only=on"},
     }
+
+# Audit trail: authenticated API mutations are written to the local outbox
+# and published to the Audit Service (see services/eventing/audit.py).
+AUDIT_SERVICE_NAME = "auth"
+if "eventing" not in INSTALLED_APPS:
+    INSTALLED_APPS.append("eventing")
+MIDDLEWARE.append("eventing.audit.AuditOutboxMiddleware")
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@rabbitmq:5672/%2F")
+EVENT_EXCHANGE = os.getenv("EVENT_EXCHANGE", "stockflow.events")

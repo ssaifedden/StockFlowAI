@@ -1,46 +1,110 @@
 # StockFlowAI — Project Reference
 
-> Living reference for the implemented backend. Update this document when architecture, behavior, verification status, or scope changes.
-> Last reviewed: 2026-12-03
+> **The single living reference for the project.** Every change to the code, infrastructure or scope must be reflected here, and recorded in the [Change log](#12-change-log) at the end.
+> Last reviewed: 2026-12-05 · Working branch: `feat/audit-service` (from `integration/stockflow-v1`)
+
+## 0. Status at a glance
+
+| Area | Status |
+|---|---|
+| Microservices migration | **9 services extracted** (auth, catalog, crm, inventory, sales, purchases, reporting, documents, audit). The root Django monolith still serves health/OpenAPI/admin and is the gateway fallback for unknown `/api/` paths. See section 7 for what remains. |
+| Messaging | RabbitMQ topic exchange `stockflow.events`, transactional Outbox + idempotent Inbox, Sagas for Sales/Purchases ↔ Inventory |
+| Audit trail | ✅ Audit Service (2026-12-05) — every service publishes `audit.<service>.api_mutation` events |
+| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind; domain pages exist; no automated tests yet |
+| Document intelligence | Document Service with mock / Tesseract OCR (FR/EN/AR), human review, supplier-invoice drafts |
+| AI (forecasting, replenishment, assistant) | ❌ Planned only (section 8) |
+| Observability (metrics, tracing, central logs) | ❌ Not started |
+| CI | GitHub Actions: Django tests, frontend build, full microservices Compose validation |
 
 ## 1. Project overview
 
-StockFlowAI is a multi-company business management / ERP-style backend for small and medium-sized businesses. The current phase focuses on a secure REST API and domain separation. The frontend is a separate, not-yet-completed phase.
-
-Core implemented domains:
-- Accounts, companies, users, roles, and permissions.
+StockFlowAI is a multi-company (multi-tenant) ERP for small and medium-sized businesses, built as the author's PFA. It covers:
+- Accounts, companies, users, roles and permissions.
 - Product catalogue and categories.
-- Warehouses, stock balances, movements, transfers, stock counts, and low-stock reporting.
+- Warehouses, stock balances, movements, transfers, stock counts and low-stock reporting.
 - Customers and suppliers.
-- Sales orders, invoice snapshots, and invoice payments.
-- Purchase orders, goods receipts, and supplier returns.
-- Reports, Excel exports, audit events, health checks, and OpenAPI documentation.
+- Sales orders, invoices, payments, voids and PDF generation.
+- Purchase orders, goods receipts, supplier returns and supplier-invoice drafts with three-way matching.
+- Reports and Excel exports fed by events.
+- Document upload, OCR extraction and human review.
+- An append-only audit trail.
 
-## 2. Technology and database architecture
+## 2. Architecture
 
-- Python / Django / Django REST Framework.
-- PostgreSQL.
-- REST API with company-scoped access and role-based permissions.
-- Multiple Django database aliases, routed by app label.
+### 2.1 Overview
 
-| Database alias | Owning domain |
-|---|---|
-| `default` | Django core, accounts, companies, tokens, audit log |
-| `catalog` | Categories and products |
-| `inventory` | Warehouses, balances, movements, operations, transfers, counts |
-| `crm` | Customers and suppliers |
-| `sales` | Sales orders, invoices, invoice sequences, payments |
-| `purchases` | Purchase orders, goods receipts, supplier returns |
+```
+                    ┌──────────────┐
+  React frontend ──►│ API Gateway  │ nginx :8080 — routing, X-Request-ID, blocks /internal/
+                    └──────┬───────┘
+     ┌──────────┬──────────┼──────────┬──────────┬──────────┬──────────┬──────────┬──────────┐
+   auth      catalog      crm     inventory    sales    purchases  reporting  documents    audit
+     │          │          │          │          │          │          │          │          │
+   own PostgreSQL database per service (no shared tables, no cross-service foreign keys)
+                                      │          │          │          ▲          │          ▲
+                                      └── outbox ┴── outbox ┘          │          │          │
+                                                 ▼                     │          │          │
+                                   RabbitMQ  exchange stockflow.events ┴──────────┴──────────┘
+```
 
-Cross-database references are stored as scalar IDs (such as `product_id`, `customer_id`, `supplier_id`, and `company_id`) rather than cross-database foreign keys. The owning service must validate referenced records and tenant ownership.
+- **Synchronous:** REST over HTTP. Public calls go through the gateway; service-to-service calls use private `/internal/` endpoints protected by a shared service secret and blocked at the gateway.
+- **Authentication:** clients send `Authorization: Token <token>` issued by the Auth Service. Each service validates it through Auth Service introspection (`/api/auth/internal/introspect/`) and receives the user's company, roles and permission codes.
+- **Asynchronous:** each producer writes an Outbox row in the same local transaction as the business change; an outbox worker publishes it to RabbitMQ with publisher confirms. Consumers record an Inbox row per `(event_id, consumer)` so redelivery is harmless, with retry and dead-letter queues.
+- **Distributed workflows:** Sales confirmation/cancellation and Purchases receipt/return use persisted Sagas (`SagaExecution`/`SagaStep`) with leases, bounded retries, stable Inventory idempotency keys and compensation.
+- **Tenant isolation:** every service filters by the authenticated `company_id`; client-supplied company IDs are ignored.
 
-`config/db_routers.py` routes business apps to their owning aliases, keeps auditlog on `default`, and checks intended database placement for relations involving unsaved objects. Cross-database ORM relations are rejected.
+### 2.2 Services
 
-**Transaction boundary:** Django transactions are local to one database alias. Sales/Purchases workflows that also mutate Inventory use idempotent, retryable saga-style operations. They are not distributed ACID transactions.
+| Service | Code | Database | Owns | Gateway prefix | Extra workers |
+|---|---|---|---|---|---|
+| Auth | `services/auth-service` | `stockflow_auth` | Companies, users, roles, permissions, tokens | `/api/auth/` | `auth-audit-outbox-worker` |
+| Catalog | `services/catalog-service` | `stockflow_catalog` | Categories, products, SKU, VAT rate | `/api/catalog/` | `catalog-audit-outbox-worker` |
+| CRM | `services/crm-service` | `stockflow_crm` | Customers, suppliers (ICE lookup) | `/api/crm/` | `crm-audit-outbox-worker` |
+| Inventory | `services/inventory-service` | `stockflow_inventory` | Warehouses, balances, movements, transfers, counts | `/api/inventory/` | `inventory-outbox-worker` |
+| Sales | `services/sales-service` | `stockflow_sales` | Orders, invoices, numbering, payments, PDF | `/api/sales/` | `sales-outbox-worker`, `sales-saga-reconciler` |
+| Purchases | `services/purchases-service` | `stockflow_purchases` | Purchase orders, receipts, returns, supplier-invoice drafts | `/api/purchases/` | `purchases-outbox-worker`, `purchases-saga-reconciler` |
+| Reporting | `services/reporting-service` | `stockflow_reporting` | Event-fed read models, Excel exports | `/api/reports/` | `reporting-event-consumer`, `reporting-archive-worker` |
+| Documents | `services/document-service` | `stockflow_documents` | Files, OCR extraction, field review | `/api/documents/` | `documents-worker`, `documents-outbox`, `documents-audit-outbox-worker` |
+| Audit | `services/audit-service` | `stockflow_audit` | Append-only audit trail | `/api/audit/` | `audit-event-consumer` |
+| Gateway | `infra/gateway` | — | Routing only | — | — |
 
-## 3. Implemented domain behavior
+Shared code: `services/eventing/` (Outbox, Inbox, Saga models, publisher, consumer, audit middleware) is copied into each image that needs it.
 
-### 3.1 Accounts and permissions
+### 2.3 Events
+
+| Routing key family | Producer | Consumers |
+|---|---|---|
+| `sales.#` | Sales | Reporting |
+| `purchases.#` | Purchases | Reporting |
+| `inventory.#` | Inventory | Reporting |
+| `audit.<service>.api_mutation` | Every service except Reporting | Audit |
+| `#` (all) | — | Reporting archive worker (JSONL archive) |
+
+Envelope: `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `occurred_at`, `payload`.
+
+### 2.4 Audit trail
+
+`eventing.audit.AuditOutboxMiddleware` is installed in auth, catalog, crm, inventory, sales, purchases and documents. After every authenticated `POST/PUT/PATCH/DELETE` under `/api/` (excluding `/internal/`), it writes an outbox event with service, company, actor, action, path, status, request id, IP and user agent — never bodies. The Audit Service consumes queue `stockflow.audit` and stores rows that cannot be updated or deleted through the ORM. Details: `services/audit-service/README.md`.
+
+## 3. Running and verifying locally
+
+```powershell
+# one-time: create .env with all required secrets
+powershell -File scripts/prepare-microservices-env.ps1
+$env:COMPOSE_BAKE = "false"   # avoids a Docker bake privilege prompt on Windows
+docker compose --env-file .env -f infra/docker-compose.microservices.yml up -d --build --wait
+```
+
+- Gateway: `http://localhost:8080` (`GATEWAY_PORT`), RabbitMQ UI: `http://127.0.0.1:15672`.
+- Frontend: `cd frontend; npm install; npm run dev` (Vite proxies `/api`).
+- Tests for one service: `docker compose --env-file .env -f infra/docker-compose.microservices.yml exec <name>-service python manage.py test`.
+- Local test accounts are listed in the untracked `test-users-credentials.txt`.
+
+## 4. Business rules by domain
+
+These rules were first implemented in the monolith and are now owned by the extracted services listed in section 2.
+
+### 4.1 Accounts and permissions
 
 - Company-aware users and role-based access control.
 - Roles used by the application include ADMIN, MANAGER, and EMPLOYEE.
@@ -57,14 +121,14 @@ Permission codes referenced by implemented features include:
 
 Never silently grant sensitive permissions to roles.
 
-### 3.2 Catalogue
+### 4.2 Catalogue
 
 - Company-scoped categories and products.
 - Product creation validates category ownership and rejects inactive categories.
 - Product deletion is a soft delete: the record is deactivated rather than physically removed. This preserves scalar references from historical Inventory and Sales records.
 - Product ownership and active-state checks are performed against the `catalog` database.
 
-### 3.3 Inventory
+### 4.3 Inventory
 
 - Company-scoped warehouses and stock balances.
 - Active default warehouse selection is validated so a company cannot create multiple active defaults through the API.
@@ -72,13 +136,13 @@ Never silently grant sensitive permissions to roles.
 - Stock operations use idempotency keys where the workflow requires retry safety.
 - Inventory validates product existence, company ownership, and active state against Catalogue. Trusted reversal flows may allow inactive products while still requiring existence and matching company ownership.
 
-### 3.4 CRM
+### 4.4 CRM
 
 - Company-scoped customers and suppliers.
 - Create endpoints derive tenant ownership from the authenticated user, ignoring client-supplied company IDs.
 - Sales validates customers against CRM; Purchases validates suppliers against CRM.
 
-### 3.5 Sales and invoicing
+### 4.5 Sales and invoicing
 
 Sales order statuses:
 - `DRAFT`
@@ -112,7 +176,7 @@ Invoice behavior:
 - Eligible unpaid `ISSUED` invoices can be voided through `POST /api/sales/invoices/{id}/void/`, protected by `VOID_INVOICES` and requiring a documented reason. Paid or partially paid invoices are rejected until a refund/credit-note workflow exists.
 - Invoice PDF generation and invoice listing are implemented.
 
-### 3.6 Procurement
+### 4.6 Procurement
 
 Purchase order statuses:
 - `DRAFT`
@@ -133,34 +197,125 @@ Purchase order statuses:
 - Completed supplier returns cannot be cancelled.
 - Receipt and supplier-return list endpoints are company-scoped.
 
-### 3.7 Reports, exports, audit, and health
+### 4.7 Reports, exports, audit, and health
 
 - Reports include dashboard, sales overview/trends/top products, inventory summary, and purchases summary.
 - Excel exports are available for sales, inventory, and purchases.
-- Audit events are append-only and stored in `default`. Authenticated API mutations record metadata after the response; request/response bodies are not stored.
+- Audit events are append-only and owned by the **Audit Service** (see 2.4). Authenticated API mutations in every service are recorded after the response; request/response bodies are never stored.
 - `GET /api/audit/events/` is company-scoped and requires `VIEW_AUDIT_LOGS`.
 - `GET /api/health/live/` checks process liveness without querying databases.
 - `GET /api/health/ready/` checks all six database aliases and returns 503 if any are unavailable.
 - OpenAPI schema and Swagger UI are exposed at `/api/schema/` and `/api/docs/`.
 
-## 4. Main API routes
+### 4.8 Invoice void workflow
 
-Routes below are mounted under the project's API prefix (normally `/api/`). Permissions are enforced by the corresponding views.
+- Added `POST /api/sales/invoices/<invoice_id>/void/`, protected by the dedicated `VOID_INVOICES` permission.
+- Requires a non-empty reason (maximum 1000 characters); the reason is recorded in the AuditEvent metadata.
+- Only unpaid `ISSUED` invoices with no payment records can be voided. Partially paid and paid invoices are rejected until a refund/credit-note workflow exists.
+- Invoice snapshots are retained; only the invoice status changes to `VOID`.
+- The Sales database state transition is row-locked and atomic within the Sales database. In the monolith the audit row lived in the `default` database; in the microservices the audit event is published by the Sales service outbox to the Audit Service. Neither is atomic with the invoice change.
+- Added regression tests for successful void/audit reason, required reason, paid-invoice rejection, and cross-tenant protection.
+- Permission sync adds the permission definition only; administrators must explicitly grant `VOID_INVOICES` to appropriate roles.
+- The project owner ran the invoice-void tests (4/4 passed) and then the full suite (230/230 passed) on 2026-12-03. Three role-permission tests and production settings hardening were committed afterward; their local verification is pending.
 
-| Domain | Routes |
+## 5. API routes
+
+Every route is reached through the gateway under the service prefix in section 2.2. Business endpoints and their rules are listed in section 4; per-service READMEs under `services/*/README.md` document request/response details. The monolith OpenAPI UI (`/api/docs/`) still describes the legacy implementation; per-service OpenAPI is on the roadmap.
+
+| Domain | Main routes |
 |---|---|
-| Accounts | `POST /login/`, `POST /logout/`, `GET /users/`, `POST /users/create/` |
-| Catalogue | `/categories/`, `/categories/{id}/`, `/products/`, `/products/{id}/` |
-| CRM | `/customers/`, `/customers/{id}/`, `/suppliers/`, `/suppliers/{id}/` |
-| Inventory | `/warehouses/`, `/warehouses/{id}/`, `/stock-balances/`, `/stock-movements/`, `/stock-in/`, `/stock-out/`, `/stock-out-many/`, `/stock-adjustment/`, `/transfers/`, `/stock-counts/`, `/low-stock/` |
-| Sales | `/sales/orders/`, `/sales/orders/{id}/`, `/sales/orders/{id}/confirm/`, `/sales/orders/{id}/cancel/`, `/sales/orders/{id}/invoice/`, `/sales/invoices/`, `/sales/invoices/{id}/payments/`, `/sales/invoices/{id}/pdf/` |
-| Purchases | `/purchases/orders/`, `/purchases/orders/{id}/`, `/submit/`, `/approve/`, `/cancel/`, `/receive/`, `/returns/`, `/returns/{return_id}/approve/`, `/returns/{return_id}/cancel/` |
-| Reports | `/reports/dashboard/`, `/reports/sales/overview/`, `/reports/sales/trends/`, `/reports/sales/top-products/`, `/reports/inventory/summary/`, `/reports/purchases/summary/`, `/reports/exports/*.xlsx` |
-| Audit / health | `/audit/events/`, `/health/live/`, `/health/ready/` |
+| Auth | `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`, `/api/auth/users/` |
+| Catalog | `/api/catalog/categories/`, `/api/catalog/products/` |
+| CRM | `/api/crm/customers/`, `/api/crm/suppliers/` |
+| Inventory | `/warehouses/`, `/stock-balances/`, `/stock-movements/`, `/stock-in/`, `/stock-out/`, `/stock-out-many/`, `/stock-adjustment/`, `/transfers/`, `/stock-counts/`, `/low-stock/` under `/api/inventory/` |
+| Sales | `/api/sales/orders/` (+ `confirm`, `cancel`, `invoice`), `/api/sales/invoices/` (+ `payments`, `pdf`, `void`) |
+| Purchases | `/api/purchases/orders/` (+ `submit`, `approve`, `cancel`, `receive`, `returns`), `/api/purchases/supplier-invoice-drafts/` (+ `from-document`, `lines`, `match`, `approve`, `link-order`) |
+| Reports | `/api/reports/dashboard/`, `/sales/overview/`, `/sales/trends/`, `/sales/top-products/`, `/inventory/summary/`, `/purchases/summary/`, exports |
+| Documents | `/api/documents/` (upload, list, download, archive, extraction, review) |
+| Audit | `GET /api/audit/events/` |
+| Health | `GET /health/` on each service and on the gateway |
 
-For exact request/response schemas, use the OpenAPI schema at `/api/schema/` and Swagger UI at `/api/docs/`.
+## 6. Security summary
 
-## 5. Integrity audit
+- Token authentication issued by Auth Service; permissions are explicit codes (`VIEW_*`, `MANAGE_*`, `APPROVE_PURCHASES`, `VOID_INVOICES`, `VIEW_AUDIT_LOGS`, ...). `sync_permission_codes` never silently grants permissions to roles.
+- Tenant scope always comes from the authenticated principal.
+- Gateway returns 404 for every `/internal/` path and for token introspection.
+- Secrets come from `.env` (never committed); `.env.example` lists every key.
+- Known gaps: token introspection on every request (no cache, Auth Service is a hard dependency), rate limiting only on Auth Service, no PostgreSQL row-level security. See section 7.
+
+## 7. Roadmap — 100% microservices and PFA polish
+
+Legend: ✅ done · 🔄 in progress · ⬜ to do
+
+### 7.1 Finish the migration (retire the monolith)
+- ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
+- ✅ Extract the audit trail into the Audit Service (2026-12-05).
+- ⬜ Per-service OpenAPI schemas, aggregated Swagger UI at the gateway.
+- ⬜ Aggregated health/readiness endpoint at the gateway.
+- ⬜ Run `import_legacy_*` commands against real monolith data and reconcile.
+- ⬜ Remove the gateway `/api/` fallback to the monolith, tag `legacy-monolith-final`, delete the root Django apps.
+
+### 7.2 Engineering quality
+- ⬜ Shared `stockflow-common` package for the duplicated `authentication.py` / `permissions.py`.
+- ⬜ Signed JWT (RS256 + JWKS) or cached introspection to remove the per-request Auth Service call.
+- ⬜ Rate limiting at the gateway.
+- ⬜ More service tests (catalog, crm and inventory have very few), contract tests, frontend tests, Playwright E2E, k6 load test.
+
+### 7.3 PFA differentiators
+- ⬜ AI Service: demand/stock-out forecasting, replenishment recommendations, sales forecast, read-only assistant (section 8).
+- ⬜ Observability: Prometheus + Grafana, structured logs, OpenTelemetry tracing (Jaeger).
+- ⬜ Notification Service: low-stock / payment / failed-saga alerts by email and WebSocket.
+- ⬜ Frontend audit-trail page and AI Center.
+- ⬜ Optional: Kubernetes (Helm) deployment and image publishing in CI.
+- ⬜ Report material: C4 diagrams, saga sequence diagrams, monolith vs microservices comparison.
+
+## 8. AI scope and roadmap (planned)
+
+The AI scope is documented separately and is **planned, not implemented**:
+
+- `docs/AI_ROADMAP.md` defines the agreed AI feature priorities, staged delivery plan, data readiness, evaluation, cost approach, security requirements, and PFA MVP.
+- `docs/AI_ARCHITECTURE.md` describes the proposed Django-to-FastAPI boundary, tenant-safe data flow, structured response shape, operational requirements, and open design decisions.
+
+Recommended initial AI MVP:
+1. Stock demand/depletion forecasting for products with sufficient history.
+2. Explainable replenishment recommendations that require user approval.
+3. Sales forecasting with actual-versus-predicted comparison.
+4. A read-only, company-aware Business Assistant using approved permission-filtered data tools.
+
+Advanced candidates include anomaly detection, customer churn risk, supplier intelligence, product profitability, document intelligence, financial insights, and natural-language reporting. These remain stretch goals until data readiness, evaluation results, delivery time, and supervisor scope are confirmed.
+
+Django remains the source of truth for identity, company isolation, permissions, and business writes. AI must not have unrestricted database/SQL access or execute consequential business actions without a separate authorized and explicitly confirmed Django request.
+
+Candidate technologies (FastAPI, Pandas, scikit-learn, Statsmodels, Ollama and a suitable local LLM) are proposals only. Model/runtime selection is not finalized; verify real data suitability, performance, and licenses before implementation.
+
+**Current AI status:** roadmap and design proposal documented; AI service, models, endpoints, and AI frontend are not implemented. Do not report AI features as completed until implementation, tests, model evaluation, security review, and documentation are available.
+
+## 9. Production deployment reference
+
+See `docs/DEPLOYMENT_SECURITY.md` and `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`. Production infrastructure (TLS, PostgreSQL grants, backups, restore drill) has not been configured or tested yet.
+
+## 10. Other documentation
+
+| Document | Content |
+|---|---|
+| `docs/architecture/MICROSERVICES_ARCHITECTURE.md` | Target ownership, communication rules, migration order |
+| `services/*/README.md` | Per-service contracts |
+| `services/eventing/README.md` | Outbox/Inbox/Saga contract |
+| `docs/AI_ROADMAP.md`, `docs/AI_ARCHITECTURE.md` | AI scope |
+| `docs/PRODUCT_VISION_AND_ROADMAP.md`, `docs/EXECUTION_BACKLOG.md` | Product direction and backlog |
+| `docs/FRONTEND_API_MAP.md` | Frontend ↔ API map |
+
+## 11. Development rules
+
+- Work on feature branches with small commits; never merge, push or deploy without the owner's approval.
+- Keep implemented, pending verification and planned work clearly separated; never claim a test passed without its output.
+- Every change updates this document and adds a change-log entry.
+
+## Appendix A — Legacy monolith history
+
+Kept for traceability. These results describe the root Django monolith, not the extracted services.
+
+### A.1 Integrity audit (monolith)
 
 Run:
 
@@ -176,11 +331,11 @@ This read-only command checks:
 
 It does not create, update, delete, or repair data. It is a focused integrity audit of the references listed in `accounts/management/commands/audit_multidb_integrity.py`, not a universal scanner for every possible relationship. Investigate failures and plan data repair explicitly.
 
-## 5.1 Security and tenant-isolation review (static code review, 2026-12-03)
+### A.2 Security and tenant-isolation review (static code review, 2026-12-03)
 
 Reviewed the current branch's account/permission layer and the request paths for Catalogue, Inventory, CRM, Sales/invoicing, Purchases/returns, Reports/exports, and Audit events.
 
-### Controls confirmed in the reviewed code
+#### Controls confirmed in the reviewed code
 
 - Authenticated tenant context is taken from `request.user.company_id`; create endpoints for users, catalogue records, warehouses, CRM records, Sales orders, and Purchase orders do not accept tenant ownership from the request body.
 - List and detail querysets for the reviewed business resources are filtered by the authenticated company. Sales order lifecycle, invoice creation, invoice payment, purchase receipt, supplier return, return approval/cancellation, and invoice PDF lookups also include company ownership in their database queries.
@@ -189,7 +344,7 @@ Reviewed the current branch's account/permission layer and the request paths for
 - Permission checks fail closed when a view has no configured permission code. The permission sync command does not silently grant role permissions.
 - Excel export text is escaped when it begins with formula-triggering characters.
 
-### Important boundaries / remaining security work
+#### Important boundaries / remaining security work
 
 - This is a static review of the current branch, not a penetration test or proof against every possible tenant leak. No obvious cross-tenant object-lookup bypass was identified in the reviewed request paths.
 - Tenant isolation is enforced in application querysets and service validation; PostgreSQL row-level security is not configured. Direct database access, future unscoped ORM queries, and background jobs must preserve the same tenant boundary.
@@ -199,7 +354,7 @@ Reviewed the current branch's account/permission layer and the request paths for
 
 **Review result:** no confirmed tenant-isolation vulnerability was found in the inspected endpoints. Treat the controls above as static code-review findings, not a penetration test. The production infrastructure checks and restore drill remain release gates.
 
-### Two-company regression coverage
+#### Two-company regression coverage
 
 Additional API regression tests have now been committed to the working branch:
 
@@ -222,9 +377,9 @@ python manage.py test
 
 This extends the two-company matrix but does not prove every endpoint or every export path. Some endpoints remain without dedicated two-company tests; review coverage before describing tenant isolation as exhaustive.
 
-## 6. Local verification status
+### A.3 Local verification status (monolith)
 
-### Latest verification confirmed by the project owner on 2026-12-03
+#### Latest verification confirmed by the project owner on 2026-12-03
 
 The owner supplied the following local results from the latest branch:
 
@@ -250,7 +405,7 @@ python manage.py audit_multidb_integrity
 python manage.py makemigrations --check --dry-run
 ```
 
-## 7. Current GitHub review checkpoint
+### A.4 GitHub review checkpoint (historical)
 
 - Repository: `ssaifedden/StockFlowAI`
 - Working branch: `fix/multidb-router-unsaved-relations`
@@ -258,71 +413,21 @@ python manage.py makemigrations --check --dry-run
 - PR remains **open and Draft**. Do not merge until the latest tests and final review are complete and the project owner explicitly approves merging.
 - The branch includes router hardening, permission catalogue updates, catalogue/inventory/sales/purchases validation, purchase receipt/return lifecycle work, the integrity audit command, and Sales lifecycle recovery fixes.
 
-## 8. Remaining work
+## 12. Change log
 
-### Backend review / completeness
-- Extend the two-company regression matrix to any remaining inventory nested/action endpoints and exports not yet covered. CRM, Sales invoice PDF/payment/void actions, Purchases nested receipt/return actions, and the three Excel exports have committed regression coverage; rerun the suite after the latest security/settings changes.
-- Review account administration and role lifecycle beyond the currently tested cases, especially any future role-management endpoints.
-- Confirm every required cross-database reference is covered by integrity checks.
-- Verify migrations from clean databases on all six aliases.
-- Add pagination and filtering consistently where required.
-- Add a refund/credit-note workflow with payment/refund rules; the current void endpoint deliberately rejects invoices that have any payment records.
-- Add broader end-to-end user journey tests and operational reconciliation for abandoned pending saga states.
-- Complete and validate the production deployment controls in `docs/DEPLOYMENT_SECURITY.md`, including real TLS/proxy configuration, PostgreSQL role grants, and a successful staging backup restore. The runbook is documented but the infrastructure actions have not yet been performed.
+Newest first. Each entry: what changed, why, how it was verified.
 
-### Frontend
-- Define user journeys and dashboard layout.
-- Implement authentication and company-aware navigation.
-- Build catalogue, inventory, CRM, sales, procurement, invoicing, and reporting screens.
-- Connect frontend workflows to the REST API and test permissions/validation from the user's perspective.
+### 2026-12-05 — Audit Service (branch `feat/audit-service`)
+**What**
+- New `services/audit-service` (Django + DRF, own PostgreSQL `stockflow_audit`): `AuditEvent` model (append-only), RabbitMQ handler, `GET /api/audit/events/` with company scope, `VIEW_AUDIT_LOGS`, filters (`service`, `action`, `method`, `actor_id`, dates) and offset pagination, `import_legacy_audit` command, 12 tests, README.
+- New `services/eventing/audit.py`: `AuditOutboxMiddleware` installed in auth, catalog, crm, inventory, sales, purchases and documents; publishes `audit.<service>.api_mutation` through the existing outbox.
+- `eventing/publisher.py` declares queue `stockflow.audit` (binding `audit.#`) so early events are not lost.
+- Compose: `audit-db`, `audit-service`, `audit-event-consumer`, plus outbox workers for auth, catalog, crm and documents. Gateway routes `/api/audit/`. `.env.example`, `prepare-microservices-env.ps1` and CI updated (`AUDIT_DB_PASSWORD`, `AUDIT_DJANGO_SECRET_KEY`).
+- Fixed a pre-existing purchases test helper that called `view.get()` directly (2 errors) — now uses `as_view()`.
+- Rewrote this document around the microservices architecture and added this change log.
 
-### PFA delivery
-- Confirm final scope with the supervisor's requirements.
-- Prepare UML use-case, class/domain, sequence, component, and deployment diagrams.
-- Prepare deployment instructions, test evidence, and final PFA report/presentation.
+**Why** — the monolith `auditlog` app was one of the last reasons to keep the monolith running.
 
-## 9. Production deployment reference
+**Verified** — full Compose stack rebuilt and healthy; `makemigrations --check` clean on all 9 services; test suites green: audit 12, auth 14, catalog 1, crm 1, inventory 1, sales 7, purchases 16, reporting 23, documents 23. End-to-end through the gateway: login → `POST /api/catalog/categories/` (201) → event visible in `GET /api/audit/events/` with service `catalog`, actor, request id and IP.
 
-See `docs/DEPLOYMENT_SECURITY.md` for strict production environment validation, TLS/reverse-proxy requirements, per-database credentials, PostgreSQL least-privilege guidance, deployment checks, six-database backup, and staging restore validation. The runbook is documented; production infrastructure has not yet been configured or restore-tested.
-
-## 10. Development and collaboration rules
-
-- Work incrementally and explain important design decisions.
-- Keep code changes on the feature branch; do not overwrite or merge branches without approval.
-- The assistant can make repository changes through the connected GitHub integration, but local PostgreSQL-backed Django tests must be run by the project owner.
-- Never claim tests passed unless their output is available.
-- Keep implemented, pending verification, and planned work clearly distinguished.
-
-
-## Invoice void workflow
-
-- Added `POST /api/sales/invoices/<invoice_id>/void/`, protected by the dedicated `VOID_INVOICES` permission.
-- Requires a non-empty reason (maximum 1000 characters); the reason is recorded in the AuditEvent metadata.
-- Only unpaid `ISSUED` invoices with no payment records can be voided. Partially paid and paid invoices are rejected until a refund/credit-note workflow exists.
-- Invoice snapshots are retained; only the invoice status changes to `VOID`.
-- The Sales database state transition is row-locked and atomic within the Sales database. Audit storage is in the default database and is intentionally not described as cross-database atomic.
-- Added regression tests for successful void/audit reason, required reason, paid-invoice rejection, and cross-tenant protection.
-- Permission sync adds the permission definition only; administrators must explicitly grant `VOID_INVOICES` to appropriate roles.
-- The project owner ran the invoice-void tests (4/4 passed) and then the full suite (230/230 passed) on 2026-12-03. Three role-permission tests and production settings hardening were committed afterward; their local verification is pending.
-
-
-## 11. AI scope and roadmap (planned)
-
-The AI scope is documented separately and is **planned, not implemented**:
-
-- `docs/AI_ROADMAP.md` defines the agreed AI feature priorities, staged delivery plan, data readiness, evaluation, cost approach, security requirements, and PFA MVP.
-- `docs/AI_ARCHITECTURE.md` describes the proposed Django-to-FastAPI boundary, tenant-safe data flow, structured response shape, operational requirements, and open design decisions.
-
-Recommended initial AI MVP:
-1. Stock demand/depletion forecasting for products with sufficient history.
-2. Explainable replenishment recommendations that require user approval.
-3. Sales forecasting with actual-versus-predicted comparison.
-4. A read-only, company-aware Business Assistant using approved permission-filtered data tools.
-
-Advanced candidates include anomaly detection, customer churn risk, supplier intelligence, product profitability, document intelligence, financial insights, and natural-language reporting. These remain stretch goals until data readiness, evaluation results, delivery time, and supervisor scope are confirmed.
-
-Django remains the source of truth for identity, company isolation, permissions, and business writes. AI must not have unrestricted database/SQL access or execute consequential business actions without a separate authorized and explicitly confirmed Django request.
-
-Candidate technologies (FastAPI, Pandas, scikit-learn, Statsmodels, Ollama and a suitable local LLM) are proposals only. Model/runtime selection is not finalized; verify real data suitability, performance, and licenses before implementation.
-
-**Current AI status:** roadmap and design proposal documented; AI service, models, endpoints, and AI frontend are not implemented. Do not report AI features as completed until implementation, tests, model evaluation, security review, and documentation are available.
+**Limits** — audit write happens after the response (not atomic with the business change, as in the monolith); login itself is not audited (anonymous request); Reporting is read-only and not instrumented.

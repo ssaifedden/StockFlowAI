@@ -64,3 +64,12 @@ DOCUMENT_OCR_LANGUAGES = os.getenv("DOCUMENT_OCR_LANGUAGES", "fra+eng+ara")
 DOCUMENT_OCR_MAX_PAGES = int(os.getenv("DOCUMENT_OCR_MAX_PAGES", "20"))
 
 SERVICE_SHARED_SECRET = os.getenv("SERVICE_SHARED_SECRET", AUTH_SERVICE_SHARED_SECRET)
+
+# Audit trail: authenticated API mutations are written to the local outbox
+# and published to the Audit Service (see services/eventing/audit.py).
+AUDIT_SERVICE_NAME = "documents"
+if "eventing" not in INSTALLED_APPS:
+    INSTALLED_APPS.append("eventing")
+MIDDLEWARE.append("eventing.audit.AuditOutboxMiddleware")
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@rabbitmq:5672/%2F")
+EVENT_EXCHANGE = os.getenv("EVENT_EXCHANGE", "stockflow.events")

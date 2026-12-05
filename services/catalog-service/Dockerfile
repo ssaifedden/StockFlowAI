@@ -4,5 +4,6 @@ WORKDIR /app
 COPY services/catalog-service/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY services/catalog-service/ /app/
+COPY services/eventing/ /app/eventing/
 EXPOSE 8000
 CMD ["gunicorn", "catalog_service.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]
