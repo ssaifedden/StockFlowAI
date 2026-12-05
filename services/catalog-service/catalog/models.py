@@ -25,6 +25,7 @@ class Product(models.Model):
     barcode = models.CharField(max_length=100, blank=True, null=True)
     description = models.TextField(blank=True)
     purchase_price = models.DecimalField(max_digits=12, decimal_places=2)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     selling_price = models.DecimalField(max_digits=12, decimal_places=2)
     unit = models.CharField(max_length=30, default="unit")
     is_active = models.BooleanField(default=True)
