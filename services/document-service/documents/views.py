@@ -1,12 +1,18 @@
+from django.db import transaction
 from django.http import FileResponse
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Document
+from .models import Document, DocumentExtraction, ExtractedField
 from .permissions import HasDocumentPermission
 from .serializers import DocumentSerializer
+from .review_serializers import (
+    ExtractedFieldOutputSerializer,
+    ExtractedFieldReviewInputSerializer,
+)
 
 
 class HealthView(APIView):
@@ -112,3 +118,101 @@ class DocumentProcessView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class LatestDocumentExtractionView(APIView):
+    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    required_permission = "VIEW_DOCUMENTS"
+
+    def get(self, request, document_id):
+        extraction = (
+            DocumentExtraction.objects
+            .filter(document_id=document_id, document__company_id=request.user.company_id)
+            .prefetch_related("fields")
+            .order_by("-version")
+            .first()
+        )
+        if extraction is None:
+            return Response({"detail": "Extraction not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            "id": str(extraction.id),
+            "document_id": str(extraction.document_id),
+            "version": extraction.version,
+            "status": extraction.status,
+            "provider_key": extraction.provider_key,
+            "provider_version": extraction.provider_version,
+            "language": extraction.language,
+            "raw_text": extraction.raw_text,
+            "error_code": extraction.error_code,
+            "error_message": extraction.error_message,
+            "created_at": extraction.created_at,
+            "completed_at": extraction.completed_at,
+            "fields": ExtractedFieldOutputSerializer(
+                extraction.fields.all().order_by("field_key"), many=True
+            ).data,
+        })
+
+
+class ExtractedFieldReviewView(APIView):
+    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    required_permission = "MANAGE_DOCUMENTS"
+
+    def post(self, request, document_id, extraction_id, field_id):
+        serializer = ExtractedFieldReviewInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+
+        with transaction.atomic():
+            extraction = generics.get_object_or_404(
+                DocumentExtraction.objects.select_for_update().filter(
+                    document_id=document_id,
+                    document__company_id=request.user.company_id,
+                ),
+                pk=extraction_id,
+            )
+            if extraction.status != DocumentExtraction.Status.NEEDS_REVIEW:
+                return Response(
+                    {"detail": "Only extractions awaiting review can be changed."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            field = generics.get_object_or_404(
+                ExtractedField.objects.select_for_update().filter(extraction=extraction),
+                pk=field_id,
+            )
+            if field.review_status != ExtractedField.ReviewStatus.PENDING:
+                return Response(
+                    {"detail": "This extracted field has already been reviewed."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            field.review_status = values["review_status"]
+            field.reviewed_value = values.get("reviewed_value")
+            field.reviewed_by = request.user.id
+            field.reviewed_at = timezone.now()
+            field.save(update_fields=(
+                "review_status", "reviewed_value", "reviewed_by", "reviewed_at"
+            ))
+
+            remaining = extraction.fields.filter(
+                review_status=ExtractedField.ReviewStatus.PENDING
+            ).exists()
+            if not remaining:
+                rejected = extraction.fields.filter(
+                    review_status=ExtractedField.ReviewStatus.REJECTED
+                ).exists()
+                extraction.status = (
+                    DocumentExtraction.Status.REJECTED
+                    if rejected else DocumentExtraction.Status.VERIFIED
+                )
+                extraction.completed_at = timezone.now()
+                extraction.save(update_fields=("status", "completed_at"))
+                if extraction.status == DocumentExtraction.Status.VERIFIED:
+                    Document.objects.filter(
+                        pk=document_id, company_id=request.user.company_id
+                    ).update(status=Document.Status.VERIFIED)
+
+        return Response({
+            "field": ExtractedFieldOutputSerializer(field).data,
+            "extraction_status": extraction.status,
+        }, status=status.HTTP_200_OK)
