@@ -1,7 +1,6 @@
 """Reliable, at-least-once dispatch from the document database outbox."""
 import json
 from datetime import timedelta
-from urllib.parse import urlparse
 
 import pika
 from django.conf import settings
