@@ -1,0 +1,338 @@
+import tempfile
+import hashlib
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from .models import Document
+from .serializers import inspect_upload
+from .views import DocumentDownloadView, DocumentListCreateView
+
+
+class DocumentUploadValidationTests(SimpleTestCase):
+    def test_rejects_fake_pdf(self):
+        upload = SimpleUploadedFile("invoice.pdf", b"not a pdf", content_type="application/pdf")
+        with self.assertRaises(ValidationError):
+            inspect_upload(upload)
+
+    def test_rejects_unsupported_extension(self):
+        upload = SimpleUploadedFile("invoice.exe", b"%PDF-1.4", content_type="application/pdf")
+        with self.assertRaises(ValidationError):
+            inspect_upload(upload)
+
+
+@override_settings(MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-document-tests")
+class DocumentApiTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.user = type("Principal", (), {
+            "id": 7,
+            "company_id": 10,
+            "is_authenticated": True,
+            "permissions": frozenset({"VIEW_DOCUMENTS", "MANAGE_DOCUMENTS"}),
+        })()
+
+    def test_list_is_company_scoped(self):
+        Document.objects.create(
+            company_id=99,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="other-company.pdf",
+            file=SimpleUploadedFile("other-company.pdf", b"%PDF-1.4"),
+            detected_content_type="application/pdf",
+            size_bytes=8,
+            sha256="a" * 64,
+            uploaded_by=9,
+        )
+        request = self.factory.get("/api/documents/")
+        force_authenticate(request, user=self.user)
+        response = DocumentListCreateView.as_view()(request)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 0)
+
+    def test_upload_creates_company_scoped_document(self):
+        upload = SimpleUploadedFile("invoice.pdf", b"%PDF-1.4\nsource", content_type="application/pdf")
+        request = self.factory.post(
+            "/api/documents/",
+            {"file": upload, "document_type": Document.DocumentType.SUPPLIER_INVOICE},
+            format="multipart",
+        )
+        force_authenticate(request, user=self.user)
+        response = DocumentListCreateView.as_view()(request)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["uploaded_by"], 7)
+        self.assertEqual(Document.objects.get().company_id, 10)
+
+    def test_duplicate_file_is_rejected_for_same_company(self):
+        payload = b"%PDF-1.4\nidentical-source"
+        Document.objects.create(
+            company_id=10,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="first.pdf",
+            file=SimpleUploadedFile("first.pdf", payload),
+            detected_content_type="application/pdf",
+            size_bytes=len(payload),
+            sha256=hashlib.sha256(payload).hexdigest(),
+            uploaded_by=7,
+        )
+        second = SimpleUploadedFile("second.pdf", payload)
+        request = self.factory.post(
+            "/api/documents/",
+            {"file": second, "document_type": Document.DocumentType.SUPPLIER_INVOICE},
+            format="multipart",
+        )
+        force_authenticate(request, user=self.user)
+        response = DocumentListCreateView.as_view()(request)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_download_cannot_cross_company_boundary(self):
+        document = Document.objects.create(
+            company_id=99,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="private.pdf",
+            file=SimpleUploadedFile("private.pdf", b"%PDF-1.4"),
+            detected_content_type="application/pdf",
+            size_bytes=8,
+            sha256="b" * 64,
+            uploaded_by=9,
+        )
+        request = self.factory.get(f"/api/documents/{document.pk}/download/")
+        force_authenticate(request, user=self.user)
+        response = DocumentDownloadView.as_view()(request, document_id=document.pk)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_upload_requires_manage_permission(self):
+        user = type("Principal", (), {
+            "id": 7, "company_id": 10, "is_authenticated": True,
+            "permissions": frozenset({"VIEW_DOCUMENTS"}),
+        })()
+        upload = SimpleUploadedFile("invoice.pdf", b"%PDF-1.4")
+        request = self.factory.post(
+            "/api/documents/",
+            {"file": upload, "document_type": Document.DocumentType.SUPPLIER_INVOICE},
+            format="multipart",
+        )
+        force_authenticate(request, user=user)
+        response = DocumentListCreateView.as_view()(request)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+@override_settings(MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-extraction-tests")
+class DocumentExtractionFoundationTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.document = Document.objects.create(
+            company_id=10,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="supplier-invoice.pdf",
+            file=SimpleUploadedFile("supplier-invoice.pdf", b"%PDF-1.4\nsource"),
+            detected_content_type="application/pdf",
+            size_bytes=16,
+            sha256="c" * 64,
+            uploaded_by=7,
+        )
+
+    def test_enqueue_creates_version_and_outbox_atomically(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import DocumentExtraction, DocumentOutboxEvent
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk,
+            company_id=10,
+            requested_by=7,
+        )
+
+        self.document.refresh_from_db()
+        self.assertEqual(extraction.version, 1)
+        self.assertEqual(extraction.status, DocumentExtraction.Status.QUEUED)
+        self.assertEqual(self.document.status, Document.Status.QUEUED)
+        event = DocumentOutboxEvent.objects.get(aggregate_id=extraction.id)
+        self.assertEqual(event.status, DocumentOutboxEvent.Status.PENDING)
+        self.assertEqual(event.payload["company_id"], 10)
+
+    def test_enqueue_is_company_scoped(self):
+        from django.core.exceptions import ObjectDoesNotExist
+        from .extraction_services import enqueue_document_extraction
+
+        with self.assertRaises(ObjectDoesNotExist):
+            enqueue_document_extraction(
+                document_id=self.document.pk,
+                company_id=999,
+                requested_by=7,
+            )
+
+    def test_each_request_increments_extraction_version(self):
+        from .extraction_services import enqueue_document_extraction
+
+        first = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        second = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        self.assertEqual((first.version, second.version), (1, 2))
+
+
+    def test_process_endpoint_queues_company_document(self):
+        from .views import DocumentProcessView
+        from .models import DocumentOutboxEvent
+
+        request = self.factory.post(f"/api/documents/{self.document.pk}/process/")
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 7,
+            "company_id": 10,
+            "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS"}),
+        })())
+        response = DocumentProcessView.as_view()(request, document_id=self.document.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.data["version"], 1)
+        self.assertEqual(DocumentOutboxEvent.objects.count(), 1)
+
+
+    def test_worker_creates_reviewable_proposal_without_business_writes(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import DocumentExtraction
+        from .management.commands.run_document_extraction_worker import handle_extraction_message
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk,
+            company_id=10,
+            requested_by=7,
+        )
+        outcome = handle_extraction_message({
+            "extraction_id": str(extraction.id),
+            "document_id": str(self.document.id),
+            "company_id": 10,
+            "version": 1,
+        })
+
+        extraction.refresh_from_db()
+        self.document.refresh_from_db()
+        self.assertEqual(outcome, "processed")
+        self.assertEqual(extraction.status, DocumentExtraction.Status.NEEDS_REVIEW)
+        self.assertEqual(self.document.status, Document.Status.NEEDS_REVIEW)
+        self.assertEqual(extraction.fields.count(), 0)
+
+    def test_worker_redelivery_is_idempotent_after_completion(self):
+        from .extraction_services import enqueue_document_extraction
+        from .management.commands.run_document_extraction_worker import handle_extraction_message
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk,
+            company_id=10,
+            requested_by=7,
+        )
+        message = {
+            "extraction_id": str(extraction.id),
+            "document_id": str(self.document.id),
+            "company_id": 10,
+            "version": 1,
+        }
+        self.assertEqual(handle_extraction_message(message), "processed")
+        self.assertEqual(handle_extraction_message(message), "duplicate")
+
+
+    def test_review_acceptance_verifies_extraction_and_document(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import DocumentExtraction, ExtractedField
+        from .views import ExtractedFieldReviewView
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        field = ExtractedField.objects.create(
+            extraction=extraction,
+            field_key="supplier_ice",
+            value="001234567890123",
+            confidence="0.9800",
+            evidence="ICE: 001234567890123",
+            page_number=1,
+        )
+        request = self.factory.post(
+            "/review/",
+            {"review_status": "ACCEPTED"},
+            format="json",
+        )
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 7, "company_id": 10, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS", "VIEW_DOCUMENTS"}),
+        })())
+        response = ExtractedFieldReviewView.as_view()(
+            request,
+            document_id=self.document.pk,
+            extraction_id=extraction.pk,
+            field_id=field.pk,
+        )
+
+        extraction.refresh_from_db()
+        self.document.refresh_from_db()
+        field.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(field.review_status, ExtractedField.ReviewStatus.ACCEPTED)
+        self.assertEqual(field.reviewed_by, 7)
+        self.assertEqual(extraction.status, DocumentExtraction.Status.VERIFIED)
+        self.assertEqual(self.document.status, Document.Status.VERIFIED)
+
+    def test_corrected_review_requires_a_value(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import ExtractedField
+        from .views import ExtractedFieldReviewView
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        field = ExtractedField.objects.create(
+            extraction=extraction, field_key="invoice_number", value="INV-1"
+        )
+        request = self.factory.post("/review/", {"review_status": "CORRECTED"}, format="json")
+        force_authenticate(request, user=self.user)
+        response = ExtractedFieldReviewView.as_view()(
+            request,
+            document_id=self.document.pk,
+            extraction_id=extraction.pk,
+            field_id=field.pk,
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        field.refresh_from_db()
+        self.assertEqual(field.review_status, ExtractedField.ReviewStatus.PENDING)
+
+    def test_review_endpoint_is_company_scoped(self):
+        from .extraction_services import enqueue_document_extraction
+        from .models import ExtractedField
+        from .views import ExtractedFieldReviewView
+
+        extraction = enqueue_document_extraction(
+            document_id=self.document.pk, company_id=10, requested_by=7
+        )
+        field = ExtractedField.objects.create(
+            extraction=extraction, field_key="invoice_number", value="INV-1"
+        )
+        request = self.factory.post("/review/", {"review_status": "ACCEPTED"}, format="json")
+        force_authenticate(request, user=type("Principal", (), {
+            "id": 8, "company_id": 999, "is_authenticated": True,
+            "permissions": frozenset({"MANAGE_DOCUMENTS"}),
+        })())
+        response = ExtractedFieldReviewView.as_view()(
+            request,
+            document_id=self.document.pk,
+            extraction_id=extraction.pk,
+            field_id=field.pk,
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class MockExtractionProviderContractTests(SimpleTestCase):
+    def test_mock_provider_returns_empty_proposal_without_side_effects(self):
+        from .extraction_providers import MockExtractionProvider, ExtractionOutput
+
+        result = MockExtractionProvider().extract(
+            file_path="/tmp/source.pdf",
+            content_type="application/pdf",
+        )
+        self.assertIsInstance(result, ExtractionOutput)
+        self.assertEqual(result.provider_version, "mock-1")
+        self.assertEqual(result.fields, ())
