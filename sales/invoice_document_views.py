@@ -2,6 +2,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.views import APIView
 
 from accounts.models import Company
+from crm.models import Customer
 from accounts.permissions import RolePermissionRequiredMixin
 from .documents import render_invoice_pdf
 from .models import SalesInvoice
@@ -27,4 +28,9 @@ class SalesInvoicePDFAPIView(RolePermissionRequiredMixin, APIView):
             .filter(pk=invoice.company_id)
             .first()
         )
-        return render_invoice_pdf(invoice, company=company)
+        customer = (
+            Customer.objects.using("crm")
+            .filter(pk=invoice.customer_id, company_id=invoice.company_id)
+            .first()
+        )
+        return render_invoice_pdf(invoice, company=company, customer=customer)
