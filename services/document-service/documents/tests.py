@@ -193,6 +193,7 @@ class DocumentExtractionFoundationTests(TestCase):
 
 
     def test_worker_creates_reviewable_proposal_without_business_writes(self):
+        from .extraction_services import enqueue_document_extraction
         from .models import DocumentExtraction
         from .management.commands.run_document_extraction_worker import handle_extraction_message
 
@@ -216,6 +217,7 @@ class DocumentExtractionFoundationTests(TestCase):
         self.assertEqual(extraction.fields.count(), 0)
 
     def test_worker_redelivery_is_idempotent_after_completion(self):
+        from .extraction_services import enqueue_document_extraction
         from .management.commands.run_document_extraction_worker import handle_extraction_message
 
         extraction = enqueue_document_extraction(
