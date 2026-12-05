@@ -169,3 +169,45 @@ class SupplierReturnItem(models.Model):
             models.UniqueConstraint(fields=["supplier_return", "goods_receipt_item_id"], name="unique_return_receipt_line"),
         ]
         indexes = [models.Index(fields=["product_id"], name="supplier_return_product_idx")]
+
+
+class SupplierInvoiceDraft(models.Model):
+    """Human-reviewed supplier invoice header imported from a source document.
+
+    Drafts do not post payments, accounting entries, or inventory movements.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        REVIEWED = "REVIEWED", "Reviewed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    company_id = models.BigIntegerField(db_index=True)
+    supplier_id = models.BigIntegerField()
+    source_document_id = models.UUIDField()
+    invoice_number = models.CharField(max_length=100)
+    invoice_date = models.DateField()
+    currency = models.CharField(max_length=3, default="MAD")
+    total = models.DecimalField(max_digits=14, decimal_places=2)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    notes = models.TextField(blank=True)
+    created_by = models.BigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "supplier_invoice_drafts"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company_id", "supplier_id", "invoice_number"),
+                name="unique_supplier_invoice_draft_number",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("company_id", "status"), name="supplier_inv_company_status"),
+            models.Index(fields=("company_id", "supplier_id"), name="supplier_inv_company_supplier"),
+        ]
+
+    def __str__(self):
+        return f"{self.invoice_number} - supplier {self.supplier_id}"
