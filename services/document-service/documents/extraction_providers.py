@@ -41,3 +41,20 @@ class MockExtractionProvider:
             fields=(),
             provider_version="mock-1",
         )
+
+
+def get_extraction_provider(provider_key: str | None = None) -> ExtractionProvider:
+    """Resolve an explicitly configured provider without silently falling back."""
+    from django.conf import settings
+
+    selected = (provider_key or settings.DOCUMENT_EXTRACTION_PROVIDER).strip().lower()
+    providers = {
+        MockExtractionProvider.provider_key: MockExtractionProvider,
+    }
+    provider_class = providers.get(selected)
+    if provider_class is None:
+        raise ValueError(
+            f"Unsupported document extraction provider '{selected}'. "
+            f"Available providers: {', '.join(sorted(providers))}."
+        )
+    return provider_class()
