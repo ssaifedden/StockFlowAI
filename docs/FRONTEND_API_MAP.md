@@ -133,3 +133,8 @@ Authentication and health-check endpoints remain in their existing dedicated mod
 - Confirm pagination envelope for each list endpoint.
 - Verify permission behavior with representative roles and two companies.
 - Run frontend typecheck/build and integration tests against a running local Django instance.
+
+
+### Document Center to Purchases
+
+- `POST /api/purchases/supplier-invoice-drafts/from-document/` creates a tenant-scoped supplier invoice draft from human-reviewed fields. Purchases validates the active supplier in CRM and verifies the source document with Document Service using an internal shared-secret endpoint. Only `VERIFIED` supplier invoices are accepted; duplicates return HTTP 409. The endpoint creates a draft header only and has no payment, accounting, or inventory side effects.
