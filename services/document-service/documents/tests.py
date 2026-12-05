@@ -4,17 +4,18 @@ import hashlib
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from .models import Document
 from .serializers import inspect_upload
-from .views import DocumentListCreateView
+from .views import DocumentDownloadView, DocumentListCreateView
 
 
 class DocumentUploadValidationTests(SimpleTestCase):
     def test_rejects_fake_pdf(self):
         upload = SimpleUploadedFile("invoice.pdf", b"not a pdf", content_type="application/pdf")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             inspect_upload(upload)
 
     def test_rejects_unsupported_extension(self):
@@ -85,6 +86,22 @@ class DocumentApiTests(TestCase):
         force_authenticate(request, user=self.user)
         response = DocumentListCreateView.as_view()(request)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_download_cannot_cross_company_boundary(self):
+        document = Document.objects.create(
+            company_id=99,
+            document_type=Document.DocumentType.SUPPLIER_INVOICE,
+            original_filename="private.pdf",
+            file=SimpleUploadedFile("private.pdf", b"%PDF-1.4"),
+            detected_content_type="application/pdf",
+            size_bytes=8,
+            sha256="b" * 64,
+            uploaded_by=9,
+        )
+        request = self.factory.get(f"/api/documents/{document.pk}/download/")
+        force_authenticate(request, user=self.user)
+        response = DocumentDownloadView.as_view()(request, document_id=document.pk)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_upload_requires_manage_permission(self):
         user = type("Principal", (), {
