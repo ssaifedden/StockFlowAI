@@ -9,6 +9,7 @@ import { supplierReturnsEn } from "./pages/supplierReturns";
 import { documentsEn } from "./pages/documents";
 import { reportsEn } from "./pages/reports";
 import { aiEn } from "./pages/ai";
+import { alertsEn } from "./pages/alerts";
 
 /**
  * English source strings. Every other language must provide the same keys
@@ -297,6 +298,7 @@ export const en = {
   ...documentsEn,
   ...reportsEn,
   ...aiEn,
+  ...alertsEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

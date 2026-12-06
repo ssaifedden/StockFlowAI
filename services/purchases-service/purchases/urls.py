@@ -14,9 +14,13 @@ from .views import (
     SupplierInvoiceDraftMatchAPIView,
     SupplierInvoiceDraftApproveAPIView,
     SupplierInvoiceDraftLinkOrderAPIView,
+    PurchasesAlertsAPIView,
+    InternalPurchasesAlertsAPIView,
 )
 
 urlpatterns = [
+    path("alerts/", PurchasesAlertsAPIView.as_view(), name="purchases-alerts"),
+    path("internal/alerts/", InternalPurchasesAlertsAPIView.as_view(), name="internal-purchases-alerts"),
     path("supplier-invoice-drafts/", SupplierInvoiceDraftCreateAPIView.as_view(), name="supplier-invoice-draft-list"),
     path("supplier-invoice-drafts/from-document/", SupplierInvoiceDraftCreateAPIView.as_view(), name="supplier-invoice-draft-from-document"),
     path("supplier-invoice-drafts/<int:draft_id>/lines/", SupplierInvoiceDraftLinesAPIView.as_view(), name="supplier-invoice-draft-lines"),

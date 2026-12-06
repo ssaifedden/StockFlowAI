@@ -7,4 +7,4 @@ COPY services/catalog-service/ /app/
 COPY services/common/stockflow_common/ /app/stockflow_common/
 COPY services/eventing/ /app/eventing/
 EXPOSE 8000
-CMD ["gunicorn", "catalog_service.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]
+CMD ["gunicorn", "--config", "python:stockflow_common.gunicorn_conf", "catalog_service.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]

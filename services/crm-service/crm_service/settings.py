@@ -34,6 +34,7 @@ EVENT_EXCHANGE = os.getenv("EVENT_EXCHANGE", "stockflow.events")
 # at /api/crm/health/ and /api/crm/schema/.
 SERVICE_NAME = "crm-service"
 INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+MIDDLEWARE.insert(0, "stockflow_common.metrics.PrometheusMetricsMiddleware")  # Prometheus: GET /metrics
 REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
 SPECTACULAR_SETTINGS = {
     "TITLE": "StockFlowAI CRM API",

@@ -64,6 +64,7 @@ REST_FRAMEWORK = {
 # at /api/reports/health/ and /api/reports/schema/.
 SERVICE_NAME = "reporting-service"
 INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+MIDDLEWARE.insert(0, "stockflow_common.metrics.PrometheusMetricsMiddleware")  # Prometheus: GET /metrics
 REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
 SPECTACULAR_SETTINGS = {
     "TITLE": "StockFlowAI Reporting API",

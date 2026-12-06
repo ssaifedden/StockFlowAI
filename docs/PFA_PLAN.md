@@ -110,7 +110,7 @@ receipts with real lead times). Read-only towards other services; it never chang
    (sign in → sales order → confirm → invoice → payment → dashboard); run both in CI.
 4. ✅ Serializers on the remaining APIViews so Swagger shows every request body.
 
-### Phase 6 — Optional, if time remains
+### Phase 6 — Optional, if time remains — ✅ done 2026-12-06
 Alerts (low stock, overdue invoices, failed sagas) in the app and by e-mail; Prometheus and Grafana
 dashboards; a microservices deployment guide.
 

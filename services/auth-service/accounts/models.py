@@ -108,3 +108,17 @@ class RolePermission(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["role", "permission"], name="uq_auth_role_permission")
         ]
+
+
+class AlertDigest(models.Model):
+    """One e-mail digest sent to a company's managers; remembers which alerts it contained."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="alert_digests")
+    sent_at = models.DateTimeField(default=timezone.now)
+    alert_ids = models.JSONField(default=list)
+    alert_count = models.PositiveIntegerField(default=0)
+    recipients = models.JSONField(default=list)
+
+    class Meta:
+        db_table = "alert_digests"
+        indexes = [models.Index(fields=["company", "-sent_at"], name="alert_digest_company_sent")]

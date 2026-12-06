@@ -28,6 +28,7 @@ import ProtectedRoute from "./features/auth/ProtectedRoute";
 import SettingsPage from "./features/settings/SettingsPage";
 import HelpPage from "./features/help/HelpPage";
 import RequirePermission from "./components/RequirePermission";
+import AlertsBell from "./features/alerts/AlertsBell";
 import { LanguageSwitcher, translate, useLanguage } from "./lib/i18n";
 import type { MessageKey } from "./lib/i18n";
 
@@ -242,6 +243,7 @@ function DashboardLayout() {
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <LanguageSwitcher />
+            <AlertsBell />
             <button
               onClick={() => void signOut()}
               aria-label={t("layout.signOut")}

@@ -636,3 +636,70 @@ class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
             "received_at": payment.received_at,
             "recorded_by": payment.recorded_by,
         }
+
+
+# --- Alerts (contract: docs/ALERTS_API.md) ----------------------------------------------
+from stockflow_common.alerts import (  # noqa: E402
+    AlertsResponseSerializer, alert, alerts_response, company_id_param, require_service_token, saga_alerts,
+)
+from stockflow_common.permissions import HasRequiredPermission  # noqa: E402
+
+OVERDUE_HIGH_AFTER_DAYS = 30
+
+
+def overdue_invoice_alerts(company_id, today=None):
+    today = today or timezone.localdate()
+    invoices = SalesInvoice.objects.filter(
+        company_id=company_id,
+        status__in=[SalesInvoice.Status.ISSUED, SalesInvoice.Status.PARTIALLY_PAID],
+        due_date__lt=today,
+    ).order_by("due_date")[:500]
+    found = []
+    for invoice in invoices:
+        days = (today - invoice.due_date).days
+        found.append(alert(
+            f"overdue-invoice-{invoice.pk}",
+            "OVERDUE_INVOICE",
+            "HIGH" if days > OVERDUE_HIGH_AFTER_DAYS else "MEDIUM",
+            invoice.due_date,
+            "/payments",
+            {
+                "invoice_id": invoice.pk,
+                "invoice_number": invoice.invoice_number,
+                "customer_name": invoice.customer_name,
+                "due_date": invoice.due_date.isoformat(),
+                "days_overdue": days,
+                "outstanding": f"{invoice.total - invoice.amount_paid:.2f}",
+                "currency": invoice.currency,
+            },
+        ))
+    return found
+
+
+def sales_alerts(company_id, include_sagas=True):
+    found = overdue_invoice_alerts(company_id)
+    if include_sagas:
+        found += saga_alerts(company_id, "/sales")
+    return found
+
+
+class SalesAlertsAPIView(APIView):
+    """Overdue invoices for VIEW_INVOICES; failed or stuck order sagas only for MANAGE_SALES."""
+    permission_classes = [HasRequiredPermission]
+    required_permission = "VIEW_INVOICES"
+
+    @extend_schema(summary="Sales alerts for the signed-in company", responses=AlertsResponseSerializer)
+    def get(self, request):
+        include_sagas = "MANAGE_SALES" in request.user.permissions
+        return alerts_response("sales", sales_alerts(request.user.company_id, include_sagas))
+
+
+class InternalSalesAlertsAPIView(APIView):
+    """Same alerts, sagas included, for the e-mail digest (service token, company in the query)."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(exclude=True)
+    def get(self, request):
+        require_service_token(request)
+        return alerts_response("sales", sales_alerts(company_id_param(request)))

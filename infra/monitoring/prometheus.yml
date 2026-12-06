@@ -1,0 +1,38 @@
+# Prometheus configuration for the StockFlowAI monitoring overlay
+# (infra/docker-compose.monitoring.yml). Targets are reached by their Compose
+# service name on the Docker network; nothing goes through the API gateway.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # The 10 Django services: GET /metrics on port 8000 (stockflow_common.metrics).
+  - job_name: stockflow-services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - auth-service:8000
+          - catalog-service:8000
+          - crm-service:8000
+          - inventory-service:8000
+          - sales-service:8000
+          - purchases-service:8000
+          - reporting-service:8000
+          - documents-service:8000
+          - audit-service:8000
+          - ai-service:8000
+
+  # RabbitMQ built-in Prometheus plugin (rabbitmq_prometheus, enabled in the
+  # official image): node-wide totals.
+  - job_name: rabbitmq
+    metrics_path: /metrics
+    static_configs:
+      - targets: [rabbitmq:15692]
+
+  # Same plugin, per-queue depth and consumer count.
+  - job_name: rabbitmq-queues
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics, queue_consumer_count]
+    static_configs:
+      - targets: [rabbitmq:15692]

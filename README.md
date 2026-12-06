@@ -60,6 +60,33 @@ cd frontend; npm ci; npm run dev                                  # http://local
 - RabbitMQ console: <http://127.0.0.1:15672>
 - Demo sign-in: accounts and passwords are in `test-users-credentials.txt` (never committed).
 
+## Monitoring (optional)
+
+Prometheus and Grafana run as an opt-in Compose overlay. Every service exposes `GET /metrics`
+(requests, errors and latency per URL pattern, outbox backlog, saga status) on the Docker network only;
+RabbitMQ queue depth comes from its built-in plugin.
+
+```powershell
+# once: add GRAFANA_ADMIN_PASSWORD=<long random value> to .env
+docker compose --env-file .env -f infra/docker-compose.microservices.yml -f infra/docker-compose.monitoring.yml up -d --wait
+```
+
+- Grafana, dashboard "StockFlowAI overview": <http://127.0.0.1:3000> (user `admin`)
+- Prometheus: <http://127.0.0.1:9090/targets>
+- Panels, metrics and a demo script: [`infra/monitoring/README.md`](infra/monitoring/README.md)
+
+## Alerts
+
+Stock below its minimum, overdue invoices, supplier invoices waiting for review and failed or stuck sagas
+show in the app (bell icon and a dashboard card). Every service reports its own alerts:
+[`docs/ALERTS_API.md`](docs/ALERTS_API.md). `alert-digest-worker` e-mails each company's ADMIN and MANAGER
+users when something new appears, and sends a daily reminder. Locally, every e-mail lands in Mailpit at <http://127.0.0.1:8025>.
+
+## Deployment
+
+One-server guide (HTTPS proxy, backups, updates, and what is still to do before real use):
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
 ## Quality
 
 - Backend tests per service: `docker compose ... exec <name>-service python manage.py test`
@@ -71,8 +98,8 @@ cd frontend; npm ci; npm run dev                                  # http://local
 
 ```
 frontend/        React + TypeScript app
-services/        the 10 services, plus eventing/ (outbox, inbox, sagas) and common/ (health, OpenAPI)
-infra/           Docker Compose stack and the nginx gateway
+services/        the 10 services, plus eventing/ (outbox, inbox, sagas) and common/ (health, OpenAPI, metrics)
+infra/           Docker Compose stack, the nginx gateway and monitoring/ (Prometheus, Grafana)
 scripts/         environment preparation and demo data
 docs/            architecture, AI roadmap, PFA plan
 ```

@@ -66,6 +66,23 @@ REST_FRAMEWORK = {
 }
 SERVICE_SHARED_SECRET = os.environ.get("AUTH_SERVICE_SHARED_SECRET", "")
 
+# Alert e-mail digest (accounts/alert_digest.py): peers that report alerts, and the mail relay.
+INVENTORY_SERVICE_URL = os.environ.get("INVENTORY_SERVICE_URL", "http://inventory-service:8000").rstrip("/")
+SALES_SERVICE_URL = os.environ.get("SALES_SERVICE_URL", "http://sales-service:8000").rstrip("/")
+PURCHASES_SERVICE_URL = os.environ.get("PURCHASES_SERVICE_URL", "http://purchases-service:8000").rstrip("/")
+CATALOG_SERVICE_URL = os.environ.get("CATALOG_SERVICE_URL", "http://catalog-service:8000").rstrip("/")
+CRM_SERVICE_URL = os.environ.get("CRM_SERVICE_URL", "http://crm-service:8000").rstrip("/")
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:5173")
+ALERT_DIGEST_ROLES = tuple(os.environ.get("ALERT_DIGEST_ROLES", "ADMIN,MANAGER").split(","))
+ALERT_DIGEST_REMIND_HOURS = int(os.environ.get("ALERT_DIGEST_REMIND_HOURS", "24"))
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "false").lower() == "true"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "StockFlowAI <alerts@stockflow.local>")
+
 # Optional read-only source connection used only by the one-time legacy data import.
 if os.environ.get("LEGACY_AUTH_DB_NAME"):
     DATABASES["legacy_auth"] = {
@@ -92,6 +109,7 @@ EVENT_EXCHANGE = os.getenv("EVENT_EXCHANGE", "stockflow.events")
 # at /api/auth/health/ and /api/auth/schema/.
 SERVICE_NAME = "auth-service"
 INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+MIDDLEWARE.insert(0, "stockflow_common.metrics.PrometheusMetricsMiddleware")  # Prometheus: GET /metrics
 REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
 SPECTACULAR_SETTINGS = {
     "TITLE": "StockFlowAI Auth API",

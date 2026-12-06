@@ -260,7 +260,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → ✅ phase 4 OCR flow end to end → ✅ phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → ✅ phase 4 OCR flow end to end → ✅ phase 5 robustness and tests → ✅ phase 6 alerts, monitoring and deployment guide. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -302,7 +302,7 @@ Document OCR (Tesseract) is the second AI feature: invoice fields and lines are 
 
 ## 9. Production deployment reference
 
-Not in scope yet. The monolith-era runbook was removed on 2026-12-06 (it is in git history); a microservices deployment guide is optional phase 6 of `docs/PFA_PLAN.md`. Production infrastructure (TLS, PostgreSQL grants, backups, restore drill) has not been configured or tested. `docs/MICROSERVICES_MIGRATION_RUNBOOK.md` covers importing data from the legacy database.
+Guide: `docs/DEPLOYMENT.md` (single server, written 2026-12-06): Caddy TLS proxy serving the frontend build, updates, nightly `pg_dump` of the 10 databases plus the documents volume, and restore. It has only been run locally. Its section 6 lists what real use still needs and has not been configured or tested: Django HTTPS settings, one PostgreSQL role per service, a restore drill, a load test, log retention, upload scanning and 2FA. `docs/MICROSERVICES_MIGRATION_RUNBOOK.md` covers importing data from the legacy database.
 
 ## 10. Other documentation
 
@@ -429,6 +429,44 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 6: alerts, monitoring, deployment guide (last phase)
+- **Alerts** (contract `docs/ALERTS_API.md`). Each service reports alerts on its own data at `GET /api/<svc>/alerts/`:
+  - **Inventory:** `OUT_OF_STOCK`, `LOW_STOCK`.
+  - **Sales:** `OVERDUE_INVOICE` (HIGH after 30 days).
+  - **Purchases:** `SUPPLIER_INVOICE_TO_REVIEW` (MEDIUM after 7 days).
+  - **Sales and purchases sagas:** `FAILED_SAGA`, and `STUCK_SAGA` (in RETRY after 3 attempts, or no progress for 15 minutes). These are shown only to users with `MANAGE_SALES` or `MANAGE_PURCHASES`.
+  - The shape, the sort order and the saga checks are shared in `stockflow_common/alerts.py`.
+  - The internal routes `/api/<svc>/internal/alerts/` use the service secret. The gateway now also blocks `/api/sales/internal/` and `/api/purchases/internal/`, which did not exist before.
+- **Frontend.** A bell in the header and an "Alerts" card on the dashboard, in English, French and Arabic, with RTL support.
+  - A user only queries the services their permissions allow. One service being down does not hide the others.
+  - Dismissed alerts are remembered per user, and an alert that comes back after being solved shows again.
+- **E-mail digest.** `alert-digest-worker` (Auth image) runs `send_alert_digest --loop`.
+  - It reads the internal routes and sends one e-mail per company, in French, to active ADMIN and MANAGER users.
+  - Product and supplier names come from the Catalog and CRM snapshots.
+  - It sends only when some alert is new, or once every 24 h as a reminder; `AlertDigest` remembers what was sent.
+  - A service that is down is reported in the e-mail. `--dry-run`, `--force` and `--company` exist for manual runs.
+  - Mailpit (`127.0.0.1:8025`) catches the e-mails locally; in production `EMAIL_*` points to a real relay.
+- **Monitoring.** `stockflow_common/metrics.py`, with prometheus_client in multiprocess mode for the 3 gunicorn workers.
+  - Requests, 5xx errors and latency per URL pattern.
+  - Outbox backlog and dead letters, and saga counts by status, read when Prometheus scrapes.
+  - `/metrics` is reachable only on the Docker network; the gateway returns 404 for it.
+  - Optional overlay `infra/docker-compose.monitoring.yml` (Prometheus v3.5, Grafana 12.1, on 127.0.0.1 only) with a provisioned "StockFlowAI overview" dashboard of 17 panels, including RabbitMQ queues. See `infra/monitoring/README.md`.
+  - New `.env` variable: `GRAFANA_ADMIN_PASSWORD`.
+- **Deployment guide.** `docs/DEPLOYMENT.md` covers a single server, a Caddy TLS proxy serving the frontend build, updates, nightly `pg_dump` of the 10 databases plus the documents volume, and restore. It ends with an honest checklist of what is not done: Django HTTPS settings, one PostgreSQL role per service, a restore drill, a load test, log retention, upload scanning, and 2FA.
+- **Demo seeder.** It retries a request when Docker Desktop on Windows resets the connection before it reaches the gateway. nginx logged nothing for those requests, so they had no effect. This happened on every reseed with the full stack running.
+
+**Verified:**
+- **Service tests:** ai 43, audit 36, auth 53, catalog 54, crm 52, documents 51, inventory 71, purchases 46, reporting 49, sales 39 (494 in total), all OK. The new tests cover alert rules, permissions, tenant scoping, internal routes, the digest (recipients, names, HTML escaping, nothing-new, reminder, service down, dry run) and the metrics.
+- **Swagger:** valid with no warnings on all 10 services.
+- **Frontend:** `tsc`, 69 tests, Prettier, build and Playwright E2E all pass.
+- **Live checks after a full reseed:**
+  - the manager sees 2 LOW_STOCK and 3 OVERDUE_INVOICE alerts;
+  - the internal routes return 404 through the gateway;
+  - the digest e-mail arrived in Mailpit with 5 alerts and real names, and a second run sent nothing;
+  - Prometheus has 12/12 targets up;
+  - the Grafana dashboard loads with the password from `.env`;
+  - the bell shows the alerts in French in the browser.
 
 ### 2026-12-06 — Phase 5 (part 3): complete API documentation (Swagger)
 - **Before:** 72 API endpoints had no documented request or response body. They were `APIView`s, which drf-spectacular cannot read; the worst were purchases (12) and reporting (9). Some endpoints also showed the wrong body, for example sales confirm/cancel and inventory transfers/counts showed the list serializer.

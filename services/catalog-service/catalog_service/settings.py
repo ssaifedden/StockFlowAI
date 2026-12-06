@@ -59,6 +59,7 @@ EVENT_EXCHANGE = os.getenv("EVENT_EXCHANGE", "stockflow.events")
 # at /api/catalog/health/ and /api/catalog/schema/.
 SERVICE_NAME = "catalog-service"
 INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+MIDDLEWARE.insert(0, "stockflow_common.metrics.PrometheusMetricsMiddleware")  # Prometheus: GET /metrics
 REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
 SPECTACULAR_SETTINGS = {
     "TITLE": "StockFlowAI Catalog API",

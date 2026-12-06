@@ -455,3 +455,58 @@ class InternalInventoryAPIView(APIView):
             return Response({"operation_id":operation.pk,"warehouse_id":data.get("warehouse_id"),"idempotency_key":operation.idempotency_key,"created":created,"movements":[{"id":m.pk,"product_id":m.product_id,"quantity":m.quantity,"movement_type":m.movement_type} for m in movements]},status=201 if created else 200)
         raise ValidationError({"action":"Unknown internal inventory action."})
 
+
+
+# --- Alerts (contract: docs/ALERTS_API.md) ----------------------------------------------
+from stockflow_common.alerts import (  # noqa: E402
+    AlertsResponseSerializer, alert, alerts_response, company_id_param, require_service_token,
+)
+
+
+def inventory_alerts(company_id):
+    """Balances at or below their minimum in active warehouses (minimum 0 means "not tracked")."""
+    balances = StockBalance.objects.filter(
+        company_id=company_id,
+        warehouse__company_id=company_id,
+        warehouse__is_active=True,
+        minimum_stock__gt=0,
+        quantity__lte=F("minimum_stock"),
+    ).select_related("warehouse").order_by("updated_at")[:500]
+    found = []
+    for balance in balances:
+        out = balance.quantity <= 0
+        found.append(alert(
+            f"stock-{balance.pk}",
+            "OUT_OF_STOCK" if out else "LOW_STOCK",
+            "HIGH" if out else "MEDIUM",
+            balance.updated_at,
+            "/inventory",
+            {
+                "balance_id": balance.pk,
+                "product_id": balance.product_id,
+                "warehouse_id": balance.warehouse_id,
+                "warehouse_name": balance.warehouse.name,
+                "quantity": str(balance.quantity),
+                "minimum_stock": str(balance.minimum_stock),
+            },
+        ))
+    return found
+
+
+class InventoryAlertsAPIView(RolePermissionRequiredMixin, APIView):
+    permission_map = {"read": "VIEW_STOCK"}
+
+    @extend_schema(summary="Stock alerts for the signed-in company", responses=AlertsResponseSerializer)
+    def get(self, request):
+        return alerts_response("inventory", inventory_alerts(request.user.company_id))
+
+
+class InternalInventoryAlertsAPIView(APIView):
+    """Same alerts for the e-mail digest (service token, company in the query)."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(exclude=True)
+    def get(self, request):
+        require_service_token(request)
+        return alerts_response("inventory", inventory_alerts(company_id_param(request)))

@@ -37,6 +37,7 @@ MIDDLEWARE.append("eventing.audit.AuditOutboxMiddleware")
 # at /api/inventory/health/ and /api/inventory/schema/.
 SERVICE_NAME = "inventory-service"
 INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+MIDDLEWARE.insert(0, "stockflow_common.metrics.PrometheusMetricsMiddleware")  # Prometheus: GET /metrics
 REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
 SPECTACULAR_SETTINGS = {
     "TITLE": "StockFlowAI Inventory API",

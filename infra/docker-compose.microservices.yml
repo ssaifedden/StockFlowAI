@@ -49,7 +49,7 @@ services:
     ports: ["127.0.0.1:8001:8000"]
     depends_on:
       auth-db: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 4 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 4 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -95,7 +95,7 @@ services:
     depends_on:
       catalog-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn catalog_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf catalog_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -142,7 +142,7 @@ services:
     depends_on:
       crm-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn crm_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf crm_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -192,7 +192,7 @@ services:
       inventory-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
       catalog-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn inventory_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf inventory_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -247,7 +247,7 @@ services:
       catalog-service: {condition: service_healthy}
       crm-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn sales_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf sales_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -303,7 +303,7 @@ services:
       crm-service: {condition: service_healthy}
       inventory-service: {condition: service_healthy}
       documents-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn purchases_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf purchases_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -345,7 +345,7 @@ services:
     depends_on:
       reporting-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn reporting_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf reporting_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -528,7 +528,7 @@ services:
     depends_on:
       documents-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn document_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf document_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -634,7 +634,7 @@ services:
     depends_on:
       audit-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn audit_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf audit_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -691,7 +691,7 @@ services:
     depends_on:
       ai-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn ai_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 4 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn --config python:stockflow_common.gunicorn_conf ai_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 4 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -725,6 +725,42 @@ services:
       auth-service: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
     command: python manage.py publish_outbox --loop
+    restart: unless-stopped
+
+  # Daily alert e-mail (stock, overdue invoices, sagas) to each company's ADMIN/MANAGER users.
+  # See docs/ALERTS_API.md. It checks every ALERT_DIGEST_INTERVAL_SECONDS and sends only when
+  # something is new, or once a day as a reminder.
+  alert-digest-worker:
+    build: {context: .., dockerfile: services/auth-service/Dockerfile}
+    environment:
+      DJANGO_SECRET_KEY: ${AUTH_DJANGO_SECRET_KEY:?Set AUTH_DJANGO_SECRET_KEY}
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-stockflow_auth}
+      AUTH_DB_USER: ${AUTH_DB_USER:-stockflow_auth}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      AUTH_DB_HOST: auth-db
+      AUTH_DB_PORT: "5432"
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      EMAIL_HOST: ${EMAIL_HOST:-mailpit}
+      EMAIL_PORT: ${EMAIL_PORT:-1025}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-false}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-StockFlowAI <alerts@stockflow.local>}
+    depends_on:
+      auth-service: {condition: service_healthy}
+      inventory-service: {condition: service_healthy}
+      sales-service: {condition: service_healthy}
+      purchases-service: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    command: python manage.py send_alert_digest --loop --interval ${ALERT_DIGEST_INTERVAL_SECONDS:-3600}
+    restart: unless-stopped
+
+  # Local mail catcher for development and demos: every e-mail lands here, none leaves the
+  # machine. Inbox: http://127.0.0.1:8025. In production point EMAIL_HOST to a real SMTP relay.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:8025:8025"]
     restart: unless-stopped
 
   catalog-audit-outbox-worker:

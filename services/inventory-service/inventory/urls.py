@@ -12,12 +12,17 @@ from .views import (
     StockTransferListCreateAPIView,
     LowStockListAPIView,
     StockCountListCreateAPIView,
-    InternalInventoryAPIView
+    InternalInventoryAPIView,
+    InventoryAlertsAPIView,
+    InternalInventoryAlertsAPIView,
 )
 
 
 urlpatterns = [
+    # Before the generic internal route, which only accepts POST.
+    path('internal/alerts/', InternalInventoryAlertsAPIView.as_view(), name='internal-inventory-alerts'),
     path('internal/<str:action>/', InternalInventoryAPIView.as_view(), name='internal-inventory'),
+    path('alerts/', InventoryAlertsAPIView.as_view(), name='inventory-alerts'),
     path('low-stock/', LowStockListAPIView.as_view(), name='low-stock-list'),
     path('stock-counts/', StockCountListCreateAPIView.as_view(), name='stock-count-list-create'),
     path('transfers/', StockTransferListCreateAPIView.as_view(), name='stock-transfer-list-create'),

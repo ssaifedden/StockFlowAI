@@ -45,6 +45,8 @@ export const erpApi = {
   },
 
   inventory: {
+    /** In-app alerts (docs/ALERTS_API.md), needs VIEW_STOCK. */
+    alerts: <T>() => api.get<T>("/inventory/alerts/").then((r) => r.data),
     warehouses: {
       list: <T>(params?: QueryParams) =>
         api.get<T>("/inventory/warehouses/", { params: query(params) }).then((r) => r.data),
@@ -97,6 +99,8 @@ export const erpApi = {
   },
 
   sales: {
+    /** In-app alerts (docs/ALERTS_API.md), needs VIEW_INVOICES. */
+    alerts: <T>() => api.get<T>("/sales/alerts/").then((r) => r.data),
     orders: {
       list: <T>(params?: QueryParams) => api.get<T>("/sales/orders/", { params: query(params) }).then((r) => r.data),
       get: <T>(id: number) => api.get<T>(`/sales/orders/${id}/`).then((r) => r.data),
@@ -117,6 +121,8 @@ export const erpApi = {
   },
 
   purchases: {
+    /** In-app alerts (docs/ALERTS_API.md), needs VIEW_PURCHASES. */
+    alerts: <T>() => api.get<T>("/purchases/alerts/").then((r) => r.data),
     supplierInvoiceDrafts: {
       list: <T>() => api.get<T>("/purchases/supplier-invoice-drafts/").then((r) => r.data),
       createFromDocument: <T, B>(body: B) =>

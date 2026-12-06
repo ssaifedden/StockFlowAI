@@ -79,6 +79,7 @@ EVENT_RETRY_DELAY_MS = max(1000, int(os.getenv("EVENT_RETRY_DELAY_MS", "30000"))
 
 SERVICE_NAME = "ai-service"
 INSTALLED_APPS += ["drf_spectacular", "stockflow_common"]
+MIDDLEWARE.insert(0, "stockflow_common.metrics.PrometheusMetricsMiddleware")  # Prometheus: GET /metrics
 REST_FRAMEWORK["DEFAULT_SCHEMA_CLASS"] = "drf_spectacular.openapi.AutoSchema"
 SPECTACULAR_SETTINGS = {
     "TITLE": "StockFlowAI AI API",

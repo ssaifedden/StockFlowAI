@@ -1,0 +1,118 @@
+/** Strings for in-app alerts (header bell and dashboard card). Keys start with "alerts.". fr and ar must provide every key. */
+export const alertsEn = {
+  "alerts.title": "Alerts",
+  "alerts.bellLabel": "Alerts, {count} open",
+  "alerts.panelSubtitle": "Stock, invoices and purchases that need attention.",
+  "alerts.close": "Close alerts",
+  "alerts.loading": "Checking alerts…",
+  "alerts.emptyTitle": "All clear",
+  "alerts.emptyHint": "Nothing needs your attention right now.",
+  "alerts.dismiss": "Dismiss",
+  "alerts.dismissLabel": "Dismiss alert: {message}",
+  "alerts.dismissAll": "Dismiss all",
+  "alerts.open": "Open",
+  "alerts.severity.HIGH": "High",
+  "alerts.severity.MEDIUM": "Medium",
+  "alerts.severity.LOW": "Low",
+  "alerts.error.inventory": "Stock alerts could not be loaded.",
+  "alerts.error.sales": "Invoice alerts could not be loaded.",
+  "alerts.error.purchases": "Purchase alerts could not be loaded.",
+  "alerts.days.one": "1 day",
+  "alerts.days.other": "{count} days",
+  "alerts.amountUnknown": "amount unknown",
+  "alerts.unknownCustomer": "an unknown customer",
+  "alerts.unknownSupplier": "an unknown supplier",
+  "alerts.type.OUT_OF_STOCK": "{product} is out of stock in {warehouse} ({quantity} left, minimum {minimum}).",
+  "alerts.type.LOW_STOCK": "{product} is running low in {warehouse}: {quantity} left, minimum {minimum}.",
+  "alerts.type.OVERDUE_INVOICE": "Invoice {number} for {customer} is {days} overdue, {amount} still to collect.",
+  "alerts.type.FAILED_SAGA":
+    "The automatic process {process} for {aggregate} #{aggregateId} failed (attempts: {attempts}).",
+  "alerts.type.STUCK_SAGA":
+    "The automatic process {process} for {aggregate} #{aggregateId} is stuck in {status} (attempts: {attempts}).",
+  "alerts.type.SUPPLIER_INVOICE_TO_REVIEW":
+    "Supplier invoice {number} from {supplier} ({amount}) has been waiting {days} for review.",
+  "alerts.type.unknown": "New alert: {type}.",
+  "alerts.dashboard.subtitle": "The most urgent problems first, across stock, sales and purchases.",
+  "alerts.dashboard.more": "+{count} more in the alerts bell at the top of the page.",
+  "alerts.dashboard.partial": "Some alerts could not be loaded; the list may be incomplete.",
+} as const;
+
+type Key = keyof typeof alertsEn;
+export const alertsFr: Record<Key, string> = {
+  "alerts.title": "Alertes",
+  "alerts.bellLabel": "Alertes, {count} ouvertes",
+  "alerts.panelSubtitle": "Stock, factures et achats qui demandent votre attention.",
+  "alerts.close": "Fermer les alertes",
+  "alerts.loading": "Vérification des alertes…",
+  "alerts.emptyTitle": "Tout est en ordre",
+  "alerts.emptyHint": "Rien ne demande votre attention pour le moment.",
+  "alerts.dismiss": "Masquer",
+  "alerts.dismissLabel": "Masquer l’alerte : {message}",
+  "alerts.dismissAll": "Tout masquer",
+  "alerts.open": "Ouvrir",
+  "alerts.severity.HIGH": "Élevée",
+  "alerts.severity.MEDIUM": "Moyenne",
+  "alerts.severity.LOW": "Faible",
+  "alerts.error.inventory": "Les alertes de stock n’ont pas pu être chargées.",
+  "alerts.error.sales": "Les alertes de factures n’ont pas pu être chargées.",
+  "alerts.error.purchases": "Les alertes d’achats n’ont pas pu être chargées.",
+  "alerts.days.one": "1 jour",
+  "alerts.days.other": "{count} jours",
+  "alerts.amountUnknown": "montant inconnu",
+  "alerts.unknownCustomer": "un client inconnu",
+  "alerts.unknownSupplier": "un fournisseur inconnu",
+  "alerts.type.OUT_OF_STOCK":
+    "{product} est en rupture de stock dans {warehouse} ({quantity} restant, minimum {minimum}).",
+  "alerts.type.LOW_STOCK": "Le stock de {product} est bas dans {warehouse} : {quantity} restant, minimum {minimum}.",
+  "alerts.type.OVERDUE_INVOICE":
+    "La facture {number} de {customer} est en retard de {days}, {amount} restent à encaisser.",
+  "alerts.type.FAILED_SAGA":
+    "Le processus automatique {process} pour {aggregate} n° {aggregateId} a échoué (tentatives : {attempts}).",
+  "alerts.type.STUCK_SAGA":
+    "Le processus automatique {process} pour {aggregate} n° {aggregateId} est bloqué à l’état {status} (tentatives : {attempts}).",
+  "alerts.type.SUPPLIER_INVOICE_TO_REVIEW":
+    "La facture fournisseur {number} de {supplier} ({amount}) attend une vérification depuis {days}.",
+  "alerts.type.unknown": "Nouvelle alerte : {type}.",
+  "alerts.dashboard.subtitle": "Les problèmes les plus urgents d’abord : stock, ventes et achats.",
+  "alerts.dashboard.more": "+{count} autres dans la cloche des alertes en haut de la page.",
+  "alerts.dashboard.partial": "Certaines alertes n’ont pas pu être chargées ; la liste peut être incomplète.",
+};
+
+export const alertsAr: Record<Key, string> = {
+  "alerts.title": "التنبيهات",
+  "alerts.bellLabel": "التنبيهات، {count} مفتوحة",
+  "alerts.panelSubtitle": "المخزون والفواتير والمشتريات التي تحتاج إلى انتباهك.",
+  "alerts.close": "إغلاق التنبيهات",
+  "alerts.loading": "جارٍ التحقق من التنبيهات…",
+  "alerts.emptyTitle": "كل شيء على ما يرام",
+  "alerts.emptyHint": "لا شيء يحتاج إلى انتباهك حاليًا.",
+  "alerts.dismiss": "إخفاء",
+  "alerts.dismissLabel": "إخفاء التنبيه: {message}",
+  "alerts.dismissAll": "إخفاء الكل",
+  "alerts.open": "فتح",
+  "alerts.severity.HIGH": "مرتفعة",
+  "alerts.severity.MEDIUM": "متوسطة",
+  "alerts.severity.LOW": "منخفضة",
+  "alerts.error.inventory": "تعذّر تحميل تنبيهات المخزون.",
+  "alerts.error.sales": "تعذّر تحميل تنبيهات الفواتير.",
+  "alerts.error.purchases": "تعذّر تحميل تنبيهات المشتريات.",
+  "alerts.days.one": "يوم واحد",
+  "alerts.days.other": "{count} يوم",
+  "alerts.amountUnknown": "مبلغ غير معروف",
+  "alerts.unknownCustomer": "عميل غير معروف",
+  "alerts.unknownSupplier": "مورد غير معروف",
+  "alerts.type.OUT_OF_STOCK": "نفد مخزون {product} في {warehouse} (المتبقي {quantity}، والحد الأدنى {minimum}).",
+  "alerts.type.LOW_STOCK": "مخزون {product} منخفض في {warehouse}: المتبقي {quantity}، والحد الأدنى {minimum}.",
+  "alerts.type.OVERDUE_INVOICE":
+    "الفاتورة {number} الخاصة بـ {customer} متأخرة منذ {days}، والمبلغ المتبقي للتحصيل {amount}.",
+  "alerts.type.FAILED_SAGA":
+    "فشلت العملية التلقائية {process} الخاصة بـ {aggregate} رقم {aggregateId} (عدد المحاولات: {attempts}).",
+  "alerts.type.STUCK_SAGA":
+    "العملية التلقائية {process} الخاصة بـ {aggregate} رقم {aggregateId} متوقفة في الحالة {status} (عدد المحاولات: {attempts}).",
+  "alerts.type.SUPPLIER_INVOICE_TO_REVIEW":
+    "فاتورة المورد {number} من {supplier} ({amount}) تنتظر المراجعة منذ {days}.",
+  "alerts.type.unknown": "تنبيه جديد: {type}.",
+  "alerts.dashboard.subtitle": "المشاكل الأكثر استعجالًا أولًا، في المخزون والمبيعات والمشتريات.",
+  "alerts.dashboard.more": "+{count} أخرى في جرس التنبيهات أعلى الصفحة.",
+  "alerts.dashboard.partial": "تعذّر تحميل بعض التنبيهات؛ قد تكون القائمة غير مكتملة.",
+};

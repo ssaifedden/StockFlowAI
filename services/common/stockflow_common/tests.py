@@ -192,3 +192,112 @@ class HasRequiredPermissionTests(SimpleTestCase):
         self.assertTrue(self._check({"VIEW_STOCK"}, None, "get", mixin=True))
         self.assertFalse(self._check({"VIEW_STOCK"}, None, "post", mixin=True))
         self.assertTrue(self._check({"MANAGE_STOCK"}, None, "post", mixin=True))
+
+# --- Prometheus metrics (stockflow_common.metrics) ---------------------------
+# Tests run without PROMETHEUS_MULTIPROC_DIR (only gunicorn sets it), so the
+# counters live in this process and never touch a running service's files.
+
+from django.http import HttpResponse as _HttpResponse  # noqa: E402
+from django.test import override_settings  # noqa: E402
+from django.urls import path as _path  # noqa: E402
+
+
+def _item_view(request, pk):
+    return _HttpResponse("ok")
+
+
+# Tiny URLconf used by PrometheusMiddlewareTests through ROOT_URLCONF.
+urlpatterns = [_path("items/<int:pk>/", _item_view)]
+
+
+def _requests_total(route, status):
+    from prometheus_client import REGISTRY
+
+    from .metrics import service_name
+
+    labels = {"service": service_name(), "method": "GET", "route": route, "status": status}
+    return REGISTRY.get_sample_value("stockflow_http_requests_total", labels) or 0
+
+
+@override_settings(ROOT_URLCONF="stockflow_common.tests")
+class PrometheusMiddlewareTests(TestCase):
+    def test_request_is_counted_under_its_url_pattern(self):
+        before = _requests_total("items/<int:pk>/", "200")
+        self.assertEqual(self.client.get("/items/42/").status_code, 200)
+        self.assertEqual(_requests_total("items/<int:pk>/", "200"), before + 1)
+        self.assertEqual(_requests_total("items/42/", "200"), 0)  # never the raw path
+
+    def test_unknown_paths_share_one_label(self):
+        from .metrics import UNMATCHED_ROUTE
+
+        before = _requests_total(UNMATCHED_ROUTE, "404")
+        self.client.get("/no-such-page-1/")
+        self.client.get("/no-such-page-2/")
+        self.assertEqual(_requests_total(UNMATCHED_ROUTE, "404"), before + 2)
+
+
+class MetricsEndpointTests(TestCase):
+    def test_metrics_endpoint_exposes_http_and_eventing_metrics(self):
+        from django.apps import apps
+        from django.urls import reverse
+
+        self.client.get(reverse("readiness"))
+        response = self.client.get(reverse("prometheus-metrics"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response["Content-Type"].startswith("text/plain"))
+        body = response.content.decode()
+        self.assertIn("stockflow_http_requests_total{", body)
+        self.assertIn("stockflow_http_request_duration_seconds_bucket{", body)
+        if apps.is_installed("eventing"):
+            self.assertIn("stockflow_outbox_backlog{", body)
+            self.assertIn('status="FAILED"', body)
+
+    def test_metrics_endpoint_is_not_in_the_openapi_schema(self):
+        from django.urls import reverse
+
+        paths = self.client.get(reverse("openapi-schema"), {"format": "json"}).json()["paths"]
+        self.assertFalse([p for p in paths if "metrics" in p])
+
+
+class EventingStateCollectorTests(TestCase):
+    @staticmethod
+    def _samples():
+        from .metrics import EventingStateCollector
+
+        return {
+            (sample.name, sample.labels.get("status")): sample.value
+            for family in EventingStateCollector().collect()
+            for sample in family.samples
+        }
+
+    def test_nothing_reported_when_eventing_is_not_installed(self):
+        from .metrics import render_metrics
+
+        with patch("stockflow_common.metrics.apps.is_installed", return_value=False):
+            self.assertEqual(self._samples(), {})
+            self.assertIn(b"stockflow_http_request", render_metrics())
+
+    def test_database_error_does_not_break_the_scrape(self):
+        with patch("stockflow_common.metrics.apps.is_installed", return_value=True), patch(
+            "stockflow_common.metrics.EventingStateCollector._outbox", side_effect=RuntimeError("db down")
+        ), self.assertLogs("stockflow_common.metrics", "ERROR"):
+            self.assertEqual(self._samples(), {})
+
+    def test_backlog_and_saga_counts(self):
+        from django.apps import apps
+
+        if not apps.is_installed("eventing"):
+            self.skipTest("eventing is not installed in this service")
+        from eventing.models import OutboxEvent, SagaExecution, enqueue_event
+
+        OutboxEvent.objects.all().delete()
+        enqueue_event(aggregate_type="test", aggregate_id=1, event_type="test.created", payload={})
+        SagaExecution.objects.create(
+            saga_type="test", aggregate_type="test", aggregate_id="1", company_id=1,
+            idempotency_key="metrics-test-1", status=SagaExecution.Status.FAILED,
+        )
+        samples = self._samples()
+        self.assertEqual(samples[("stockflow_outbox_backlog", None)], 1)
+        self.assertGreaterEqual(samples[("stockflow_outbox_oldest_age_seconds", None)], 0)
+        self.assertEqual(samples[("stockflow_saga_executions", "FAILED")], 1)
+        self.assertEqual(samples[("stockflow_saga_executions", "COMPLETED")], 0)

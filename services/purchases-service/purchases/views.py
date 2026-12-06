@@ -1016,3 +1016,70 @@ class SupplierInvoiceDraftLinkOrderAPIView(RolePermissionRequiredMixin, APIView)
             draft.purchase_order = order
             draft.save(update_fields=["purchase_order", "updated_at"])
         return Response(SupplierInvoiceDraftSerializer(draft).data)
+
+
+# --- Alerts (contract: docs/ALERTS_API.md) ----------------------------------------------
+from rest_framework.permissions import AllowAny  # noqa: E402
+
+from stockflow_common.alerts import (  # noqa: E402
+    AlertsResponseSerializer, alert, alerts_response, company_id_param, require_service_token, saga_alerts,
+)
+from stockflow_common.permissions import HasRequiredPermission  # noqa: E402
+
+DRAFT_REVIEW_MEDIUM_AFTER_DAYS = 7
+
+
+def supplier_invoice_review_alerts(company_id, today=None):
+    today = today or timezone.localdate()
+    drafts = SupplierInvoiceDraft.objects.filter(
+        company_id=company_id, status=SupplierInvoiceDraft.Status.DRAFT,
+    ).order_by("created_at")[:500]
+    found = []
+    for draft in drafts:
+        age = (today - timezone.localtime(draft.created_at).date()).days
+        found.append(alert(
+            f"supplier-invoice-{draft.pk}",
+            "SUPPLIER_INVOICE_TO_REVIEW",
+            "MEDIUM" if age > DRAFT_REVIEW_MEDIUM_AFTER_DAYS else "LOW",
+            draft.created_at,
+            "/purchases",
+            {
+                "draft_id": draft.pk,
+                "invoice_number": draft.invoice_number,
+                "supplier_id": draft.supplier_id,
+                "total": f"{draft.total:.2f}",
+                "currency": draft.currency,
+                "purchase_order_id": draft.purchase_order_id,
+                "age_days": age,
+            },
+        ))
+    return found
+
+
+def purchases_alerts(company_id, include_sagas=True):
+    found = supplier_invoice_review_alerts(company_id)
+    if include_sagas:
+        found += saga_alerts(company_id, "/purchases")
+    return found
+
+
+class PurchasesAlertsAPIView(APIView):
+    """Supplier invoices waiting for review for VIEW_PURCHASES; sagas only for MANAGE_PURCHASES."""
+    permission_classes = [HasRequiredPermission]
+    required_permission = "VIEW_PURCHASES"
+
+    @extend_schema(summary="Purchasing alerts for the signed-in company", responses=AlertsResponseSerializer)
+    def get(self, request):
+        include_sagas = "MANAGE_PURCHASES" in request.user.permissions
+        return alerts_response("purchases", purchases_alerts(request.user.company_id, include_sagas))
+
+
+class InternalPurchasesAlertsAPIView(APIView):
+    """Same alerts, sagas included, for the e-mail digest (service token, company in the query)."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(exclude=True)
+    def get(self, request):
+        require_service_token(request)
+        return alerts_response("purchases", purchases_alerts(company_id_param(request)))

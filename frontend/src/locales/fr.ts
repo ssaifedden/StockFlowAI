@@ -10,6 +10,7 @@ import { supplierReturnsFr } from "./pages/supplierReturns";
 import { documentsFr } from "./pages/documents";
 import { reportsFr } from "./pages/reports";
 import { aiFr } from "./pages/ai";
+import { alertsFr } from "./pages/alerts";
 
 export const fr: Messages = {
   "nav.overview": "Vue d’ensemble",
@@ -284,4 +285,5 @@ export const fr: Messages = {
   ...documentsFr,
   ...reportsFr,
   ...aiFr,
+  ...alertsFr,
 };

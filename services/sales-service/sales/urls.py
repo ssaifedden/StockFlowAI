@@ -10,9 +10,13 @@ from .views import (
     SalesInvoiceListAPIView,
     InvoicePaymentCreateAPIView,
     SalesInvoiceVoidAPIView,
+    SalesAlertsAPIView,
+    InternalSalesAlertsAPIView,
 )
 
 urlpatterns = [
+    path('alerts/', SalesAlertsAPIView.as_view(), name='sales-alerts'),
+    path('internal/alerts/', InternalSalesAlertsAPIView.as_view(), name='internal-sales-alerts'),
     path('invoices/<int:pk>/pdf/', SalesInvoicePDFAPIView.as_view(), name='sales-invoice-pdf'),
     path('invoices/', SalesInvoiceListAPIView.as_view(), name='sales-invoice-list'),
     path('orders/<int:pk>/invoice/', SalesInvoiceCreateAPIView.as_view(), name='sales-invoice-create'),

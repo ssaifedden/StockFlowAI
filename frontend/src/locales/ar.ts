@@ -10,6 +10,7 @@ import { supplierReturnsAr } from "./pages/supplierReturns";
 import { documentsAr } from "./pages/documents";
 import { reportsAr } from "./pages/reports";
 import { aiAr } from "./pages/ai";
+import { alertsAr } from "./pages/alerts";
 
 export const ar: Messages = {
   "nav.overview": "نظرة عامة",
@@ -280,4 +281,5 @@ export const ar: Messages = {
   ...documentsAr,
   ...reportsAr,
   ...aiAr,
+  ...alertsAr,
 };

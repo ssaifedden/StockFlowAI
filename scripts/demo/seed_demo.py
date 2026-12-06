@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import random
 import subprocess
@@ -162,6 +163,13 @@ class Api:
                     status = resp.status
             except urllib.error.HTTPError as exc:
                 payload, status = exc.read(), exc.code
+            except (ConnectionResetError, http.client.RemoteDisconnected):
+                # Docker Desktop's port forwarder on Windows sometimes drops a connection before
+                # it reaches the gateway (nginx logs nothing for it), so the request had no effect.
+                if attempt == 5:
+                    raise
+                time.sleep(1 + attempt)
+                continue
             # A 503 from token introspection means the request was refused before
             # any work was done, so it is safe to retry (also for POST).
             if status == 503 and b"Authentication service" in payload or status in (502, 504) and method == "GET":

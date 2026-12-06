@@ -53,6 +53,10 @@ export const queryKeys = {
     replenishment: ["ai", "replenishment"] as const,
     forecast: (productId: number, horizonDays: number) => ["ai", "forecast", productId, horizonDays] as const,
   },
+  alerts: {
+    all: ["alerts"] as const,
+    service: (service: "inventory" | "sales" | "purchases") => ["alerts", service] as const,
+  },
   audit: {
     events: (filters?: Record<string, unknown>) => ["audit", "events", filters ?? {}] as const,
   },
