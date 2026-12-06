@@ -1,7 +1,7 @@
 # StockFlowAI — Project Reference
 
 > **The single living reference for the project.** Every change to the code, infrastructure or scope must be reflected here, and recorded in the [Change log](#12-change-log) at the end.
-> Last reviewed: 2026-12-05 · Working branch: `feat/retire-monolith` (stacked on `chore/cleanup-and-frontend` → `feat/audit-service` → `integration/stockflow-v1`)
+> Last reviewed: 2026-12-06 · Single branch: `main` (all earlier feature branches merged into it; a git bundle of every old branch is kept outside the repository)
 
 ## 0. Status at a glance
 
@@ -433,6 +433,14 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — One branch: `main`
+- Local `main` fast-forwarded to the finished work (`6a074f7`); local `feat/retire-monolith` deleted. The repository now has a single branch.
+- Before any deletion, every branch and tag was saved to `C:/Users/user/StockFlowAI-backup/all-branches-2026-12-06.bundle` (31 refs; restore one with `git fetch <bundle> <branch>:<branch>`).
+- `frontend/.vite/` (Vite cache) added to `.gitignore`.
+- Pending, needs a push from the owner: update GitHub `main` and delete the 24 old remote branches (`git push origin main`, then `git push origin --delete <branch>` for each old branch).
+
+**Verified** — `git merge-base --is-ancestor origin/main HEAD` true (fast-forward, no history rewritten); no `.env` or credential file in the history being pushed; `git bundle verify` OK.
 
 ### 2026-12-06 — Phase 1: VAT on sales invoices, company profile, users page; local cleanup
 **What**
