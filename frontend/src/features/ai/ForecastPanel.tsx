@@ -19,7 +19,15 @@ import { apiErrorMessage } from "../../lib/errors";
 import { formatDate } from "../../lib/format";
 import { useLanguage } from "../../lib/i18n";
 import { queryKeys } from "../../lib/queryKeys";
-import { buildExplanation, buildForecastSeries, formatPercent, formatQty, labelFor, riskTones } from "./replenishment";
+import {
+  buildExplanation,
+  buildForecastSeries,
+  formatPercent,
+  formatQty,
+  labelFor,
+  riskTones,
+  topFeatures,
+} from "./replenishment";
 import type { ForecastReport, ReplenishmentItem } from "./replenishment";
 
 const HORIZON_DAYS = 28;
@@ -222,6 +230,19 @@ export default function ForecastPanel({ item, historyDays, reviewDays, quantity,
                     ))}
                   </tbody>
                 </table>
+                {data.ml_model && (
+                  <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                    {data.ml_model.available
+                      ? t("ai.detail.mlTrained", {
+                          products: data.ml_model.trained_products,
+                          samples: data.ml_model.training_samples,
+                          features: topFeatures(data.ml_model)
+                            .map((name) => labelFor(t, "ai.feature", name))
+                            .join(", "),
+                        })
+                      : t("ai.detail.mlUnavailable")}
+                  </p>
+                )}
               </div>
             )}
           </div>

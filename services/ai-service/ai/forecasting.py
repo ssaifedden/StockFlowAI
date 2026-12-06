@@ -113,10 +113,20 @@ class Forecast:
         return self.scores.get(self.model)
 
 
-def forecast(history, horizon, start_weekday):
-    """Pick the model with the lowest holdout WAPE (baseline on ties or without enough data)."""
+ML_MODEL = "gradient_boosting"  # see ml.py; trained on all products of the company at once
+
+
+def forecast(history, horizon, start_weekday, ml=None):
+    """Pick the model with the lowest holdout WAPE (baseline on ties or without enough data).
+
+    ``ml`` is an ``ml.CompanyModels``: when available, the gradient-boosting model competes with the
+    statistical ones on exactly the same holdout and metric.
+    """
     history = [max(0.0, float(q)) for q in history]
-    scores = {name: None for name in MODELS}
+    candidates = dict(MODELS)
+    if ml is not None and ml.available:
+        candidates[ML_MODEL] = None  # predicted by the trained models below
+    scores = {name: None for name in list(MODELS) + [ML_MODEL]}
     selected = BASELINE
     residual_sd = pstdev(history) if len(history) > 1 else 0.0
     holdout = 0
@@ -125,8 +135,11 @@ def forecast(history, horizon, start_weekday):
         holdout = HOLDOUT_DAYS
         train, actual = history[:-holdout], history[-holdout:]
         residuals, daily_scores = {}, {}
-        for name, model in MODELS.items():
-            predicted = model(train, holdout, start_weekday)
+        for name, model in candidates.items():
+            predicted = (
+                ml.backtest.predict(train, holdout, start_weekday) if name == ML_MODEL
+                else model(train, holdout, start_weekday)
+            )
             scores[name] = wape(weekly(actual), weekly(predicted))
             daily_scores[name] = wape(actual, predicted)
             residuals[name] = [a - p for a, p in zip(actual, predicted)]
@@ -138,7 +151,10 @@ def forecast(history, horizon, start_weekday):
             )
         residual_sd = pstdev(residuals[selected]) if holdout > 1 else residual_sd
 
-    daily = MODELS[selected](history, horizon, start_weekday)
+    daily = (
+        ml.final.predict(history, horizon, start_weekday) if selected == ML_MODEL
+        else MODELS[selected](history, horizon, start_weekday)
+    )
     spread = BAND_Z * residual_sd
     return Forecast(
         model=selected,

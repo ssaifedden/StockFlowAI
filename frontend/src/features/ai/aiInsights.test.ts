@@ -10,6 +10,7 @@ import {
   isServiceUnavailable,
   leadTimeLabel,
   parseQuantity,
+  topFeatures,
 } from "./replenishment";
 import type { ReplenishmentItem } from "./replenishment";
 
@@ -168,5 +169,20 @@ describe("isServiceUnavailable", () => {
     expect(isServiceUnavailable(withStatus())).toBe(true);
     expect(isServiceUnavailable(withStatus(403))).toBe(false);
     expect(isServiceUnavailable(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("topFeatures", () => {
+  it("lists the most used features of the machine-learning model, largest first", () => {
+    const info = {
+      name: "gradient_boosting",
+      available: true,
+      trained_products: 25,
+      training_samples: 4243,
+      feature_importance: { mean_7d: 0.1, std_28d: 0.41, mean_14d: 0.15, days_since_sale: 0.14 },
+    };
+    expect(topFeatures(info)).toEqual(["std_28d", "mean_14d", "days_since_sale"]);
+    expect(topFeatures({ ...info, available: false })).toEqual([]);
+    expect(topFeatures(undefined)).toEqual([]);
   });
 });

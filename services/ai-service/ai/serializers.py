@@ -5,10 +5,10 @@ for Swagger and are never used to validate or render data.
 """
 from rest_framework import serializers
 
-from .forecasting import MODELS
+from .forecasting import ML_MODEL, MODELS
 from .replenishment import RISK_ORDER
 
-MODEL_CHOICES = list(MODELS)
+MODEL_CHOICES = list(MODELS) + [ML_MODEL]
 LEAD_TIME_SOURCES = ["MEASURED", "SUPPLIER", "DEFAULT"]
 REASON_CODES = [
     "STOCKOUT_BEFORE_DELIVERY",
@@ -58,12 +58,23 @@ class ReplenishmentItemSerializer(serializers.Serializer):
     reasons = serializers.ListField(child=serializers.ChoiceField(choices=REASON_CODES))
 
 
+class MlModelSerializer(serializers.Serializer):
+    name = serializers.CharField(help_text="Always gradient_boosting.")
+    available = serializers.BooleanField(help_text="False when there are too few products or days to train it.")
+    trained_products = serializers.IntegerField(help_text="Products whose history trained the model.")
+    training_samples = serializers.IntegerField(help_text="Rows (product x day x week ahead) used for training.")
+    feature_importance = serializers.DictField(
+        child=serializers.FloatField(), help_text="Share of the model's splits explained by each feature (sums to 1)."
+    )
+
+
 class ReplenishmentResponseSerializer(serializers.Serializer):
     generated_at = serializers.DateTimeField()
     model_version = serializers.CharField()
     service_level = serializers.FloatField()
     review_days = serializers.IntegerField()
     history_days = serializers.IntegerField()
+    ml_model = MlModelSerializer()
     currency = serializers.CharField(help_text='Always "MAD".')
     summary = ReplenishmentSummarySerializer()
     items = ReplenishmentItemSerializer(many=True, help_text="Sorted by risk, then days of stock, then name.")
@@ -104,3 +115,4 @@ class ForecastResponseSerializer(serializers.Serializer):
     forecast = ForecastPointSerializer(many=True)
     models = ForecastModelScoreSerializer(many=True)
     evidence = ForecastEvidenceSerializer()
+    ml_model = MlModelSerializer()

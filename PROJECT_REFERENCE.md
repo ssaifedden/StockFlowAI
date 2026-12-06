@@ -13,7 +13,7 @@
 | API documentation | ✅ OpenAPI per service, aggregated Swagger UI at `http://localhost:8080/api/docs/` |
 | Frontend | React 19 + TypeScript + Vite + React Query + Tailwind + Recharts; all domain pages + audit trail; permission-aware menu; every page in EN/FR/AR (RTL); shared confirm dialog, status badges, empty states; Prettier + Vitest in CI |
 | Document intelligence | ✅ Local Tesseract OCR by default (FR/EN/AR): ICE, number, date, order reference, HT/TVA/TTC and invoice lines, human review, one-click supplier-invoice draft linked to its order, three-way match. Measured: 100 % of fields on digital PDFs, 93 % on simulated scans |
-| AI | ✅ AI Service (2026-12-06): demand forecast (3 models, backtested), measured supplier lead times, reorder points, draft purchase orders approved by a person; AI insights page. Assistant not planned (section 8) |
+| AI | ✅ AI Service (2026-12-06): demand forecast (3 statistical models + a gradient-boosting ML model, backtested), measured supplier lead times, reorder points, draft purchase orders approved by a person; AI insights page. Assistant not planned (section 8) |
 | Observability (metrics, tracing, central logs) | ❌ Not started |
 | CI | GitHub Actions: Django tests, frontend build, full microservices Compose validation |
 
@@ -291,7 +291,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 **Implemented (2026-12-06): explainable replenishment** in `services/ai-service` (method, formulas and endpoints in its README) and the frontend page `/ai` (AI insights) with a stock-risk card on the dashboard.
 
 - Demand per product comes from sales stock movements (event-fed projection, backfilled from Reporting when the service starts late).
-- Three models (28-day moving average, weekly exponential smoothing with a weekday profile, Croston-SBA) are backtested on the last 28 days with WAPE on weekly totals; the best one is used and every score is shown.
+- Three statistical models (28-day moving average, weekly exponential smoothing with a weekday profile, Croston-SBA) and one **machine-learning model** (scikit-learn gradient boosting, trained on all of a company's products with scale-free features, `ai/ml.py`) are backtested on the last 28 days with WAPE on weekly totals; the best one per product is used and every score is shown. `manage.py evaluate_forecasting` measures them (results in the AI Service README: ML best on the demo company, 103.6 % vs 107.5 %; on generated data last with 90 days of history, best with 180 days).
 - Lead time is measured from approval→receipt events per supplier (fallback: CRM setting, then 7 days, flagged).
 - Reorder point and quantity at a 95 % service level, with every number shown; the user edits, selects and confirms; the frontend creates **draft** purchase orders through the Purchases API, which keeps approval rules and the audit trail.
 - The AI Service never writes to another service and reads Catalog/Inventory/CRM with the caller's token.
@@ -429,6 +429,19 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Machine-learning forecasting model
+**What**
+- `services/ai-service/ai/ml.py`: global `GradientBoostingRegressor` (scikit-learn) trained per company on every product; features divided by the product's 28-day mean; target = mean daily demand of week 1–4 ahead; cached on the exact data (LRU 16).
+- `ai/forecasting.py`: the ML model competes in the same 28-day backtest (trained without the holdout) and is used when it wins. `MODEL_VERSION` `replenishment-1.1`; responses gain `ml_model` (availability, products, samples, feature importance). numpy and scikit-learn added.
+- `manage.py evaluate_forecasting` (`--company`, `--synthetic --days N --seeds N`): WAPE table per model, how often each is chosen, top features.
+- Frontend: model name and a sentence with the top 3 features under the models table of the forecast panel (EN/FR/AR); `topFeatures` test.
+
+**Why** — the forecasting used only statistical models; the PFA asks for an app with AI, so a trained model is now part of it, measured honestly against the others.
+
+**Verified** — ai-service tests OK, schema validates; frontend typecheck, prettier, 70 tests, build OK. Live: trained on 25 products / 4243 samples, chosen for 7 of 25 products; the forecast endpoint returns the 4 scores.
+
+**Limits** — on generated data with 90 days of history the statistical models are slightly better (32–35 % vs 35.7 %); with 180 days the ML model is best (38.9 %). Retrained on request (cached), not on a schedule.
 
 ### 2026-12-06 — Phase 6: alerts, monitoring, deployment guide (last phase)
 - **Alerts** (contract `docs/ALERTS_API.md`). Each service reports alerts on its own data at `GET /api/<svc>/alerts/`:

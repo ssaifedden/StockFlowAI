@@ -13,12 +13,13 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 
 from . import clients
-from .forecasting import demand_sd, forecast
+from .forecasting import ML_MODEL, demand_sd, forecast
+from .ml import company_models
 from .models import DemandEvent, PurchaseLine, ReceiptSample
 from .replenishment import plan, sort_key
 from .serializers import DetailResponseSerializer, ForecastResponseSerializer, ReplenishmentResponseSerializer
 
-MODEL_VERSION = "replenishment-1.0"
+MODEL_VERSION = "replenishment-1.1"  # 1.1: gradient-boosting model joins the backtest
 SERVICE_LEVEL = 0.95
 FORECAST_HORIZON = 28
 
@@ -57,6 +58,18 @@ def _demand_history(company_id, product_id=None):
     return start, days, series
 
 
+def _ml_info(models):
+    """What the gradient-boosting model was trained on, for the page and the report."""
+    final = models.final if models.available else None
+    return {
+        "name": ML_MODEL,
+        "available": final is not None,
+        "trained_products": final.products if final else 0,
+        "training_samples": final.samples if final else 0,
+        "feature_importance": final.importance if final else {},
+    }
+
+
 def _lead_times(company_id):
     samples = defaultdict(list)
     for sample in ReceiptSample.objects.filter(company_id=company_id):
@@ -85,6 +98,7 @@ class ReplenishmentView(APIView):
         company_id = request.user.company_id
         token = request.auth["token"]
         start, days, series = _demand_history(company_id)
+        ml_models = company_models(series, days)
 
         products = [p for p in clients.products(token) if p.get("is_active", True)]
         on_hand, minimum = defaultdict(float), defaultdict(float)
@@ -112,7 +126,7 @@ class ReplenishmentView(APIView):
         for product in products:
             pid = product["id"]
             history = series.get(pid, [0.0] * days)
-            fc = forecast(history, FORECAST_HORIZON, start.weekday())
+            fc = forecast(history, FORECAST_HORIZON, start.weekday(), ml=ml_models)
             daily = fc.mean_daily
 
             line = last_line.get(pid)
@@ -175,6 +189,7 @@ class ReplenishmentView(APIView):
                 "service_level": SERVICE_LEVEL,
                 "review_days": settings.AI_REVIEW_DAYS,
                 "history_days": days,
+                "ml_model": _ml_info(ml_models),
                 "currency": "MAD",
                 "summary": {
                     "products": len(items),
@@ -217,9 +232,11 @@ class ForecastView(APIView):
             raise ValidationError({"horizon_days": "Must be between 7 and 90."})
 
         clients.product(request.auth["token"], product_id)  # 404 if not in the caller's company
-        start, days, series = _demand_history(request.user.company_id, product_id)
+        # All products: the gradient-boosting model learns from the whole company.
+        start, days, series = _demand_history(request.user.company_id)
+        ml_models = company_models(series, days)
         history = series.get(product_id, [0.0] * days)
-        fc = forecast(history, horizon, start.weekday())
+        fc = forecast(history, horizon, start.weekday(), ml=ml_models)
         first_day = start + timedelta(days=days)
         total = sum(history)
         return Response(
@@ -252,6 +269,7 @@ class ForecastView(APIView):
                     "weekly_demand": _r(fc.mean_daily * 7),
                     "holdout_days": fc.holdout_days,
                 },
+                "ml_model": _ml_info(ml_models),
             }
         )
 

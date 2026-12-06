@@ -87,7 +87,9 @@ New `ai-service` (Django, own database), fed by the existing business events (sa
 receipts with real lead times). Read-only towards other services; it never changes stock or orders itself.
 1. **Demand forecast** per product (company level): weekly exponential smoothing with a weekday profile and
    Croston-SBA, compared with a moving-average baseline; accuracy (WAPE on weekly totals; MAPE fails on days
-   without sales) measured on the last 4 weeks and shown.
+   without sales) measured on the last 4 weeks and shown. *Added after phase 6:* a gradient-boosting
+   machine-learning model (scikit-learn, trained on all products of the company) competes in the same
+   backtest and is used for the products where it is the most accurate.
 2. **Days of stock left** and **stock-out risk** per product.
 3. **Reorder point and quantity** from demand, measured supplier lead time and a 95 % service level,
    with the numbers used shown ("based on 41 units/week, lead time 4 days measured on 6 receipts").

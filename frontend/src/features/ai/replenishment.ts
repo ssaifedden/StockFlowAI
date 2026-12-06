@@ -67,6 +67,24 @@ export interface ForecastReport {
     weekly_demand: number;
     holdout_days: number;
   };
+  ml_model?: MlModelInfo;
+}
+
+export interface MlModelInfo {
+  name: string;
+  available: boolean;
+  trained_products: number;
+  training_samples: number;
+  feature_importance: Record<string, number>;
+}
+
+/** The features the model relies on most, largest first (for a one-line explanation). */
+export function topFeatures(info: MlModelInfo | undefined, count = 3): string[] {
+  if (!info?.available) return [];
+  return Object.entries(info.feature_importance)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, count)
+    .map(([name]) => name);
 }
 
 export type Translate = (key: MessageKey, vars?: TranslateVars) => string;
