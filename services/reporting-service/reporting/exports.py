@@ -7,13 +7,15 @@ as current on-hand stock or inventory valuation.
 from decimal import Decimal
 
 from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from rest_framework.exceptions import ValidationError
 
 from .models import EventFact
-from .views import ProtectedReport, date_range
+from .views import DATE_RANGE_PARAMETERS, ProtectedReport, date_range
 
 
 MAX_EXPORT_ROWS = 5000
@@ -51,6 +53,20 @@ def _workbook_response(title, headers, rows, filename):
     return response
 
 
+def _export_schema(summary):
+    return extend_schema(
+        summary=summary,
+        parameters=DATE_RANGE_PARAMETERS,
+        responses={
+            (200, XLSX_CONTENT_TYPE): OpenApiTypes.BINARY,
+            400: OpenApiResponse(
+                OpenApiTypes.OBJECT,
+                description=f"Invalid date range, or more than {MAX_EXPORT_ROWS} rows to export.",
+            ),
+        },
+    )
+
+
 class ReportExportBaseView(ProtectedReport):
     def _facts(self, request, event_types):
         start, end = date_range(request.query_params)
@@ -71,6 +87,7 @@ class ReportExportBaseView(ProtectedReport):
 class SalesExcelExportView(ReportExportBaseView):
     required_permission = "VIEW_INVOICES"
 
+    @_export_schema("Export issued sales invoices to Excel")
     def get(self, request):
         _start, _end, events = self._facts(
             request, ["sales.invoice.issued", "sales.invoice.voided",
@@ -123,6 +140,7 @@ class SalesExcelExportView(ReportExportBaseView):
 class PurchasesExcelExportView(ReportExportBaseView):
     required_permission = "VIEW_PURCHASES"
 
+    @_export_schema("Export submitted purchase orders to Excel")
     def get(self, request):
         _start, _end, events = self._facts(
             request, ["purchases.order.submitted", "purchases.order.cancelled"]
@@ -161,6 +179,7 @@ class PurchasesExcelExportView(ReportExportBaseView):
 class InventoryExcelExportView(ReportExportBaseView):
     required_permission = "VIEW_STOCK"
 
+    @_export_schema("Export the stock movement ledger to Excel")
     def get(self, request):
         event_types = [
             "inventory.stock_in.completed",

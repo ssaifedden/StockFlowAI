@@ -10,13 +10,23 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import generics, filters, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 from stockflow_common.permissions import RolePermissionRequiredMixin
 from eventing.models import enqueue_event, SagaExecution
 from .sagas import start_sales_order_saga, execute_sales_order_saga
 from .integrations import catalog_product, crm_customer, inventory_stock_operation
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
-from .serializers import SalesOrderSerializer
+from .serializers import (
+    InvoiceCreateRequestSerializer,
+    InvoicePaymentRequestSerializer,
+    InvoicePaymentResponseSerializer,
+    InvoiceVoidRequestSerializer,
+    SalesInvoiceResponseSerializer,
+    SalesOrderSerializer,
+    SalesOrderTransitionResponseSerializer,
+)
 from .services import calculate_invoice_tax, tax_breakdown, validate_order_transition
 
 
@@ -52,6 +62,19 @@ def _sales_date_filter(query_params, name):
     return value
 
 
+@extend_schema_view(
+    get=extend_schema(
+        summary="List sales orders",
+        parameters=[
+            OpenApiParameter("status", OpenApiTypes.STR, enum=[value for value, _ in SalesOrder.Status.choices],
+                             description="Only orders in this status."),
+            OpenApiParameter("customer_id", OpenApiTypes.INT, description="Only orders for this customer."),
+            OpenApiParameter("date_from", OpenApiTypes.DATE, description="Created on or after this date (YYYY-MM-DD)."),
+            OpenApiParameter("date_to", OpenApiTypes.DATE, description="Created on or before this date (YYYY-MM-DD)."),
+        ],
+    ),
+    post=extend_schema(summary="Create a draft sales order"),
+)
 class SalesOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
     serializer_class = SalesOrderSerializer
     permission_map = {
@@ -100,6 +123,12 @@ class SalesOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCrea
         )
 
 
+@extend_schema_view(
+    get=extend_schema(summary="Get a sales order"),
+    put=extend_schema(summary="Replace a sales order"),
+    patch=extend_schema(summary="Update a sales order"),
+    delete=extend_schema(summary="Delete a draft sales order"),
+)
 class SalesOrderDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = SalesOrderSerializer
     permission_map = {
@@ -231,10 +260,23 @@ class SalesOrderStatusAPIView(RolePermissionRequiredMixin, generics.GenericAPIVi
         return Response(response_data, status=response_status)
 
 
+@extend_schema_view(post=extend_schema(
+    summary="Confirm a sales order (reserves stock through a saga)",
+    description="200 when the inventory saga completed, 202 while it is still pending or retrying.",
+    request=None,
+    responses={200: SalesOrderTransitionResponseSerializer, 202: SalesOrderTransitionResponseSerializer},
+))
 class SalesOrderConfirmAPIView(SalesOrderStatusAPIView):
     target_status = SalesOrder.Status.CONFIRMED
 
 
+@extend_schema_view(post=extend_schema(
+    summary="Cancel a sales order (releases stock through a saga)",
+    description="Draft orders are cancelled directly (200, no saga). Otherwise 200 when the inventory saga "
+                "completed, 202 while it is still pending or retrying.",
+    request=None,
+    responses={200: SalesOrderTransitionResponseSerializer, 202: SalesOrderTransitionResponseSerializer},
+))
 class SalesOrderCancelAPIView(SalesOrderStatusAPIView):
     target_status = SalesOrder.Status.CANCELLED
 
@@ -244,6 +286,12 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
     """Issue an immutable invoice snapshot from a confirmed sales order."""
     permission_map = {"write": "MANAGE_INVOICES"}
 
+    @extend_schema(
+        summary="Issue an invoice for a confirmed sales order",
+        description="Idempotent per order: if the order already has an invoice it is returned with 200.",
+        request=InvoiceCreateRequestSerializer,
+        responses={201: SalesInvoiceResponseSerializer, 200: SalesInvoiceResponseSerializer},
+    )
     def post(self, request, pk):
         company_id = request.user.company_id
         due_date_raw = request.data.get("due_date")
@@ -397,6 +445,14 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
 class SalesInvoiceListAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"read": "VIEW_INVOICES"}
 
+    @extend_schema(
+        summary="List invoices (latest 200)",
+        parameters=[
+            OpenApiParameter("status", OpenApiTypes.STR, enum=[value for value, _ in SalesInvoice.Status.choices],
+                             description="Only invoices in this status."),
+        ],
+        responses={200: SalesInvoiceResponseSerializer(many=True)},
+    )
     def get(self, request):
         invoices = SalesInvoice.objects.filter(
             company_id=request.user.company_id
@@ -416,6 +472,11 @@ class SalesInvoiceVoidAPIView(RolePermissionRequiredMixin, APIView):
     """Void an unpaid invoice without deleting its immutable financial snapshot."""
     permission_map = {"write": "VOID_INVOICES"}
 
+    @extend_schema(
+        summary="Void an unpaid invoice",
+        request=InvoiceVoidRequestSerializer,
+        responses={200: SalesInvoiceResponseSerializer},
+    )
     def post(self, request, pk):
         reason = str(request.data.get("reason", "")).strip()
         if not reason:
@@ -464,6 +525,12 @@ class SalesInvoiceVoidAPIView(RolePermissionRequiredMixin, APIView):
 class InvoicePaymentCreateAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "RECORD_INVOICE_PAYMENTS"}
 
+    @extend_schema(
+        summary="Record a payment against an invoice",
+        description="Idempotent on idempotency_key: a replay of the same payment returns it with 200.",
+        request=InvoicePaymentRequestSerializer,
+        responses={201: InvoicePaymentResponseSerializer, 200: InvoicePaymentResponseSerializer},
+    )
     def post(self, request, pk):
         try:
             amount = Decimal(str(request.data.get("amount")))

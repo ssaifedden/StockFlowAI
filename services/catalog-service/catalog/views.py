@@ -3,6 +3,8 @@ from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view, inline_serializer
+from rest_framework import serializers
 from .models import Category, Product
 from stockflow_common.permissions import HasRequiredPermission
 from .serializers import CategorySerializer, ProductSerializer
@@ -18,6 +20,10 @@ class CatalogPermissionMixin:
         self.required_permission = "VIEW_PRODUCTS" if self.request.method in ("GET", "HEAD", "OPTIONS") else "MANAGE_PRODUCTS"
         return [HasRequiredPermission()]
 
+@extend_schema_view(
+    get=extend_schema(summary="List categories"),
+    post=extend_schema(summary="Create a category"),
+)
 class CategoryListCreateView(CatalogPermissionMixin, generics.ListCreateAPIView):
     serializer_class = CategorySerializer
     def get_queryset(self):
@@ -25,6 +31,21 @@ class CategoryListCreateView(CatalogPermissionMixin, generics.ListCreateAPIView)
     def perform_create(self, serializer):
         serializer.save(company_id=self.request.user.company_id)
 
+@extend_schema_view(
+    get=extend_schema(summary="Get a category"),
+    put=extend_schema(summary="Replace a category"),
+    patch=extend_schema(summary="Update a category"),
+    delete=extend_schema(
+        summary="Delete a category",
+        responses={
+            204: OpenApiResponse(description="Category deleted."),
+            409: OpenApiResponse(
+                response=inline_serializer("CategoryDeleteConflictResponse", fields={"error": serializers.CharField()}),
+                description="The category still contains products.",
+            ),
+        },
+    ),
+)
 class CategoryDetailView(CatalogPermissionMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = CategorySerializer
     def get_queryset(self):
@@ -37,6 +58,10 @@ class CategoryDetailView(CatalogPermissionMixin, generics.RetrieveUpdateDestroyA
             return Response({"error": "Cannot delete this category because it contains products."}, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+@extend_schema_view(
+    get=extend_schema(summary="List products"),
+    post=extend_schema(summary="Create a product"),
+)
 class ProductListCreateView(CatalogPermissionMixin, generics.ListCreateAPIView):
     serializer_class = ProductSerializer
     def get_queryset(self):
@@ -44,6 +69,12 @@ class ProductListCreateView(CatalogPermissionMixin, generics.ListCreateAPIView):
     def perform_create(self, serializer):
         serializer.save(company_id=self.request.user.company_id)
 
+@extend_schema_view(
+    get=extend_schema(summary="Get a product"),
+    put=extend_schema(summary="Replace a product"),
+    patch=extend_schema(summary="Update a product"),
+    delete=extend_schema(summary="Deactivate a product (soft delete)"),
+)
 class ProductDetailView(CatalogPermissionMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ProductSerializer
     def get_queryset(self):

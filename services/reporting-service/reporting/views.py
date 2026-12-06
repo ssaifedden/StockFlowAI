@@ -6,7 +6,17 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from .models import EventFact
+from .serializers import (
+    DashboardResponseSerializer,
+    InventorySummaryResponseSerializer,
+    PurchasesSummaryResponseSerializer,
+    SalesOverviewResponseSerializer,
+    SalesTrendResponseSerializer,
+    TopProductsResponseSerializer,
+)
 from stockflow_common.permissions import HasRequiredPermission
 
 class HealthView(APIView):
@@ -28,12 +38,19 @@ def facts(request,event_types,start=None,end=None):
     if end:qs=qs.filter(occurred_at__date__lte=end)
     return qs
 
+DATE_RANGE_PARAMETERS=[
+    OpenApiParameter("date_from",OpenApiTypes.DATE,description="First day included (YYYY-MM-DD). Defaults to 29 days before today."),
+    OpenApiParameter("date_to",OpenApiTypes.DATE,description="Last day included (YYYY-MM-DD). Defaults to today. Must be on or after date_from."),
+]
+REPORT_VALIDATION_ERROR=OpenApiResponse(OpenApiTypes.OBJECT,description="Invalid query parameter, keyed by parameter name.")
+
 class ProtectedReport(APIView):
     permission_classes=[HasRequiredPermission]
     required_permission="VIEW_REPORTS"
 
 class SalesOverviewView(ProtectedReport):
     required_permission="VIEW_INVOICES"
+    @extend_schema(summary="Sales overview for a date range",parameters=DATE_RANGE_PARAMETERS,responses={200:SalesOverviewResponseSerializer,400:REPORT_VALIDATION_ERROR})
     def get(self,request):
         start,end=date_range(request.query_params); rows=facts(request,["sales.invoice.issued","sales.invoice.voided"],start,end)
         issued=list(rows.filter(event_type="sales.invoice.issued").values_list("payload",flat=True))
@@ -52,6 +69,11 @@ class SalesOverviewView(ProtectedReport):
 
 class SalesTrendView(ProtectedReport):
     required_permission="VIEW_INVOICES"
+    @extend_schema(
+        summary="Invoiced sales per day or month",
+        parameters=[*DATE_RANGE_PARAMETERS,OpenApiParameter("period",str,enum=["day","month"],default="day",description="Bucket size.")],
+        responses={200:SalesTrendResponseSerializer,400:REPORT_VALIDATION_ERROR},
+    )
     def get(self,request):
         start,end=date_range(request.query_params);period=request.query_params.get("period","day")
         if period not in {"day","month"}:raise ValidationError({"period":"Choose day or month."})
@@ -76,6 +98,11 @@ class SalesTrendView(ProtectedReport):
 
 class TopProductsView(ProtectedReport):
     required_permission="VIEW_INVOICES"
+    @extend_schema(
+        summary="Best-selling products by quantity",
+        parameters=[*DATE_RANGE_PARAMETERS,OpenApiParameter("limit",int,default=10,description="Number of products to return, 1 to 50.")],
+        responses={200:TopProductsResponseSerializer,400:REPORT_VALIDATION_ERROR},
+    )
     def get(self,request):
         start,end=date_range(request.query_params)
         try:limit=int(request.query_params.get("limit",10))
@@ -101,6 +128,7 @@ class TopProductsView(ProtectedReport):
 
 class InventorySummaryView(ProtectedReport):
     required_permission="VIEW_STOCK"
+    @extend_schema(summary="Stock movement summary for a date range",parameters=DATE_RANGE_PARAMETERS,responses={200:InventorySummaryResponseSerializer,400:REPORT_VALIDATION_ERROR})
     def get(self,request):
         start,end=date_range(request.query_params)
         qs=facts(request,[
@@ -153,6 +181,7 @@ class InventorySummaryView(ProtectedReport):
 class PurchasesSummaryView(ProtectedReport):
     required_permission = "VIEW_PURCHASES"
 
+    @extend_schema(summary="Purchasing summary for a date range",parameters=DATE_RANGE_PARAMETERS,responses={200:PurchasesSummaryResponseSerializer,400:REPORT_VALIDATION_ERROR})
     def get(self, request):
         start, end = date_range(request.query_params)
         company_id = request.user.company_id
@@ -229,6 +258,7 @@ class PurchasesSummaryView(ProtectedReport):
         })
 
 class DashboardView(ProtectedReport):
+    @extend_schema(summary="Dashboard combining the sales, inventory and purchases summaries",parameters=DATE_RANGE_PARAMETERS,responses={200:DashboardResponseSerializer,400:REPORT_VALIDATION_ERROR})
     def get(self,request):
         start,end=date_range(request.query_params)
         permissions=request.user.permissions

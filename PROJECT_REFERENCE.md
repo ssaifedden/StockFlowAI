@@ -260,7 +260,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → ✅ phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → ✅ phase 4 OCR flow end to end → ✅ phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -429,6 +429,23 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 5 (part 3): complete API documentation (Swagger)
+- **Before:** 72 API endpoints had no documented request or response body. They were `APIView`s, which drf-spectacular cannot read; the worst were purchases (12) and reporting (9). Some endpoints also showed the wrong body, for example sales confirm/cancel and inventory transfers/counts showed the list serializer.
+- **Now every endpoint of the ten services documents:**
+  - its real request and response bodies, with `@extend_schema` and schema-only `…RequestSerializer` / `…ResponseSerializer` classes;
+  - its query filters (dates, status, warehouse, product, `period`, `limit`, `horizon_days`…);
+  - its 200/201/202/204/409 variants;
+  - file responses (invoice PDF, documents, Excel exports) and multipart upload;
+  - a one-line summary.
+- **No runtime change:** only annotations were added. In purchases, `ReviewedInvoiceLineSerializer` moved to `serializers.py`, and the draft's `status` is declared as a read-only string (same output).
+- **Known simplifications:**
+  - a few status fields list their values in the description, because spectacular gives enum-name clashes without `ENUM_NAME_OVERRIDES`;
+  - CRM lists show only the paged shape, and the description says a plain list comes back without `page`/`page_size`;
+  - generic 400 errors are an object keyed by field.
+- **CI:** new step `spectacular --validate --fail-on-warn` for every service, so an undocumented endpoint fails the build.
+
+**Verified** — all ten services: schema valid with 0 errors and 0 warnings; tests ai 34, audit 27, auth 37, catalog 45, crm 43, documents 42, inventory 59, purchases 33, reporting 40, sales 26 (386 in total), all OK. Playwright E2E passed. `/api/docs/` answers 200 through the gateway.
 
 ### 2026-12-06 — Phase 5 (part 2): API tests, end-to-end test, two bugs fixed
 - **New API tests:**

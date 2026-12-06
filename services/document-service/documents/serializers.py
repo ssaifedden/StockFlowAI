@@ -3,9 +3,11 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .models import Document
+from .models import Document, DocumentExtraction
+from .review_serializers import ExtractedFieldOutputSerializer
 
 
 ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
@@ -69,6 +71,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             "download_url",
         ]
 
+    @extend_schema_field(serializers.URLField(allow_null=True))
     def get_download_url(self, instance):
         request = self.context.get("request")
         if request is None:
@@ -112,3 +115,48 @@ class DocumentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"file": "This exact document has already been uploaded to your company."}
             ) from exc
+
+
+# --- Schema-only serializers -------------------------------------------------
+# They describe the hand-built JSON payloads of the APIViews for the OpenAPI
+# schema (drf-spectacular) and are never used to validate or render data.
+
+
+EXTRACTION_STATUS_HELP = "Extraction status: one of " + ", ".join(DocumentExtraction.Status.values) + "."
+
+
+class DetailResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+class DocumentArchiveResponseSerializer(serializers.Serializer):
+    status = serializers.CharField(help_text='Document status after the call: always "ARCHIVED".')
+
+
+class DocumentProcessResponseSerializer(serializers.Serializer):
+    extraction_id = serializers.UUIDField()
+    document_id = serializers.UUIDField()
+    version = serializers.IntegerField(help_text="Extraction attempt number for this document.")
+    status = serializers.CharField(help_text=EXTRACTION_STATUS_HELP)
+    dispatch = serializers.CharField(help_text='Always "queued".')
+
+
+class DocumentExtractionResponseSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    document_id = serializers.UUIDField()
+    version = serializers.IntegerField()
+    status = serializers.CharField(help_text=EXTRACTION_STATUS_HELP)
+    provider_key = serializers.CharField()
+    provider_version = serializers.CharField(allow_blank=True)
+    language = serializers.CharField(allow_blank=True)
+    raw_text = serializers.CharField(allow_blank=True)
+    error_code = serializers.CharField(allow_blank=True)
+    error_message = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+    completed_at = serializers.DateTimeField(allow_null=True)
+    fields = ExtractedFieldOutputSerializer(many=True)
+
+
+class ExtractedFieldReviewResponseSerializer(serializers.Serializer):
+    field = ExtractedFieldOutputSerializer()
+    extraction_status = serializers.CharField(help_text=EXTRACTION_STATUS_HELP)

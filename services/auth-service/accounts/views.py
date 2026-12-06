@@ -8,10 +8,25 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 
 from .models import Company, Role, User, UserRole
 from .permissions import HasPermissionCode, user_role_names
-from .serializers import CompanySerializer, CreateUserSerializer, LoginSerializer, UpdateUserSerializer
+from .serializers import (
+    CompanySerializer,
+    CreateUserResponseSerializer,
+    CreateUserSerializer,
+    DetailResponseSerializer,
+    LoginResponseSerializer,
+    LoginSerializer,
+    MeResponseSerializer,
+    UpdateUserResponseSerializer,
+    UpdateUserSerializer,
+    UsersListResponseSerializer,
+)
+
+VALIDATION_ERROR = OpenApiResponse(OpenApiTypes.OBJECT, description="Validation errors keyed by field name.")
 
 
 class HealthView(APIView):
@@ -32,6 +47,16 @@ class LoginView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+    @extend_schema(
+        summary="Log in and obtain an API token",
+        request=LoginSerializer,
+        responses={
+            200: LoginResponseSerializer,
+            400: OpenApiResponse(OpenApiTypes.OBJECT, description="Invalid email or password, or missing fields."),
+            401: DetailResponseSerializer,
+        },
+        auth=[],
+    )
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -57,6 +82,11 @@ class LoginView(APIView):
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Log out and revoke the current token",
+        request=None,
+        responses={204: None},
+    )
     def post(self, request):
         if getattr(request.auth, "delete", None):
             request.auth.delete()
@@ -75,6 +105,7 @@ def user_permission_codes(user):
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(summary="Current user profile, roles and permissions", responses={200: MeResponseSerializer})
     def get(self, request):
         # Permissions are returned so the frontend can hide actions the user
         # cannot perform; every service still enforces them server-side.
@@ -130,6 +161,7 @@ class UsersListView(APIView):
     permission_classes = [IsAuthenticated, HasPermissionCode]
     required_permission = "MANAGE_USERS"
 
+    @extend_schema(summary="List users of the company", responses={200: UsersListResponseSerializer})
     def get(self, request):
         users = User.objects.filter(company_id=request.user.company_id).order_by("id")
         return Response({"users": [{
@@ -146,6 +178,11 @@ class CreateUserView(APIView):
     permission_classes = [IsAuthenticated, HasPermissionCode]
     required_permission = "MANAGE_USERS"
 
+    @extend_schema(
+        summary="Create a user in the company",
+        request=CreateUserSerializer,
+        responses={201: CreateUserResponseSerializer, 400: VALIDATION_ERROR, 403: DetailResponseSerializer},
+    )
     def post(self, request):
         serializer = CreateUserSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -181,6 +218,16 @@ class UpdateUserView(APIView):
     permission_classes = [IsAuthenticated, HasPermissionCode]
     required_permission = "MANAGE_USERS"
 
+    @extend_schema(
+        summary="Update a user's name, status or role",
+        request=UpdateUserSerializer,
+        responses={
+            200: UpdateUserResponseSerializer,
+            400: VALIDATION_ERROR,
+            403: DetailResponseSerializer,
+            404: DetailResponseSerializer,
+        },
+    )
     def patch(self, request, user_id):
         serializer = UpdateUserSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -268,9 +315,15 @@ class CompanyView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(summary="Get the company profile", responses={200: CompanySerializer})
     def get(self, request):
         return Response(CompanySerializer(request.user.company).data)
 
+    @extend_schema(
+        summary="Update the company profile",
+        request=CompanySerializer,
+        responses={200: CompanySerializer, 400: VALIDATION_ERROR, 403: DetailResponseSerializer},
+    )
     def patch(self, request):
         checker = HasPermissionCode()
         self.required_permission = "MANAGE_COMPANY"

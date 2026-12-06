@@ -96,6 +96,17 @@ jobs:
             "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
           done
 
+      - name: Check every OpenAPI schema is complete (no warnings)
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infra/docker-compose.microservices.yml)
+          for service in auth catalog crm inventory sales purchases reporting documents audit ai; do
+            echo "=== $service: OpenAPI schema ==="
+            "${compose[@]}" exec -T "${service}-service" python manage.py spectacular \
+              --file /tmp/schema.yml --validate --fail-on-warn
+          done
+
       - name: Verify service health and gateway routing boundaries
         shell: bash
         run: |

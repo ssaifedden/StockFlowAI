@@ -3,9 +3,18 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .integrations import catalog_product, crm_supplier, document_snapshot
 from .models import PurchaseOrder, PurchaseOrderItem
+
+
+def _status_field(*values, **kwargs):
+    """Read-only string documented with an inline enum (avoids enum-name collisions)."""
+    field_class = extend_schema_field({"type": "string", "enum": list(values)})(
+        type("StatusField", (serializers.CharField,), {})
+    )
+    return field_class(**kwargs)
 
 
 class PurchaseOrderItemSerializer(serializers.ModelSerializer):
@@ -206,6 +215,10 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
 
 
 class SupplierInvoiceDraftSerializer(serializers.ModelSerializer):
+    # Read-only; declared only so the schema does not emit a second "status" enum
+    # that collides with PurchaseOrder's. Output is unchanged (the stored string).
+    status = serializers.CharField(read_only=True, help_text="One of DRAFT, REVIEWED, CANCELLED.")
+
     class Meta:
         from .models import SupplierInvoiceDraft
         model = SupplierInvoiceDraft
@@ -293,3 +306,136 @@ class SupplierInvoiceDraftLineSerializer(serializers.ModelSerializer):
         attrs["tax_amount"] = tax
         attrs["line_total"] = base + tax
         return attrs
+
+
+class ReviewedInvoiceLineSerializer(serializers.Serializer):
+    """An invoice line read by OCR and checked by a person."""
+
+    sku = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    description = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+    unit_price = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0"))
+    tax_rate = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100"), required=False
+    )
+
+
+# ---------------------------------------------------------------------------
+# Schema-only serializers (OpenAPI documentation; not used at runtime).
+# ---------------------------------------------------------------------------
+
+
+
+
+class DetailResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+class GoodsReceiptItemResponseSerializer(serializers.Serializer):
+    goods_receipt_item_id = serializers.IntegerField()
+    purchase_order_item_id = serializers.IntegerField()
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3)
+
+
+class GoodsReceiptResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    order_id = serializers.IntegerField()
+    warehouse_id = serializers.IntegerField()
+    status = _status_field("PENDING_APPROVAL", "PENDING_INVENTORY", "COMPLETED")
+    idempotency_key = serializers.CharField()
+    received_by = serializers.IntegerField(allow_null=True)
+    received_at = serializers.DateTimeField()
+    items = GoodsReceiptItemResponseSerializer(many=True)
+
+
+class SupplierReturnItemResponseSerializer(serializers.Serializer):
+    goods_receipt_item_id = serializers.IntegerField()
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3)
+
+
+class SupplierReturnResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    order_id = serializers.IntegerField()
+    return_number = serializers.CharField()
+    warehouse_id = serializers.IntegerField()
+    reason = serializers.CharField()
+    status = _status_field("PENDING_APPROVAL", "PENDING_INVENTORY", "COMPLETED", "CANCELLED")
+    idempotency_key = serializers.CharField()
+    created_by = serializers.IntegerField(allow_null=True)
+    approved_by = serializers.IntegerField(allow_null=True)
+    approved_at = serializers.DateTimeField(allow_null=True)
+    created_at = serializers.DateTimeField()
+    items = SupplierReturnItemResponseSerializer(many=True)
+
+
+class SupplierInvoiceDraftCreateRequestSerializer(SupplierInvoiceDraftSerializer):
+    order_reference = serializers.CharField(
+        required=False, allow_blank=True,
+        help_text="Supplier's purchase order number (e.g. BC-2026-0021); links a matching approved order.",
+    )
+    lines = ReviewedInvoiceLineSerializer(
+        many=True, required=False,
+        help_text="Reviewed invoice lines; matched to the linked order's lines by SKU.",
+    )
+
+    class Meta(SupplierInvoiceDraftSerializer.Meta):
+        fields = SupplierInvoiceDraftSerializer.Meta.fields + ["order_reference", "lines"]
+
+
+class SupplierInvoiceDraftCreateResponseSerializer(SupplierInvoiceDraftSerializer):
+    lines_created = serializers.IntegerField(read_only=True)
+    lines_matched_to_order = serializers.IntegerField(read_only=True)
+
+    class Meta(SupplierInvoiceDraftSerializer.Meta):
+        fields = SupplierInvoiceDraftSerializer.Meta.fields + ["lines_created", "lines_matched_to_order"]
+
+
+class InvoiceMatchLineResponseSerializer(serializers.Serializer):
+    invoice_line_id = serializers.IntegerField()
+    status = _status_field("MATCHED", "VARIANCE", "UNMATCHED")
+    reason = serializers.CharField(required=False, help_text="Only present when status is UNMATCHED.")
+    purchase_order_item_id = serializers.IntegerField(required=False)
+    ordered_quantity = serializers.DecimalField(max_digits=14, decimal_places=3, required=False)
+    received_quantity = serializers.DecimalField(max_digits=14, decimal_places=3, required=False)
+    invoiced_quantity = serializers.DecimalField(max_digits=14, decimal_places=3, required=False)
+    total_invoiced_quantity_for_po_line = serializers.DecimalField(max_digits=14, decimal_places=3, required=False)
+    ordered_unit_price = serializers.DecimalField(max_digits=14, decimal_places=2, required=False)
+    invoiced_unit_price = serializers.DecimalField(max_digits=14, decimal_places=2, required=False)
+    ordered_tax_rate = serializers.DecimalField(max_digits=5, decimal_places=2, required=False)
+    invoiced_tax_rate = serializers.DecimalField(max_digits=5, decimal_places=2, required=False)
+    quantity_match = serializers.BooleanField(required=False)
+    price_match = serializers.BooleanField(required=False)
+    tax_match = serializers.BooleanField(required=False)
+
+
+class InvoiceMatchResponseSerializer(serializers.Serializer):
+    draft_id = serializers.IntegerField()
+    purchase_order_id = serializers.IntegerField()
+    status = _status_field("MATCHED", "VARIANCE")
+    header_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    lines_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    header_total_match = serializers.BooleanField()
+    lines = InvoiceMatchLineResponseSerializer(many=True)
+    approval_allowed = serializers.BooleanField()
+    side_effects = serializers.CharField(help_text='Always "none": matching is read-only.')
+
+
+class SupplierInvoiceDraftApproveResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    status = serializers.CharField(help_text="One of DRAFT, REVIEWED, CANCELLED.")
+    side_effects = serializers.CharField(help_text='Always "none": approval posts nothing.')
+
+
+class SupplierInvoiceDraftApproveConflictResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    matching = InvoiceMatchResponseSerializer()
+
+
+class SupplierInvoiceDraftLinkOrderRequestSerializer(serializers.Serializer):
+    purchase_order_id = serializers.IntegerField(
+        help_text="Approved, partially received or received order of the same supplier."
+    )

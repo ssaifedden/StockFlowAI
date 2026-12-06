@@ -86,3 +86,66 @@ class CompanySerializer(serializers.ModelSerializer):
         if value and (len(value) != 15 or not value.isdigit()):
             raise serializers.ValidationError("The ICE has exactly 15 digits.")
         return value
+
+
+# --- Schema-only serializers -------------------------------------------------
+# These describe the hand-built JSON payloads of the APIViews for the OpenAPI
+# schema (drf-spectacular). They are never used to validate or render data.
+
+
+class DetailResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+class LoginUserResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    email = serializers.EmailField()
+    full_name = serializers.CharField()
+    company_id = serializers.IntegerField()
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    token = serializers.CharField(help_text='Send as "Authorization: Token <token>".')
+    user = LoginUserResponseSerializer()
+
+
+class MeResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    email = serializers.EmailField()
+    full_name = serializers.CharField()
+    company_id = serializers.IntegerField()
+    roles = serializers.ListField(child=serializers.CharField())
+    permissions = serializers.ListField(
+        child=serializers.CharField(), help_text="Permission codes granted through the user's roles."
+    )
+
+
+class UserSummaryResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    email = serializers.EmailField()
+    full_name = serializers.CharField()
+    is_active = serializers.BooleanField()
+    company_id = serializers.IntegerField()
+    roles = serializers.ListField(child=serializers.CharField())
+
+
+class UsersListResponseSerializer(serializers.Serializer):
+    users = UserSummaryResponseSerializer(many=True)
+
+
+class CreatedUserResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    email = serializers.EmailField()
+    full_name = serializers.CharField()
+    role = serializers.CharField()
+
+
+class CreateUserResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    user = CreatedUserResponseSerializer()
+
+
+class UpdateUserResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    user = UserSummaryResponseSerializer()

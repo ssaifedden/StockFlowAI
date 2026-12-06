@@ -103,12 +103,12 @@ receipts with real lead times). Read-only towards other services; it never chang
    match with the purchase order and receipt → approve. Differences (price, quantity) highlighted.
 3. Measure field accuracy on the demo PDFs and document it.
 
-### Phase 5 — Robustness and quality *(medium)*
+### Phase 5 — Robustness and quality *(medium)* — ✅ done 2026-12-06
 1. ✅ Cache token introspection for 30–60 s (today every request of every service calls Auth).
 2. ✅ Move the duplicated `authentication.py` / `permissions.py` into `services/common`.
 3. ✅ Tests for catalog, CRM and inventory APIs; one Playwright end-to-end test
    (sign in → sales order → confirm → invoice → payment → dashboard); run both in CI.
-4. Serializers on the remaining APIViews so Swagger shows every request body.
+4. ✅ Serializers on the remaining APIViews so Swagger shows every request body.
 
 ### Phase 6 — Optional, if time remains
 Alerts (low stock, overdue invoices, failed sagas) in the app and by e-mail; Prometheus and Grafana

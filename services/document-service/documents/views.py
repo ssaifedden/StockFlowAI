@@ -5,10 +5,19 @@ from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 
 from .models import Document, DocumentExtraction, ExtractedField
 from stockflow_common.permissions import HasRequiredPermission
-from .serializers import DocumentSerializer
+from .serializers import (
+    DetailResponseSerializer,
+    DocumentArchiveResponseSerializer,
+    DocumentExtractionResponseSerializer,
+    DocumentProcessResponseSerializer,
+    DocumentSerializer,
+    ExtractedFieldReviewResponseSerializer,
+)
 from .review_serializers import (
     ExtractedFieldOutputSerializer,
     ExtractedFieldReviewInputSerializer,
@@ -23,6 +32,14 @@ class HealthView(APIView):
         return Response({"service": "documents-service", "status": "ok"})
 
 
+@extend_schema_view(
+    get=extend_schema(summary="List the company's documents"),
+    post=extend_schema(
+        summary="Upload a document (PDF, PNG or JPEG)",
+        request={"multipart/form-data": DocumentSerializer},
+        responses={201: DocumentSerializer, 400: OpenApiResponse(OpenApiTypes.OBJECT, description="Validation errors keyed by field name.")},
+    ),
+)
 class DocumentListCreateView(generics.ListCreateAPIView):
     serializer_class = DocumentSerializer
     permission_classes = [IsAuthenticated, HasRequiredPermission]
@@ -42,6 +59,7 @@ class DocumentListCreateView(generics.ListCreateAPIView):
         serializer.save()
 
 
+@extend_schema_view(get=extend_schema(summary="Get a document's metadata"))
 class DocumentDetailView(generics.RetrieveAPIView):
     serializer_class = DocumentSerializer
     permission_classes = [IsAuthenticated, HasRequiredPermission]
@@ -55,6 +73,15 @@ class DocumentDownloadView(APIView):
     permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "VIEW_DOCUMENTS"
 
+    @extend_schema(
+        summary="Download the original document file",
+        responses={
+            (200, "application/pdf"): OpenApiTypes.BINARY,
+            (200, "image/png"): OpenApiTypes.BINARY,
+            (200, "image/jpeg"): OpenApiTypes.BINARY,
+            404: DetailResponseSerializer,
+        },
+    )
     def get(self, request, document_id):
         document = generics.get_object_or_404(
             Document.objects.filter(company_id=request.user.company_id),
@@ -75,6 +102,11 @@ class DocumentArchiveView(APIView):
     permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "MANAGE_DOCUMENTS"
 
+    @extend_schema(
+        summary="Archive a document",
+        request=None,
+        responses={200: DocumentArchiveResponseSerializer, 404: DetailResponseSerializer},
+    )
     def post(self, request, document_id):
         with transaction.atomic():
             document = generics.get_object_or_404(
@@ -94,6 +126,15 @@ class DocumentProcessView(APIView):
     permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "MANAGE_DOCUMENTS"
 
+    @extend_schema(
+        summary="Queue an OCR extraction for a document",
+        request=None,
+        responses={
+            202: DocumentProcessResponseSerializer,
+            400: DetailResponseSerializer,
+            404: DetailResponseSerializer,
+        },
+    )
     def post(self, request, document_id):
         from django.core.exceptions import ObjectDoesNotExist
         from .extraction_services import enqueue_document_extraction
@@ -125,6 +166,10 @@ class LatestDocumentExtractionView(APIView):
     permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "VIEW_DOCUMENTS"
 
+    @extend_schema(
+        summary="Get the latest extraction of a document",
+        responses={200: DocumentExtractionResponseSerializer, 404: DetailResponseSerializer},
+    )
     def get(self, request, document_id):
         extraction = (
             DocumentExtraction.objects
@@ -158,6 +203,16 @@ class ExtractedFieldReviewView(APIView):
     permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "MANAGE_DOCUMENTS"
 
+    @extend_schema(
+        summary="Accept, correct or reject an extracted field",
+        request=ExtractedFieldReviewInputSerializer,
+        responses={
+            200: ExtractedFieldReviewResponseSerializer,
+            400: OpenApiResponse(OpenApiTypes.OBJECT, description="Validation errors keyed by field name."),
+            404: DetailResponseSerializer,
+            409: DetailResponseSerializer,
+        },
+    )
     def post(self, request, document_id, extraction_id, field_id):
         serializer = ExtractedFieldReviewInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

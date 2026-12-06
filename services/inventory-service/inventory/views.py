@@ -9,6 +9,8 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError as DRFValidationError
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 from stockflow_common.permissions import RolePermissionRequiredMixin
 from .models import Warehouse, StockBalance, StockMovement, StockCount, StockOperation
@@ -22,6 +24,11 @@ from .serializers import (
     StockInSerializer,
     StockCountCreateSerializer,
     StockCountSerializer,
+    StockCountCreateResponseSerializer,
+    StockOutManyResponseSerializer,
+    StockTransferCreateResponseSerializer,
+    StockTransferCreateSerializer,
+    StockTransferSerializer,
 )
 from .services import stock_in, stock_out, stock_adjustment, stock_out_many, stock_in_many, complete_stock_count
 
@@ -33,6 +40,10 @@ class HealthView(APIView):
     def get(self, request):
         return Response({"service": "inventory-service", "status": "ok"})
 
+
+
+WAREHOUSE_ID_PARAM = OpenApiParameter("warehouse_id", OpenApiTypes.INT, description="Only this warehouse.")
+PRODUCT_ID_PARAM = OpenApiParameter("product_id", OpenApiTypes.INT, description="Only this product.")
 
 
 def _positive_int_filter(query_params, name):
@@ -58,6 +69,10 @@ def _date_filter(query_params, name):
     return value
 
 
+@extend_schema_view(
+    get=extend_schema(summary="List active warehouses"),
+    post=extend_schema(summary="Create a warehouse"),
+)
 class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
     serializer_class = WarehouseSerializer
     permission_map = {
@@ -80,6 +95,12 @@ class WarehouseListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreat
         serializer.save(company_id=self.request.user.company_id)
 
 
+@extend_schema_view(
+    get=extend_schema(summary="Get a warehouse"),
+    put=extend_schema(summary="Replace a warehouse"),
+    patch=extend_schema(summary="Update a warehouse"),
+    delete=extend_schema(summary="Deactivate a warehouse"),
+)
 class WarehouseDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = WarehouseSerializer
     permission_map = {
@@ -105,6 +126,10 @@ class WarehouseDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdat
         instance.save(update_fields=["is_active", "updated_at"])
 
 
+@extend_schema_view(get=extend_schema(
+    summary="List stock balances",
+    parameters=[WAREHOUSE_ID_PARAM, PRODUCT_ID_PARAM],
+))
 class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
     serializer_class = StockBalanceSerializer
     permission_map = {"read": "VIEW_STOCK"}
@@ -128,6 +153,15 @@ class StockBalanceListAPIView(RolePermissionRequiredMixin, generics.ListAPIView)
         return queryset
 
 
+@extend_schema_view(get=extend_schema(
+    summary="List stock movements",
+    parameters=[
+        WAREHOUSE_ID_PARAM,
+        PRODUCT_ID_PARAM,
+        OpenApiParameter("date_from", OpenApiTypes.DATE, description="Created on or after this date (YYYY-MM-DD)."),
+        OpenApiParameter("date_to", OpenApiTypes.DATE, description="Created on or before this date (YYYY-MM-DD)."),
+    ],
+))
 class StockMovementListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
     serializer_class = StockMovementSerializer
     permission_map = {"read": "VIEW_STOCK"}
@@ -158,6 +192,7 @@ class StockMovementListAPIView(RolePermissionRequiredMixin, generics.ListAPIView
 class StockInAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_STOCK"}
 
+    @extend_schema(summary="Receive stock into a warehouse", request=StockInSerializer, responses={201: StockMovementSerializer})
     def post(self, request):
         serializer = StockInSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -177,6 +212,7 @@ class StockInAPIView(RolePermissionRequiredMixin, APIView):
 class StockOutAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_STOCK"}
 
+    @extend_schema(summary="Issue stock from a warehouse", request=StockOutSerializer, responses={201: StockMovementSerializer})
     def post(self, request):
         serializer = StockOutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -196,6 +232,7 @@ class StockOutAPIView(RolePermissionRequiredMixin, APIView):
 class StockAdjustmentAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_STOCK"}
 
+    @extend_schema(summary="Set a product's stock to a counted quantity", request=StockAdjustmentSerializer, responses={201: StockMovementSerializer})
     def post(self, request):
         serializer = StockAdjustmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -215,6 +252,12 @@ class StockAdjustmentAPIView(RolePermissionRequiredMixin, APIView):
 class StockOutManyAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_STOCK"}
 
+    @extend_schema(
+        summary="Issue several products from a warehouse in one operation",
+        description="Idempotent on idempotency_key: 201 when created, 200 on replay.",
+        request=StockOutManySerializer,
+        responses={201: StockOutManyResponseSerializer, 200: StockOutManyResponseSerializer},
+    )
     def post(self, request):
         serializer = StockOutManySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -249,6 +292,15 @@ class StockOutManyAPIView(RolePermissionRequiredMixin, APIView):
 
 
 
+@extend_schema_view(
+    get=extend_schema(summary="List stock transfers"),
+    post=extend_schema(
+        summary="Transfer stock between warehouses",
+        description="Idempotent on idempotency_key: 201 when created, 200 on replay.",
+        request=StockTransferCreateSerializer,
+        responses={201: StockTransferCreateResponseSerializer, 200: StockTransferCreateResponseSerializer},
+    ),
+)
 class StockTransferListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
     from .models import StockTransfer
     from .serializers import StockTransferCreateSerializer, StockTransferSerializer
@@ -292,6 +344,10 @@ class StockTransferListCreateAPIView(RolePermissionRequiredMixin, generics.ListC
         )
 
 
+@extend_schema_view(get=extend_schema(
+    summary="List balances at or below their minimum stock",
+    parameters=[WAREHOUSE_ID_PARAM],
+))
 class LowStockListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
     serializer_class = StockBalanceSerializer
     permission_map = {"read": "VIEW_STOCK"}
@@ -311,6 +367,15 @@ class LowStockListAPIView(RolePermissionRequiredMixin, generics.ListAPIView):
         return queryset
 
 
+@extend_schema_view(
+    get=extend_schema(summary="List stock counts"),
+    post=extend_schema(
+        summary="Record a completed stock count",
+        description="Posts adjustments for variances. Idempotent on idempotency_key: 201 when created, 200 on replay.",
+        request=StockCountCreateSerializer,
+        responses={201: StockCountCreateResponseSerializer, 200: StockCountCreateResponseSerializer},
+    ),
+)
 class StockCountListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
     permission_map = {"read": "VIEW_STOCK", "write": "MANAGE_STOCK"}
     serializer_class = StockCountSerializer

@@ -8,12 +8,28 @@ from rest_framework import generics, serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 
 from stockflow_common.permissions import RolePermissionRequiredMixin, HasRequiredPermission
 from .sagas import create_purchase_saga, execute_purchase_saga
 from eventing.models import enqueue_event
 from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem, SupplierInvoiceDraft, SupplierInvoiceDraftLine
-from .serializers import PurchaseOrderSerializer, SupplierInvoiceDraftSerializer, SupplierInvoiceDraftLineSerializer
+from .serializers import (
+    DetailResponseSerializer,
+    GoodsReceiptResponseSerializer,
+    InvoiceMatchResponseSerializer,
+    PurchaseOrderSerializer,
+    ReviewedInvoiceLineSerializer,
+    SupplierInvoiceDraftApproveConflictResponseSerializer,
+    SupplierInvoiceDraftApproveResponseSerializer,
+    SupplierInvoiceDraftCreateRequestSerializer,
+    SupplierInvoiceDraftCreateResponseSerializer,
+    SupplierInvoiceDraftLineSerializer,
+    SupplierInvoiceDraftLinkOrderRequestSerializer,
+    SupplierInvoiceDraftSerializer,
+    SupplierReturnResponseSerializer,
+)
 
 
 def _purchase_order_event_payload(order):
@@ -55,6 +71,17 @@ class HealthView(APIView):
 
 
 
+@extend_schema_view(
+    get=extend_schema(
+        summary="List purchase orders",
+        parameters=[
+            OpenApiParameter("status", OpenApiTypes.STR, enum=[value for value, _ in PurchaseOrder.Status.choices],
+                             description="Only orders in this status."),
+            OpenApiParameter("supplier_id", OpenApiTypes.INT, description="Only orders for this supplier."),
+        ],
+    ),
+    post=extend_schema(summary="Create a draft purchase order"),
+)
 class PurchaseOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListCreateAPIView):
     serializer_class = PurchaseOrderSerializer
     permission_map = {"read": "VIEW_PURCHASES", "write": "MANAGE_PURCHASES"}
@@ -94,6 +121,12 @@ class PurchaseOrderListCreateAPIView(RolePermissionRequiredMixin, generics.ListC
         return queryset
 
 
+@extend_schema_view(
+    get=extend_schema(summary="Get a purchase order"),
+    put=extend_schema(summary="Replace a purchase order"),
+    patch=extend_schema(summary="Update a purchase order"),
+    delete=extend_schema(summary="Delete a draft purchase order"),
+)
 class PurchaseOrderDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = PurchaseOrderSerializer
     permission_map = {"read": "VIEW_PURCHASES", "write": "MANAGE_PURCHASES"}
@@ -122,6 +155,7 @@ class PurchaseOrderDetailAPIView(RolePermissionRequiredMixin, generics.RetrieveU
 class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_PURCHASES"}
 
+    @extend_schema(summary="Submit a draft purchase order", request=None, responses={200: PurchaseOrderSerializer})
     def post(self, request, pk):
         with transaction.atomic():
             try:
@@ -144,6 +178,7 @@ class PurchaseOrderSubmitAPIView(RolePermissionRequiredMixin, APIView):
 class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "APPROVE_PURCHASES"}
 
+    @extend_schema(summary="Approve a submitted purchase order", request=None, responses={200: PurchaseOrderSerializer})
     def post(self, request, pk):
         with transaction.atomic():
             try:
@@ -167,6 +202,7 @@ class PurchaseOrderApproveAPIView(RolePermissionRequiredMixin, APIView):
 class PurchaseOrderCancelAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_PURCHASES"}
 
+    @extend_schema(summary="Cancel a purchase order", request=None, responses={200: PurchaseOrderSerializer})
     def post(self, request, pk):
         with transaction.atomic():
             try:
@@ -216,6 +252,7 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
     """
     permission_map = {"read": "VIEW_PURCHASES", "write": "RECEIVE_PURCHASES"}
 
+    @extend_schema(summary="List goods receipts of a purchase order", responses={200: GoodsReceiptResponseSerializer(many=True)})
     def get(self, request, pk):
         company_id = request.user.company_id
         if not PurchaseOrder.objects.filter(
@@ -230,6 +267,12 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
             self._receipt_data(receipt) for receipt in receipts
         ], status=status.HTTP_200_OK)
 
+    @extend_schema(
+        summary="Receive goods against a purchase order",
+        description="Idempotent on idempotency_key. 200 when inventory is updated, 202 while the stock-in is still pending.",
+        request=GoodsReceiptInputSerializer,
+        responses={200: GoodsReceiptResponseSerializer, 202: GoodsReceiptResponseSerializer},
+    )
     def post(self, request, pk):
         input_serializer = GoodsReceiptInputSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
@@ -406,6 +449,7 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
     """List or create supplier return requests; stock changes only on approval."""
     permission_map = {"read": "VIEW_PURCHASES", "write": "RETURN_PURCHASES"}
 
+    @extend_schema(summary="List supplier returns of a purchase order", responses={200: SupplierReturnResponseSerializer(many=True)})
     def get(self, request, pk):
         company_id = request.user.company_id
         if not PurchaseOrder.objects.filter(
@@ -420,6 +464,12 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
             self._return_data(supplier_return) for supplier_return in returns
         ], status=status.HTTP_200_OK)
 
+    @extend_schema(
+        summary="Request a supplier return",
+        description="Idempotent on idempotency_key: a replay returns the existing return with 200.",
+        request=SupplierReturnInputSerializer,
+        responses={201: SupplierReturnResponseSerializer, 200: SupplierReturnResponseSerializer},
+    )
     def post(self, request, pk):
         input_serializer = SupplierReturnInputSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
@@ -546,6 +596,12 @@ class PurchaseOrderSupplierReturnAPIView(RolePermissionRequiredMixin, APIView):
 class SupplierReturnApproveAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "APPROVE_PURCHASE_RETURNS"}
 
+    @extend_schema(
+        summary="Approve a supplier return",
+        description="200 when inventory is updated, 202 while the stock-out is still pending.",
+        request=None,
+        responses={200: SupplierReturnResponseSerializer, 202: SupplierReturnResponseSerializer},
+    )
     def post(self, request, pk, return_id):
         with transaction.atomic():
             try:
@@ -601,6 +657,7 @@ class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
     """Cancel a pending supplier return and release its reserved quantities."""
     permission_map = {"write": "RETURN_PURCHASES"}
 
+    @extend_schema(summary="Cancel a pending supplier return", request=None, responses={200: SupplierReturnResponseSerializer})
     def post(self, request, pk, return_id):
         with transaction.atomic():
             try:
@@ -635,18 +692,6 @@ class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
         )
 
 
-class ReviewedInvoiceLineSerializer(serializers.Serializer):
-    """An invoice line read by OCR and checked by a person."""
-
-    sku = serializers.CharField(max_length=64, required=False, allow_blank=True)
-    description = serializers.CharField(max_length=500, required=False, allow_blank=True)
-    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
-    unit_price = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0"))
-    tax_rate = serializers.DecimalField(
-        max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100"), required=False
-    )
-
-
 MATCHABLE_ORDER_STATUSES = (
     PurchaseOrder.Status.APPROVED,
     PurchaseOrder.Status.PARTIALLY_RECEIVED,
@@ -671,12 +716,18 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(summary="List supplier invoice drafts", responses={200: SupplierInvoiceDraftSerializer(many=True)})
     def get(self, request):
         drafts = SupplierInvoiceDraft.objects.filter(
             company_id=request.user.company_id
         ).order_by("-created_at")
         return Response(SupplierInvoiceDraftSerializer(drafts, many=True).data)
 
+    @extend_schema(
+        summary="Create a supplier invoice draft",
+        request=SupplierInvoiceDraftCreateRequestSerializer,
+        responses={201: SupplierInvoiceDraftCreateResponseSerializer, 409: DetailResponseSerializer},
+    )
     def post(self, request):
         payload = {key: request.data[key] for key in request.data}
         order_reference = str(payload.pop("order_reference", "") or "").strip()
@@ -760,10 +811,12 @@ class SupplierInvoiceDraftLinesAPIView(RolePermissionRequiredMixin, APIView):
             raise NotFound("Supplier invoice draft not found.")
         return draft
 
+    @extend_schema(summary="List supplier invoice draft lines", responses={200: SupplierInvoiceDraftLineSerializer(many=True)})
     def get(self, request, draft_id):
         draft = self._draft(request, draft_id)
         return Response(SupplierInvoiceDraftLineSerializer(draft.lines.all(), many=True).data)
 
+    @extend_schema(summary="Add a line to a supplier invoice draft", request=SupplierInvoiceDraftLineSerializer, responses={201: SupplierInvoiceDraftLineSerializer})
     def post(self, request, draft_id):
         draft = self._draft(request, draft_id)
         if draft.status != SupplierInvoiceDraft.Status.DRAFT:
@@ -795,6 +848,7 @@ class SupplierInvoiceDraftLinesAPIView(RolePermissionRequiredMixin, APIView):
 class SupplierInvoiceDraftMatchAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"read": "VIEW_PURCHASES"}
 
+    @extend_schema(summary="Three-way match a supplier invoice draft", responses={200: InvoiceMatchResponseSerializer})
     def get(self, request, draft_id):
         from rest_framework.exceptions import NotFound
         draft = SupplierInvoiceDraft.objects.filter(
@@ -896,6 +950,11 @@ class SupplierInvoiceDraftMatchAPIView(RolePermissionRequiredMixin, APIView):
 class SupplierInvoiceDraftApproveAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_PURCHASES"}
 
+    @extend_schema(
+        summary="Mark a matched supplier invoice draft as reviewed",
+        request=None,
+        responses={200: SupplierInvoiceDraftApproveResponseSerializer, 409: SupplierInvoiceDraftApproveConflictResponseSerializer},
+    )
     def post(self, request, draft_id):
         from rest_framework.exceptions import NotFound
         with transaction.atomic():
@@ -923,6 +982,11 @@ class SupplierInvoiceDraftApproveAPIView(RolePermissionRequiredMixin, APIView):
 class SupplierInvoiceDraftLinkOrderAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"write": "MANAGE_PURCHASES"}
 
+    @extend_schema(
+        summary="Link a supplier invoice draft to a purchase order",
+        request=SupplierInvoiceDraftLinkOrderRequestSerializer,
+        responses={200: SupplierInvoiceDraftSerializer},
+    )
     def post(self, request, draft_id):
         from rest_framework.exceptions import NotFound
         with transaction.atomic():

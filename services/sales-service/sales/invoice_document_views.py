@@ -3,6 +3,8 @@ from types import SimpleNamespace
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 
 from stockflow_common.permissions import RolePermissionRequiredMixin
 from .documents import render_invoice_pdf
@@ -13,6 +15,12 @@ from .models import SalesInvoice
 class SalesInvoicePDFAPIView(RolePermissionRequiredMixin, APIView):
     permission_map = {"read": "VIEW_INVOICES"}
 
+    @extend_schema(
+        summary="Download an issued invoice as PDF",
+        responses={(200, "application/pdf"): OpenApiResponse(
+            response=OpenApiTypes.BINARY, description="A4 invoice PDF (sent as an attachment)."
+        )},
+    )
     def get(self, request, pk):
         invoice = (
             SalesInvoice.objects

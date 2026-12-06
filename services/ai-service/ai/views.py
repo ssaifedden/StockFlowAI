@@ -9,11 +9,14 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 
 from . import clients
 from .forecasting import demand_sd, forecast
 from .models import DemandEvent, PurchaseLine, ReceiptSample
 from .replenishment import plan, sort_key
+from .serializers import DetailResponseSerializer, ForecastResponseSerializer, ReplenishmentResponseSerializer
 
 MODEL_VERSION = "replenishment-1.0"
 SERVICE_LEVEL = 0.95
@@ -70,6 +73,14 @@ class ReplenishmentView(APIView):
 
     permission_classes = [CanViewStock]
 
+    @extend_schema(
+        summary="Reorder proposals with forecast, safety stock and risk per product",
+        responses={
+            200: ReplenishmentResponseSerializer,
+            403: DetailResponseSerializer,
+            503: OpenApiResponse(DetailResponseSerializer, description="Catalog or Inventory service unavailable."),
+        },
+    )
     def get(self, request):
         company_id = request.user.company_id
         token = request.auth["token"]
@@ -182,6 +193,21 @@ class ForecastView(APIView):
 
     permission_classes = [CanViewStock]
 
+    @extend_schema(
+        summary="Demand history and forecast for one product",
+        parameters=[
+            OpenApiParameter(
+                "horizon_days", int, default=FORECAST_HORIZON, description="Days to forecast, 7 to 90."
+            ),
+        ],
+        responses={
+            200: ForecastResponseSerializer,
+            400: OpenApiResponse(OpenApiTypes.OBJECT, description="Invalid horizon_days."),
+            403: DetailResponseSerializer,
+            404: OpenApiResponse(DetailResponseSerializer, description="Product not found in the caller's company."),
+            503: OpenApiResponse(DetailResponseSerializer, description="Catalog service unavailable."),
+        },
+    )
     def get(self, request, product_id):
         try:
             horizon = int(request.query_params.get("horizon_days", FORECAST_HORIZON))

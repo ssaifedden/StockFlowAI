@@ -2,6 +2,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import SalesOrder, SalesOrderItem
 from .integrations import catalog_product, crm_customer
@@ -212,3 +213,113 @@ class SalesOrderSerializer(serializers.ModelSerializer):
                 )
 
         return order
+
+
+# ---------------------------------------------------------------------------
+# Schema-only serializers (OpenAPI documentation; not used at runtime).
+# ---------------------------------------------------------------------------
+
+
+def _enum_field(*values, **kwargs):
+    """String documented with an inline enum (avoids enum-name collisions)."""
+    field_class = extend_schema_field({"type": "string", "enum": list(values)})(
+        type("EnumStringField", (serializers.CharField,), {})
+    )
+    return field_class(**kwargs)
+
+
+class SagaStatusResponseSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    status = _enum_field("PENDING", "RUNNING", "RETRY", "COMPLETED", "FAILED")
+    attempts = serializers.IntegerField()
+    retry_at = serializers.DateTimeField(allow_null=True)
+
+
+class SalesOrderTransitionResponseSerializer(SalesOrderSerializer):
+    # Plain string here so SalesOrder's "status" enum stays a single component.
+    status = serializers.CharField(
+        read_only=True,
+        help_text="One of DRAFT, CONFIRMATION_PENDING, CONFIRMED, CANCELLATION_PENDING, CANCELLED.",
+    )
+    saga = SagaStatusResponseSerializer(
+        read_only=True, required=False,
+        help_text="Inventory saga state; absent when a draft order is cancelled directly.",
+    )
+
+    class Meta(SalesOrderSerializer.Meta):
+        fields = SalesOrderSerializer.Meta.fields + ['saga']
+
+
+class InvoiceCreateRequestSerializer(serializers.Serializer):
+    due_date = serializers.DateField(
+        required=False, allow_null=True,
+        help_text="YYYY-MM-DD; cannot be before today (the issue date).",
+    )
+
+
+class InvoiceItemResponseSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    sku = serializers.CharField()
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3)
+    unit_price = serializers.DecimalField(max_digits=14, decimal_places=2)
+    subtotal = serializers.DecimalField(max_digits=14, decimal_places=2)
+    tax_rate = serializers.DecimalField(max_digits=5, decimal_places=2)
+    tax_amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+
+
+class TaxBreakdownResponseSerializer(serializers.Serializer):
+    rate = serializers.DecimalField(max_digits=5, decimal_places=2)
+    base = serializers.DecimalField(max_digits=14, decimal_places=2)
+    tax = serializers.DecimalField(max_digits=14, decimal_places=2)
+
+
+class SalesInvoiceResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    order_id = serializers.IntegerField()
+    invoice_number = serializers.CharField()
+    status = _enum_field("DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "VOID")
+    currency = serializers.CharField()
+    customer_id = serializers.IntegerField()
+    customer_name = serializers.CharField()
+    customer_email = serializers.EmailField(allow_blank=True)
+    issue_date = serializers.DateField()
+    due_date = serializers.DateField(allow_null=True)
+    subtotal = serializers.DecimalField(max_digits=14, decimal_places=2)
+    discount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    tax_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    amount_paid = serializers.DecimalField(max_digits=14, decimal_places=2)
+    outstanding_balance = serializers.DecimalField(max_digits=14, decimal_places=2)
+    items = InvoiceItemResponseSerializer(many=True)
+    tax_breakdown = TaxBreakdownResponseSerializer(many=True)
+
+
+class InvoiceVoidRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000, help_text="Required, 1-1000 characters.")
+
+
+PAYMENT_METHODS = ("CASH", "BANK_TRANSFER", "CARD", "CHEQUE", "OTHER")
+
+
+class InvoicePaymentRequestSerializer(serializers.Serializer):
+    amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, help_text="Positive, at most two decimal places, not above the outstanding balance."
+    )
+    method = _enum_field(*PAYMENT_METHODS)
+    idempotency_key = serializers.CharField(
+        max_length=100, help_text="Company-wide unique key; replaying the same payment returns it with 200."
+    )
+    reference = serializers.CharField(required=False, allow_blank=True, help_text="Truncated to 100 characters.")
+    received_at = serializers.DateTimeField(required=False, allow_null=True, help_text="ISO-8601; defaults to now.")
+
+
+class InvoicePaymentResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    invoice_id = serializers.IntegerField()
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    method = _enum_field(*PAYMENT_METHODS)
+    reference = serializers.CharField()
+    idempotency_key = serializers.CharField()
+    received_at = serializers.DateTimeField()
+    recorded_by = serializers.IntegerField(allow_null=True)

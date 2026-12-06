@@ -3,8 +3,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 
 from .models import AuditEvent
+from .serializers import AuditEventListResponseSerializer
 
 
 class HealthView(APIView):
@@ -64,6 +67,23 @@ class AuditEventListView(APIView):
 
     permission_classes = [CanViewAuditLogs]
 
+    @extend_schema(
+        summary="List the company's audit events, newest first",
+        parameters=[
+            OpenApiParameter("action", str, description="Case-insensitive substring of the action."),
+            OpenApiParameter("service", str, description="Exact source service name, e.g. sales or auth."),
+            OpenApiParameter("actor_id", int, description="User id of the actor (positive integer)."),
+            OpenApiParameter("method", str, description="HTTP method, e.g. POST (case-insensitive)."),
+            OpenApiParameter("date_from", OpenApiTypes.DATE, description="First day included (YYYY-MM-DD)."),
+            OpenApiParameter("date_to", OpenApiTypes.DATE, description="Last day included (YYYY-MM-DD)."),
+            OpenApiParameter("limit", int, default=50, description="Page size, 1 to 200."),
+            OpenApiParameter("offset", int, default=0, description="Events to skip, 0 to 100000."),
+        ],
+        responses={
+            200: AuditEventListResponseSerializer,
+            400: OpenApiResponse(OpenApiTypes.OBJECT, description="Invalid filter, keyed by parameter name."),
+        },
+    )
     def get(self, request):
         params = request.query_params
         queryset = AuditEvent.objects.filter(company_id=request.user.company_id)

@@ -325,3 +325,25 @@ class StockCountSerializer(serializers.ModelSerializer):
         model = StockCount
         fields = ["id", "company_id", "warehouse", "warehouse_name", "status", "reference", "notes", "created_by", "completed_at", "items"]
         read_only_fields = fields
+
+
+# ---------------------------------------------------------------------------
+# Schema-only serializers (OpenAPI documentation; not used at runtime).
+# ---------------------------------------------------------------------------
+
+
+class StockOutManyResponseSerializer(serializers.Serializer):
+    operation_id = serializers.IntegerField()
+    idempotency_key = serializers.CharField()
+    created = serializers.BooleanField(help_text="False when the idempotency key was replayed.")
+    movements = StockMovementSerializer(many=True)
+
+
+class StockTransferCreateResponseSerializer(serializers.Serializer):
+    created = serializers.BooleanField(help_text="False when the idempotency key was replayed.")
+    transfer = StockTransferSerializer()
+
+
+class StockCountCreateResponseSerializer(serializers.Serializer):
+    created = serializers.BooleanField(help_text="False when the idempotency key was replayed.")
+    stock_count = StockCountSerializer()
