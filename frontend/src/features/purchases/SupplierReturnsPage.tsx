@@ -6,6 +6,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatDate, formatNumber } from "../../lib/format";
+import { useConfirm } from "../../components/ConfirmDialog";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -52,6 +54,7 @@ function localDateStamp() {
 
 export default function SupplierReturnsPage() {
   const { t } = useLanguage();
+  const confirm = useConfirm();
   const client = useQueryClient();
   const labelFor = (prefix: string, value: string) => {
     const key = `${prefix}.${value}`;
@@ -274,9 +277,7 @@ export default function SupplierReturnsPage() {
                     </td>
                     <td className="px-3 py-4">{item.reason}</td>
                     <td className="px-3 py-4">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">
-                        {labelFor("supplierReturns.status", item.status)}
-                      </span>
+                      <StatusBadge status={item.status}>{labelFor("supplierReturns.status", item.status)}</StatusBadge>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
@@ -295,8 +296,12 @@ export default function SupplierReturnsPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                if (window.confirm(t("supplierReturns.confirmCancel", { number: item.return_number })))
-                                  cancelMutation.mutate({ orderId: item.order_id, returnId: item.id });
+                                void confirm({
+                                  message: t("supplierReturns.confirmCancel", { number: item.return_number }),
+                                  danger: true,
+                                }).then((confirmed) => {
+                                  if (confirmed) cancelMutation.mutate({ orderId: item.order_id, returnId: item.id });
+                                });
                               }}
                               disabled={cancelMutation.isPending}
                               title={t("supplierReturns.cancel")}

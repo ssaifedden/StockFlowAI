@@ -146,6 +146,8 @@ export const fr: Messages = {
 
   "nav.users": "Utilisateurs",
   "common.close": "Fermer",
+  "common.confirm": "Confirmer",
+  "common.confirmTitle": "Confirmation",
   "common.cancel": "Annuler",
   "common.save": "Enregistrer",
   "common.saving": "Enregistrement…",

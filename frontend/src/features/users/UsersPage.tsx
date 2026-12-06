@@ -5,6 +5,7 @@ import { UserPlus, X } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { erpApi } from "../../lib/erpApi";
 import { apiErrorMessage } from "../../lib/errors";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 import { queryKeys } from "../../lib/queryKeys";
@@ -152,11 +153,9 @@ export default function UsersPage() {
                         </select>
                       </td>
                       <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${person.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
-                        >
+                        <StatusBadge tone={person.is_active ? "success" : "neutral"}>
                           {person.is_active ? t("users.active") : t("users.inactive")}
-                        </span>
+                        </StatusBadge>
                       </td>
                       <td className="px-5 py-4 text-end">
                         {!isMe && (

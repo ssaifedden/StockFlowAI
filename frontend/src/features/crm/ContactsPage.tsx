@@ -6,6 +6,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatMoney, formatNumber } from "../../lib/format";
+import { useConfirm } from "../../components/ConfirmDialog";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey, TranslateVars } from "../../lib/i18n";
 
@@ -50,6 +52,7 @@ const emptyForm: ContactForm = {
 
 export default function ContactsPage({ kind }: { kind: ContactKind }) {
   const { t } = useLanguage();
+  const confirm = useConfirm();
   const isCustomer = kind === "customers";
   /** Text that differs between the customers and suppliers variants of this page. */
   const tk = (suffix: string, vars?: TranslateVars) => t(`contacts.${kind}.${suffix}` as MessageKey, vars);
@@ -285,9 +288,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                         : t("contacts.leadDays", { count: formatNumber(item.lead_time_days ?? 0) })}
                     </td>
                     <td className="px-5 py-4">
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                        {t("contacts.active")}
-                      </span>
+                      <StatusBadge tone="success">{t("contacts.active")}</StatusBadge>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1">
@@ -300,8 +301,11 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                         </button>
                         <button
                           onClick={() => {
-                            if (window.confirm(tk("archiveConfirm", { name: item.name })))
-                              archiveMutation.mutate(item.id);
+                            void confirm({ message: tk("archiveConfirm", { name: item.name }), danger: true }).then(
+                              (confirmed) => {
+                                if (confirmed) archiveMutation.mutate(item.id);
+                              },
+                            );
                           }}
                           disabled={archiveMutation.isPending}
                           aria-label={t("contacts.archiveAria", { name: item.name })}

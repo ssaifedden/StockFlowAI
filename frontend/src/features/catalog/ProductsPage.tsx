@@ -6,6 +6,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatMoney, formatNumber } from "../../lib/format";
+import { useConfirm } from "../../components/ConfirmDialog";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 
 interface Category {
@@ -77,6 +79,7 @@ function formatPrice(value: string): string {
 
 export default function ProductsPage() {
   const { t } = useLanguage();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -227,8 +230,9 @@ export default function ProductsPage() {
   }
 
   function archiveProduct(product: Product) {
-    const confirmed = window.confirm(t("products.archivePrompt", { name: product.name }));
-    if (confirmed) archiveMutation.mutate(product.id);
+    void confirm({ message: t("products.archivePrompt", { name: product.name }), danger: true }).then(
+      (confirmed) => confirmed && archiveMutation.mutate(product.id),
+    );
   }
 
   const activeCount = products.filter((product) => product.is_active).length;
@@ -367,11 +371,9 @@ export default function ProductsPage() {
                     <td className="px-5 py-4 font-medium text-slate-800">{formatPrice(product.selling_price)}</td>
                     <td className="px-5 py-4 text-slate-600">{formatNumber(product.tax_rate)}%</td>
                     <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${product.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
-                      >
+                      <StatusBadge tone={product.is_active ? "success" : "neutral"}>
                         {product.is_active ? t("products.active") : t("products.archived")}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1">

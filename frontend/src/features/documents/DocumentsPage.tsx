@@ -4,6 +4,7 @@ import { Archive, Check, Download, FileText, Play, RefreshCw, UploadCloud, X } f
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { formatDateTime, formatNumber } from "../../lib/format";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -389,9 +390,7 @@ export default function DocumentsPage() {
                     <td className="px-5 py-4 text-slate-600">{formatBytes(document.size_bytes)}</td>
                     <td className="px-5 py-4 text-slate-600">{formatDateTime(document.created_at)}</td>
                     <td className="px-5 py-4">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                        {statusLabel(document.status)}
-                      </span>
+                      <StatusBadge status={document.status}>{statusLabel(document.status)}</StatusBadge>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2">

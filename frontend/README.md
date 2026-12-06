@@ -24,7 +24,7 @@ Keep `VITE_API_BASE_URL=/api`. Vite proxies `/api` to the gateway at `http://127
 ```
 src/
   App.tsx                 layout, menu and routes (one `navigation` list drives both)
-  components/             shared UI (RequirePermission)
+  components/             shared UI: RequirePermission, ConfirmDialog (useConfirm), StatusBadge, EmptyState
   features/<domain>/      one folder per business area: pages + domain types
     audit/  auth/  catalog/  crm/  dashboard/  documents/  help/
     inventory/  purchases/  reports/  sales/  settings/  users/

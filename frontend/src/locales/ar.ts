@@ -143,6 +143,8 @@ export const ar: Messages = {
 
   "nav.users": "المستخدمون",
   "common.close": "إغلاق",
+  "common.confirm": "تأكيد",
+  "common.confirmTitle": "يرجى التأكيد",
   "common.cancel": "إلغاء",
   "common.save": "حفظ",
   "common.saving": "جارٍ الحفظ…",

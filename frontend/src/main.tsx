@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./features/auth/AuthContext";
 import { LanguageProvider } from "./lib/i18n";
+import { ConfirmProvider } from "./components/ConfirmDialog";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -22,9 +23,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <LanguageProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <ConfirmProvider>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </ConfirmProvider>
         </LanguageProvider>
       </BrowserRouter>
     </QueryClientProvider>

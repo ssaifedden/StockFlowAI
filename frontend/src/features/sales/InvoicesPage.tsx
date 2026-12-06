@@ -7,6 +7,7 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatMoney, formatNumber } from "../../lib/format";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -278,11 +279,7 @@ export default function InvoicesPage() {
                       {formatMoney(invoice.outstanding_balance, invoice.currency)}
                     </td>
                     <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${invoice.status === "PAID" ? "bg-emerald-50 text-emerald-700" : invoice.status === "VOID" ? "bg-slate-100 text-slate-500" : "bg-amber-50 text-amber-700"}`}
-                      >
-                        {statusLabel(invoice.status)}
-                      </span>
+                      <StatusBadge status={invoice.status}>{statusLabel(invoice.status)}</StatusBadge>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1">

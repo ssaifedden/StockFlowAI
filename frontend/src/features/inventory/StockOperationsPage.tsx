@@ -6,6 +6,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatDateTime, formatNumber } from "../../lib/format";
+import StatusBadge from "../../components/StatusBadge";
+import EmptyState from "../../components/EmptyState";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -304,7 +306,7 @@ export default function StockOperationsPage() {
             <p className="mt-1 text-sm text-slate-500">{t("stockOperations.transfersSubtitle")}</p>
           </div>
           {(transfersQuery.data ?? []).length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">{t("stockOperations.noTransfers")}</p>
+            <EmptyState title={t("stockOperations.noTransfers")} />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start text-sm">
@@ -332,9 +334,7 @@ export default function StockOperationsPage() {
                       </td>
                       <td className="p-4">{transfer.reference || "—"}</td>
                       <td className="p-4">
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                          {statusLabel(transfer.status)}
-                        </span>
+                        <StatusBadge status={transfer.status}>{statusLabel(transfer.status)}</StatusBadge>
                       </td>
                     </tr>
                   ))}
@@ -350,7 +350,7 @@ export default function StockOperationsPage() {
             <p className="mt-1 text-sm text-slate-500">{t("stockOperations.countsSubtitle")}</p>
           </div>
           {(countsQuery.data ?? []).length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">{t("stockOperations.noCounts")}</p>
+            <EmptyState title={t("stockOperations.noCounts")} />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-start text-sm">
@@ -377,9 +377,7 @@ export default function StockOperationsPage() {
                       </td>
                       <td className="p-4">{c.reference || "—"}</td>
                       <td className="p-4">
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                          {statusLabel(c.status)}
-                        </span>
+                        <StatusBadge status={c.status}>{statusLabel(c.status)}</StatusBadge>
                       </td>
                     </tr>
                   ))}

@@ -7,6 +7,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatDate, formatDateTime, formatMoney, formatNumber } from "../../lib/format";
+import { useConfirm } from "../../components/ConfirmDialog";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -58,6 +60,7 @@ function localDateStamp(date: Date) {
 
 export default function SalesPage() {
   const { t } = useLanguage();
+  const confirm = useConfirm();
   const statusLabel = (status: string) => t(`sales.status.${status}` as MessageKey);
   const client = useQueryClient();
   const [search, setSearch] = useState("");
@@ -308,11 +311,7 @@ export default function SalesPage() {
                     <td className="px-5 py-4 text-slate-600">{order.items.length}</td>
                     <td className="px-5 py-4 font-semibold">{formatMoney(order.total)}</td>
                     <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${order.status === "CONFIRMED" ? "bg-emerald-50 text-emerald-700" : order.status === "CANCELLED" ? "bg-slate-100 text-slate-500" : "bg-amber-50 text-amber-700"}`}
-                      >
-                        {statusLabel(order.status)}
-                      </span>
+                      <StatusBadge status={order.status}>{statusLabel(order.status)}</StatusBadge>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1">
@@ -328,8 +327,12 @@ export default function SalesPage() {
                         {order.status === "DRAFT" && (
                           <button
                             onClick={() => {
-                              if (window.confirm(t("sales.confirmPrompt", { number: order.order_number })))
-                                confirmMutation.mutate(order.id);
+                              void confirm({
+                                message: t("sales.confirmPrompt", { number: order.order_number }),
+                                danger: false,
+                              }).then((confirmed) => {
+                                if (confirmed) confirmMutation.mutate(order.id);
+                              });
                             }}
                             disabled={confirmMutation.isPending}
                             className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50"
@@ -351,8 +354,12 @@ export default function SalesPage() {
                         {["DRAFT", "CONFIRMED"].includes(order.status) && (
                           <button
                             onClick={() => {
-                              if (window.confirm(t("sales.cancelPrompt", { number: order.order_number })))
-                                cancelMutation.mutate(order.id);
+                              void confirm({
+                                message: t("sales.cancelPrompt", { number: order.order_number }),
+                                danger: true,
+                              }).then((confirmed) => {
+                                if (confirmed) cancelMutation.mutate(order.id);
+                              });
                             }}
                             disabled={cancelMutation.isPending}
                             className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
@@ -505,10 +512,14 @@ export default function SalesPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (window.confirm(t("sales.confirmPrompt", { number: selectedOrder.order_number }))) {
+                    void confirm({
+                      message: t("sales.confirmPrompt", { number: selectedOrder.order_number }),
+                      danger: false,
+                    }).then((confirmed) => {
+                      if (!confirmed) return;
                       confirmMutation.mutate(selectedOrder.id);
                       setSelectedOrder(null);
-                    }
+                    });
                   }}
                   disabled={confirmMutation.isPending}
                   className="btn-primary"

@@ -159,6 +159,8 @@ export const en = {
   // Invoices, users and company profile
   "nav.users": "Users",
   "common.close": "Close",
+  "common.confirm": "Confirm",
+  "common.confirmTitle": "Please confirm",
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.saving": "Saving…",

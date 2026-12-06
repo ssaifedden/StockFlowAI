@@ -257,7 +257,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → 🔄 phase 2: ✅ every page translated (EN/FR/AR, RTL), ⬜ shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -433,6 +433,15 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 2 (part 2): shared UI pieces
+- `components/ConfirmDialog.tsx`: `ConfirmProvider` (mounted in `main.tsx`) and `useConfirm()`. An in-app, translated, RTL-aware confirmation dialog (focus on the confirm button, Escape cancels, red button for destructive actions) replaces all 8 `window.confirm` calls (archive product/customer/supplier/warehouse, confirm/cancel sales order, cancel purchase order, cancel supplier return).
+- `components/StatusBadge.tsx`: one colour per business status for the whole app (`toneForStatus`: success, warning, danger, info, neutral; unknown statuses are neutral). Replaces 15 hand-written badges on 10 pages, so the same status has the same colour everywhere.
+- `components/EmptyState.tsx`: icon, title, optional hint and action; used where lists only showed a line of text (Inventory balances and movements, transfers, stock counts). Pages that already had a full empty state keep it.
+- New keys `common.confirm`, `common.confirmTitle`. Tests: `StatusBadge.test.tsx`, `ConfirmDialog.test.tsx` (confirm, cancel, Escape).
+- Pagination is left as it is: only the Contacts and Audit APIs page their results; the other lists return the company's full list.
+
+**Verified** — `tsc -b` clean, 21 tests (4 new), Prettier and production build OK; no `window.confirm` left.
 
 ### 2026-12-06 — Phase 2 (part 1): every page translated
 - The 10 remaining pages are translated into English, French and Arabic: Products, Inventory, Stock operations, Warehouses, Customers/Suppliers, Sales, Purchases, Supplier returns, Documents, Reports. With the Invoices page done in phase 1, no page shows hard-coded English any more.

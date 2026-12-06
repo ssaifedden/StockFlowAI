@@ -76,10 +76,10 @@ Each phase ends with tests, an updated `PROJECT_REFERENCE.md` and a commit.
 2. **Users page** (ADMIN): list, invite/create, change role, deactivate. The API exists (`MANAGE_USERS`).
 3. **Company settings page**: name, address, ICE, phone, e-mail used on invoices.
 
-### Phase 2 — Finish the interface *(medium)* — 🔄 item 1 ✅ done 2026-12-06
+### Phase 2 — Finish the interface *(medium)* — ✅ done 2026-12-06
 1. ✅ Translate the 11 remaining pages (Products, Inventory, Stock operations, Warehouses, Contacts, Sales,
    Invoices, Purchases, Supplier returns, Documents, Reports) in English, French and Arabic, with RTL.
-2. Shared UI pieces (status badges, empty states, confirmation dialog, table pagination) so every page
+2. ✅ Shared UI pieces (status badges, empty states, confirmation dialog, table pagination) so every page
    looks and behaves the same.
 
 ### Phase 3 — AI Service *(large, the core of the PFA)*

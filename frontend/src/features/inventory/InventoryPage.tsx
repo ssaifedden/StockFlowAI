@@ -6,6 +6,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatDateTime, formatNumber } from "../../lib/format";
+import StatusBadge from "../../components/StatusBadge";
+import EmptyState from "../../components/EmptyState";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -285,10 +287,7 @@ export default function InventoryPage() {
         {isLoading ? (
           <div className="p-10 text-center text-sm text-slate-500">{t("inventory.loading")}</div>
         ) : balances.length === 0 ? (
-          <div className="p-10 text-center">
-            <p className="font-medium text-slate-700">{t("inventory.emptyTitle")}</p>
-            <p className="mt-1 text-sm text-slate-500">{t("inventory.emptyHint")}</p>
-          </div>
+          <EmptyState title={t("inventory.emptyTitle")} description={t("inventory.emptyHint")} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-start text-sm">
@@ -321,11 +320,9 @@ export default function InventoryPage() {
                       </td>
                       <td className="px-5 py-4 text-slate-500">{formatNumber(balance.minimum_stock)}</td>
                       <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${low ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}
-                        >
+                        <StatusBadge tone={low ? "warning" : "success"}>
                           {low ? t("inventory.status.low") : t("inventory.status.healthy")}
-                        </span>
+                        </StatusBadge>
                       </td>
                     </tr>
                   );
@@ -343,7 +340,7 @@ export default function InventoryPage() {
         {movementsQuery.isLoading ? (
           <div className="p-8 text-sm text-slate-500">{t("inventory.loadingMovements")}</div>
         ) : movements.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">{t("inventory.noMovements")}</div>
+          <EmptyState title={t("inventory.noMovements")} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-start text-sm">
@@ -369,11 +366,9 @@ export default function InventoryPage() {
                       {warehouseById.get(movement.warehouse)?.name ?? `#${movement.warehouse}`}
                     </td>
                     <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${movement.movement_type === "IN" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}
-                      >
+                      <StatusBadge tone={movement.movement_type === "IN" ? "success" : "danger"}>
                         {movementLabel(movement.movement_type)}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="px-5 py-4 font-semibold">{formatNumber(movement.quantity)}</td>
                     <td className="px-5 py-4 text-slate-500">{movement.reference || "—"}</td>

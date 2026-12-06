@@ -6,6 +6,8 @@ import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
 import { formatMoney, formatNumber } from "../../lib/format";
+import { useConfirm } from "../../components/ConfirmDialog";
+import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 
@@ -126,6 +128,7 @@ function localDateStamp(date: Date) {
 
 export default function PurchasesPage() {
   const { t } = useLanguage();
+  const confirm = useConfirm();
   const client = useQueryClient();
   const labelFor = (prefix: string, value: string) => {
     const key = `${prefix}.${value}`;
@@ -572,11 +575,7 @@ export default function PurchasesPage() {
                         </p>
                       </td>
                       <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${order.status === "RECEIVED" ? "bg-emerald-50 text-emerald-700" : order.status === "CANCELLED" ? "bg-slate-100 text-slate-500" : "bg-amber-50 text-amber-700"}`}
-                        >
-                          {labelFor("purchases.status", order.status)}
-                        </span>
+                        <StatusBadge status={order.status}>{labelFor("purchases.status", order.status)}</StatusBadge>
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex justify-end gap-1">
@@ -617,8 +616,12 @@ export default function PurchasesPage() {
                           {["DRAFT", "SUBMITTED", "APPROVED"].includes(order.status) && (
                             <button
                               onClick={() => {
-                                if (window.confirm(t("purchases.confirmCancel", { number: order.order_number })))
-                                  cancelMutation.mutate(order.id);
+                                void confirm({
+                                  message: t("purchases.confirmCancel", { number: order.order_number }),
+                                  danger: true,
+                                }).then((confirmed) => {
+                                  if (confirmed) cancelMutation.mutate(order.id);
+                                });
                               }}
                               disabled={cancelMutation.isPending}
                               className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
@@ -679,11 +682,9 @@ export default function PurchasesPage() {
                     <td className="px-5 py-3 text-slate-600">{draft.invoice_date}</td>
                     <td className="px-5 py-3 font-medium text-slate-800">{formatMoney(draft.total, draft.currency)}</td>
                     <td className="px-5 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${draft.status === "REVIEWED" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
-                      >
+                      <StatusBadge status={draft.status}>
                         {labelFor("purchases.invoiceStatus", draft.status)}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="px-5 py-3 text-end">
                       <button
@@ -1002,11 +1003,7 @@ export default function PurchasesPage() {
                       })}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${line.status === "MATCHED" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}
-                  >
-                    {labelFor("purchases.matchStatus", line.status)}
-                  </span>
+                  <StatusBadge status={line.status}>{labelFor("purchases.matchStatus", line.status)}</StatusBadge>
                 </div>
               ))}
             </div>

@@ -5,6 +5,7 @@ import { Archive, Edit3, MapPin, Plus, Warehouse as WarehouseIcon, X } from "luc
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { useConfirm } from "../../components/ConfirmDialog";
 import { useLanguage } from "../../lib/i18n";
 
 interface WarehouseRecord {
@@ -21,6 +22,7 @@ const emptyForm: WarehouseForm = { name: "", address: "", is_default: false };
 export default function WarehousesPage() {
   const client = useQueryClient();
   const { t } = useLanguage();
+  const confirm = useConfirm();
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<WarehouseRecord | null>(null);
   const [form, setForm] = useState<WarehouseForm>(emptyForm);
@@ -163,8 +165,11 @@ export default function WarehousesPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (window.confirm(t("warehouses.archiveConfirm", { name: item.name })))
-                        archiveMutation.mutate(item.id);
+                      void confirm({ message: t("warehouses.archiveConfirm", { name: item.name }), danger: true }).then(
+                        (confirmed) => {
+                          if (confirmed) archiveMutation.mutate(item.id);
+                        },
+                      );
                     }}
                     disabled={archiveMutation.isPending}
                     aria-label={t("warehouses.archiveLabel", { name: item.name })}
