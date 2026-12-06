@@ -1,3 +1,14 @@
+import { productsEn } from "./pages/products";
+import { inventoryEn } from "./pages/inventory";
+import { stockOperationsEn } from "./pages/stockOperations";
+import { warehousesEn } from "./pages/warehouses";
+import { contactsEn } from "./pages/contacts";
+import { salesEn } from "./pages/sales";
+import { purchasesEn } from "./pages/purchases";
+import { supplierReturnsEn } from "./pages/supplierReturns";
+import { documentsEn } from "./pages/documents";
+import { reportsEn } from "./pages/reports";
+
 /**
  * English source strings. Every other language must provide the same keys
  * (TypeScript enforces it in fr.ts and ar.ts).
@@ -270,6 +281,17 @@ export const en = {
   "error.404": "The requested record was not found.",
   "error.unavailable": "A StockFlowAI service is temporarily unavailable. Please retry in a moment.",
   "error.http": "{message} (HTTP {status})",
+  // Page strings, one module per page (locales/pages)
+  ...productsEn,
+  ...inventoryEn,
+  ...stockOperationsEn,
+  ...warehousesEn,
+  ...contactsEn,
+  ...salesEn,
+  ...purchasesEn,
+  ...supplierReturnsEn,
+  ...documentsEn,
+  ...reportsEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

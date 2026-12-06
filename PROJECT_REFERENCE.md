@@ -257,7 +257,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → phase 2 translate the 11 remaining pages and shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → 🔄 phase 2: ✅ every page translated (EN/FR/AR, RTL), ⬜ shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -434,6 +434,18 @@ python manage.py makemigrations --check --dry-run
 
 Newest first. Each entry: what changed, why, how it was verified.
 
+### 2026-12-06 — Phase 2 (part 1): every page translated
+- The 10 remaining pages are translated into English, French and Arabic: Products, Inventory, Stock operations, Warehouses, Customers/Suppliers, Sales, Purchases, Supplier returns, Documents, Reports. With the Invoices page done in phase 1, no page shows hard-coded English any more.
+- Page strings live in one module per page, `frontend/src/locales/pages/<page>.ts` (`<page>En` plus `Record<keyof …, string>` for fr and ar, keys prefixed by the page), spread into `en.ts`, `fr.ts` and `ar.ts`. TypeScript still fails the build if a language misses a key. 667 new keys.
+- Statuses, movement types, document types and extraction fields shown to users are translated; values sent to the API are unchanged (status filters now carry an explicit `value`).
+- Money, quantities and dates on these pages go through `lib/format.ts`, so they follow the language. Physical Tailwind classes replaced by logical ones (`ms-`, `text-start`, `border-s`…) for RTL.
+- Small fixes found on the way: a literal `
+` shown in the product VAT field, a missing header cell in the supplier invoice drafts table, a table loop variable named `t` that hid the translate function, an unlabelled counted-quantity input in the stock count dialog.
+- `frontend/.gitattributes` keeps LF line endings on Windows checkouts, so Prettier and git agree.
+- Left as data, not translated: match reasons returned by the Purchases API, product/customer data, codes such as SKU, ICE, PDF.
+
+**Verified** — `tsc -b` clean, 17 tests, Prettier and production build OK; grep finds no English JSX text or placeholder/title/aria-label left on the 10 pages.
+
 ### 2026-12-06 — One branch: `main`
 - Local `main` fast-forwarded to the finished work (`6a074f7`); local `feat/retire-monolith` deleted. The repository now has a single branch.
 - Before any deletion, every branch and tag was saved to `C:/Users/user/StockFlowAI-backup/all-branches-2026-12-06.bundle` (31 refs; restore one with `git fetch <bundle> <branch>:<branch>`).
@@ -493,7 +505,7 @@ Newest first. Each entry: what changed, why, how it was verified.
 - Revenue chart rebuilt with Recharts (`features/dashboard/RevenueChart.tsx`): the API returns only days with invoices, so a single day used to fill the whole width; the 30-day window is now filled with zeros, with date axis, amount axis, tooltip, legend, invoiced bars and a collected line. Mirrored in Arabic.
 - New typed i18n: `src/locales/{en,fr,ar,zh}.ts`, `t(key, vars)` with `{placeholders}`; TypeScript fails the build if a language misses a key. Numbers, money and dates follow the UI language (`en-GB`, `fr-MA`, `ar-MA`, `zh-CN`). API error messages are translated too.
 - Fully translated: layout and menu, login, session check, permission guard, dashboard, audit trail, settings, help, error messages. Login page RTL fixes.
-- **Not yet translated:** content of Products, Inventory, Stock operations, Warehouses, Customers/Suppliers, Sales, Invoices, Purchases, Supplier returns, Documents and Reports pages (next step).
+- **Not yet translated (done 2026-12-06, see phase 2 entry):** content of Products, Inventory, Stock operations, Warehouses, Customers/Suppliers, Sales, Invoices, Purchases, Supplier returns, Documents and Reports pages (next step).
 
 **Verified** — typecheck, 17/17 Vitest tests (new: placeholders identical in every language), production build.
 

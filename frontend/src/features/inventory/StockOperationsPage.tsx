@@ -5,6 +5,9 @@ import { ArrowLeftRight, ClipboardCheck, Plus, RefreshCw, X } from "lucide-react
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { formatDateTime, formatNumber } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
+import type { MessageKey } from "../../lib/i18n";
 
 interface Warehouse {
   id: number;
@@ -58,15 +61,13 @@ interface Line {
 }
 const emptyLine: Line = { product_id: "", quantity: "1" };
 
-function dateTime(value: string) {
-  return new Date(value).toLocaleString();
-}
-function quantity(value: string) {
-  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 3 });
-}
+const knownStatuses = new Set(["COMPLETED"]);
 
 export default function StockOperationsPage() {
   const client = useQueryClient();
+  const { t } = useLanguage();
+  const statusLabel = (status: string) =>
+    knownStatuses.has(status) ? t(`stockOperations.status.${status}` as MessageKey) : status;
   const [tab, setTab] = useState<"transfers" | "counts">("transfers");
   const [transferOpen, setTransferOpen] = useState(false);
   const [countOpen, setCountOpen] = useState(false);
@@ -182,18 +183,18 @@ export default function StockOperationsPage() {
     event.preventDefault();
     setTransferError("");
     if (!source || !destination || source === destination) {
-      setTransferError("Choose two different warehouses.");
+      setTransferError(t("stockOperations.error.twoWarehouses"));
       return;
     }
     if (
       !transferLines.length ||
       transferLines.some((l) => !l.product_id || !Number.isFinite(Number(l.quantity)) || Number(l.quantity) <= 0)
     ) {
-      setTransferError("Every line needs a product and a quantity greater than zero.");
+      setTransferError(t("stockOperations.error.lines"));
       return;
     }
     if (new Set(transferLines.map((l) => l.product_id)).size !== transferLines.length) {
-      setTransferError("A product can only appear once in a transfer.");
+      setTransferError(t("stockOperations.error.duplicateProduct"));
       return;
     }
     transferMutation.mutate();
@@ -202,7 +203,7 @@ export default function StockOperationsPage() {
     event.preventDefault();
     setCountError("");
     if (!countWarehouse) {
-      setCountError("Choose a warehouse.");
+      setCountError(t("stockOperations.error.chooseWarehouse"));
       return;
     }
     const invalid = products.some(
@@ -211,11 +212,11 @@ export default function StockOperationsPage() {
         Number(counted[p.id] ?? systemQty.get(p.id) ?? "0") < 0,
     );
     if (invalid) {
-      setCountError("Counted quantities must be zero or greater.");
+      setCountError(t("stockOperations.error.countedNegative"));
       return;
     }
     if (!products.length) {
-      setCountError("Add active products before starting a stock count.");
+      setCountError(t("stockOperations.error.noProducts"));
       return;
     }
     countMutation.mutate();
@@ -233,18 +234,16 @@ export default function StockOperationsPage() {
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Warehouse operations</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Stock operations</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Move stock between warehouses and reconcile physical counts with recorded quantities.
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("stockOperations.kicker")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("stockOperations.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("stockOperations.subtitle")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             className="btn-secondary"
             onClick={() => void Promise.all([transfersQuery.refetch(), countsQuery.refetch(), balancesQuery.refetch()])}
           >
-            <RefreshCw size={15} /> Refresh
+            <RefreshCw size={15} /> {t("common.refresh")}
           </button>
           <button
             className="btn-primary"
@@ -253,11 +252,11 @@ export default function StockOperationsPage() {
           >
             {tab === "transfers" ? (
               <>
-                <ArrowLeftRight size={16} /> New transfer
+                <ArrowLeftRight size={16} /> {t("stockOperations.newTransfer")}
               </>
             ) : (
               <>
-                <ClipboardCheck size={16} /> Start stock count
+                <ClipboardCheck size={16} /> {t("stockOperations.startCount")}
               </>
             )}
           </button>
@@ -268,20 +267,20 @@ export default function StockOperationsPage() {
           onClick={() => setTab("transfers")}
           className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === "transfers" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500"}`}
         >
-          Transfers ({transfersQuery.data?.length ?? 0})
+          {t("stockOperations.tab.transfers", { count: transfersQuery.data?.length ?? 0 })}
         </button>
         <button
           onClick={() => setTab("counts")}
           className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === "counts" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500"}`}
         >
-          Stock counts ({countsQuery.data?.length ?? 0})
+          {t("stockOperations.tab.counts", { count: countsQuery.data?.length ?? 0 })}
         </button>
       </div>
       {queryError && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           {errorMessage(queryError)}{" "}
           <button
-            className="ml-2 font-semibold underline"
+            className="ms-2 font-semibold underline"
             onClick={() =>
               void Promise.all([
                 warehousesQuery.refetch(),
@@ -292,49 +291,49 @@ export default function StockOperationsPage() {
               ])
             }
           >
-            Retry
+            {t("common.retry")}
           </button>
         </div>
       )}
       {isLoading ? (
-        <div className="card p-8 text-center text-sm text-slate-500">Loading warehouse operations…</div>
+        <div className="card p-8 text-center text-sm text-slate-500">{t("stockOperations.loading")}</div>
       ) : tab === "transfers" ? (
         <section className="card overflow-hidden">
           <div className="border-b border-slate-100 p-5">
-            <h2 className="font-semibold text-slate-900">Transfer history</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Completed transfers reduce source stock and increase destination stock atomically.
-            </p>
+            <h2 className="font-semibold text-slate-900">{t("stockOperations.transfersTitle")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("stockOperations.transfersSubtitle")}</p>
           </div>
           {(transfersQuery.data ?? []).length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">No transfers recorded yet.</p>
+            <p className="p-8 text-center text-sm text-slate-500">{t("stockOperations.noTransfers")}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-start text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="p-4">Date</th>
-                    <th className="p-4">From</th>
-                    <th className="p-4">To</th>
-                    <th className="p-4">Items</th>
-                    <th className="p-4">Reference</th>
-                    <th className="p-4">Status</th>
+                    <th className="p-4">{t("stockOperations.col.date")}</th>
+                    <th className="p-4">{t("stockOperations.col.from")}</th>
+                    <th className="p-4">{t("stockOperations.col.to")}</th>
+                    <th className="p-4">{t("stockOperations.col.items")}</th>
+                    <th className="p-4">{t("stockOperations.col.reference")}</th>
+                    <th className="p-4">{t("stockOperations.col.status")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {transfersQuery.data!.map((t) => (
-                    <tr key={t.id}>
-                      <td className="p-4 whitespace-nowrap">{dateTime(t.created_at)}</td>
-                      <td className="p-4">{t.source_warehouse_name}</td>
-                      <td className="p-4">{t.destination_warehouse_name}</td>
+                  {transfersQuery.data!.map((transfer) => (
+                    <tr key={transfer.id}>
+                      <td className="p-4 whitespace-nowrap">{formatDateTime(transfer.created_at)}</td>
+                      <td className="p-4">{transfer.source_warehouse_name}</td>
+                      <td className="p-4">{transfer.destination_warehouse_name}</td>
                       <td className="p-4">
-                        {t.items.length} · {quantity(t.items.reduce((s, i) => s + Number(i.quantity), 0).toString())}{" "}
-                        units
+                        {t("stockOperations.itemsSummary", {
+                          lines: formatNumber(transfer.items.length),
+                          units: formatNumber(transfer.items.reduce((s, i) => s + Number(i.quantity), 0)),
+                        })}
                       </td>
-                      <td className="p-4">{t.reference || "—"}</td>
+                      <td className="p-4">{transfer.reference || "—"}</td>
                       <td className="p-4">
                         <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                          {t.status}
+                          {statusLabel(transfer.status)}
                         </span>
                       </td>
                     </tr>
@@ -347,41 +346,39 @@ export default function StockOperationsPage() {
       ) : (
         <section className="card overflow-hidden">
           <div className="border-b border-slate-100 p-5">
-            <h2 className="font-semibold text-slate-900">Stock count history</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Each completed count records system quantity, counted quantity and variance.
-            </p>
+            <h2 className="font-semibold text-slate-900">{t("stockOperations.countsTitle")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("stockOperations.countsSubtitle")}</p>
           </div>
           {(countsQuery.data ?? []).length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">No stock counts recorded yet.</p>
+            <p className="p-8 text-center text-sm text-slate-500">{t("stockOperations.noCounts")}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-start text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="p-4">Completed</th>
-                    <th className="p-4">Warehouse</th>
-                    <th className="p-4">Products</th>
-                    <th className="p-4">Net variance</th>
-                    <th className="p-4">Reference</th>
-                    <th className="p-4">Status</th>
+                    <th className="p-4">{t("stockOperations.col.completed")}</th>
+                    <th className="p-4">{t("stockOperations.col.warehouse")}</th>
+                    <th className="p-4">{t("stockOperations.col.products")}</th>
+                    <th className="p-4">{t("stockOperations.col.netVariance")}</th>
+                    <th className="p-4">{t("stockOperations.col.reference")}</th>
+                    <th className="p-4">{t("stockOperations.col.status")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {countsQuery.data!.map((c) => (
                     <tr key={c.id}>
-                      <td className="p-4 whitespace-nowrap">{dateTime(c.completed_at)}</td>
+                      <td className="p-4 whitespace-nowrap">{formatDateTime(c.completed_at)}</td>
                       <td className="p-4">{c.warehouse_name}</td>
-                      <td className="p-4">{c.items.length}</td>
+                      <td className="p-4">{formatNumber(c.items.length)}</td>
                       <td
                         className={`p-4 font-semibold ${c.items.reduce((s, i) => s + Number(i.variance), 0) < 0 ? "text-rose-600" : "text-emerald-700"}`}
                       >
-                        {quantity(c.items.reduce((s, i) => s + Number(i.variance), 0).toString())}
+                        {formatNumber(c.items.reduce((s, i) => s + Number(i.variance), 0))}
                       </td>
                       <td className="p-4">{c.reference || "—"}</td>
                       <td className="p-4">
                         <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                          {c.status}
+                          {statusLabel(c.status)}
                         </span>
                       </td>
                     </tr>
@@ -401,16 +398,16 @@ export default function StockOperationsPage() {
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-semibold">Create stock transfer</h2>
-                <p className="mt-1 text-sm text-slate-500">Stock moves immediately when the transfer is accepted.</p>
+                <h2 className="text-lg font-semibold">{t("stockOperations.transferDialogTitle")}</h2>
+                <p className="mt-1 text-sm text-slate-500">{t("stockOperations.transferDialogSubtitle")}</p>
               </div>
-              <button type="button" onClick={() => setTransferOpen(false)} aria-label="Close">
+              <button type="button" onClick={() => setTransferOpen(false)} aria-label={t("common.close")}>
                 <X size={20} />
               </button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-medium">
-                Source warehouse
+                {t("stockOperations.sourceWarehouse")}
                 <select
                   required
                   value={source}
@@ -425,7 +422,7 @@ export default function StockOperationsPage() {
                 </select>
               </label>
               <label className="text-sm font-medium">
-                Destination warehouse
+                {t("stockOperations.destinationWarehouse")}
                 <select
                   required
                   value={destination}
@@ -442,7 +439,7 @@ export default function StockOperationsPage() {
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Products</h3>
+                <h3 className="text-sm font-semibold">{t("stockOperations.productsHeading")}</h3>
                 <button
                   type="button"
                   className="btn-secondary"
@@ -458,7 +455,7 @@ export default function StockOperationsPage() {
                     ])
                   }
                 >
-                  <Plus size={14} /> Add line
+                  <Plus size={14} /> {t("stockOperations.addLine")}
                 </button>
               </div>
               {transferLines.map((line, index) => (
@@ -473,7 +470,7 @@ export default function StockOperationsPage() {
                     }
                     className="input min-w-0"
                   >
-                    <option value="">Select product</option>
+                    <option value="">{t("stockOperations.selectProduct")}</option>
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} · {p.sku}
@@ -492,14 +489,14 @@ export default function StockOperationsPage() {
                       )
                     }
                     className="input"
-                    aria-label="Transfer quantity"
+                    aria-label={t("stockOperations.transferQuantity")}
                   />
                   <button
                     type="button"
                     disabled={transferLines.length === 1}
                     onClick={() => setTransferLines((rows) => rows.filter((_, i) => i !== index))}
                     className="rounded-lg border border-slate-200 text-slate-500 disabled:opacity-30"
-                    aria-label="Remove line"
+                    aria-label={t("stockOperations.removeLine")}
                   >
                     <X size={16} />
                   </button>
@@ -507,7 +504,7 @@ export default function StockOperationsPage() {
               ))}
             </div>
             <label className="block text-sm font-medium">
-              Reference
+              {t("stockOperations.field.reference")}
               <input
                 value={transferReference}
                 onChange={(e) => setTransferReference(e.target.value)}
@@ -516,7 +513,7 @@ export default function StockOperationsPage() {
               />
             </label>
             <label className="block text-sm font-medium">
-              Notes
+              {t("stockOperations.field.notes")}
               <textarea
                 value={transferNotes}
                 onChange={(e) => setTransferNotes(e.target.value)}
@@ -531,10 +528,10 @@ export default function StockOperationsPage() {
             )}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={() => setTransferOpen(false)}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button disabled={transferMutation.isPending} className="btn-primary">
-                {transferMutation.isPending ? "Processing…" : "Complete transfer"}
+                {transferMutation.isPending ? t("stockOperations.processing") : t("stockOperations.completeTransfer")}
               </button>
             </div>
           </form>
@@ -549,17 +546,15 @@ export default function StockOperationsPage() {
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-semibold">Complete stock count</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Enter the physical quantity for each active product. The system applies variances immediately.
-                </p>
+                <h2 className="text-lg font-semibold">{t("stockOperations.countDialogTitle")}</h2>
+                <p className="mt-1 text-sm text-slate-500">{t("stockOperations.countDialogSubtitle")}</p>
               </div>
-              <button type="button" onClick={() => setCountOpen(false)} aria-label="Close">
+              <button type="button" onClick={() => setCountOpen(false)} aria-label={t("common.close")}>
                 <X size={20} />
               </button>
             </div>
             <label className="block text-sm font-medium">
-              Warehouse
+              {t("stockOperations.field.warehouse")}
               <select
                 required
                 value={countWarehouse}
@@ -586,11 +581,11 @@ export default function StockOperationsPage() {
             </label>
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <thead className="bg-slate-50 text-start text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="p-3">Product</th>
-                    <th className="p-3">System quantity</th>
-                    <th className="p-3">Counted quantity</th>
+                    <th className="p-3">{t("stockOperations.col.product")}</th>
+                    <th className="p-3">{t("stockOperations.col.systemQty")}</th>
+                    <th className="p-3">{t("stockOperations.col.countedQty")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -600,7 +595,7 @@ export default function StockOperationsPage() {
                         <p className="font-medium">{p.name}</p>
                         <p className="text-xs text-slate-500">{p.sku}</p>
                       </td>
-                      <td className="p-3">{quantity(systemQty.get(p.id) ?? "0")}</td>
+                      <td className="p-3">{formatNumber(systemQty.get(p.id) ?? "0")}</td>
                       <td className="p-3">
                         <input
                           type="number"
@@ -610,6 +605,7 @@ export default function StockOperationsPage() {
                           value={counted[p.id] ?? systemQty.get(p.id) ?? "0"}
                           onChange={(e) => setCounted((old) => ({ ...old, [p.id]: e.target.value }))}
                           className="input w-36"
+                          aria-label={t("stockOperations.countedQtyFor", { name: p.name })}
                         />
                       </td>
                     </tr>
@@ -618,7 +614,7 @@ export default function StockOperationsPage() {
               </table>
             </div>
             <label className="block text-sm font-medium">
-              Reference
+              {t("stockOperations.field.reference")}
               <input
                 value={countReference}
                 onChange={(e) => setCountReference(e.target.value)}
@@ -627,7 +623,7 @@ export default function StockOperationsPage() {
               />
             </label>
             <label className="block text-sm font-medium">
-              Notes
+              {t("stockOperations.field.notes")}
               <textarea
                 value={countNotes}
                 onChange={(e) => setCountNotes(e.target.value)}
@@ -642,10 +638,10 @@ export default function StockOperationsPage() {
             )}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={() => setCountOpen(false)}>
-                Cancel
+                {t("common.cancel")}
               </button>
               <button disabled={countMutation.isPending} className="btn-primary">
-                {countMutation.isPending ? "Applying…" : "Apply stock count"}
+                {countMutation.isPending ? t("stockOperations.applying") : t("stockOperations.applyCount")}
               </button>
             </div>
           </form>

@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Check, Download, FileText, Play, RefreshCw, UploadCloud, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
+import { formatDateTime, formatNumber } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
+import type { MessageKey } from "../../lib/i18n";
 
 type DocumentType =
   | "SUPPLIER_INVOICE"
@@ -25,16 +28,31 @@ interface DocumentRecord {
   created_at: string;
 }
 
-const documentTypes: { value: DocumentType; label: string }[] = [
-  { value: "SUPPLIER_INVOICE", label: "Supplier invoice" },
-  { value: "EXPENSE_RECEIPT", label: "Expense receipt" },
-  { value: "DELIVERY_NOTE", label: "Delivery note" },
-  { value: "CUSTOMER_PURCHASE_ORDER", label: "Customer purchase order" },
-  { value: "CUSTOMER_INVOICE", label: "Customer invoice" },
-  { value: "CREDIT_NOTE", label: "Credit note" },
-  { value: "BANK_STATEMENT", label: "Bank statement" },
-  { value: "OTHER", label: "Other" },
+const documentTypes: DocumentType[] = [
+  "SUPPLIER_INVOICE",
+  "EXPENSE_RECEIPT",
+  "DELIVERY_NOTE",
+  "CUSTOMER_PURCHASE_ORDER",
+  "CUSTOMER_INVOICE",
+  "CREDIT_NOTE",
+  "BANK_STATEMENT",
+  "OTHER",
 ];
+
+const knownStatuses = [
+  "UPLOADED",
+  "QUEUED",
+  "PROCESSING",
+  "NEEDS_REVIEW",
+  "VERIFIED",
+  "FAILED",
+  "ARCHIVED",
+  "REJECTED",
+  "PENDING",
+  "ACCEPTED",
+  "CORRECTED",
+];
+const knownFieldKeys = ["supplier_ice", "invoice_number", "invoice_date", "total_amount", "currency"];
 
 interface SupplierRecord {
   id: number;
@@ -63,17 +81,19 @@ interface ExtractionRecord {
   }>;
 }
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
-
 export default function DocumentsPage() {
+  const { t } = useLanguage();
+  const formatBytes = (bytes: number) => {
+    if (bytes < 1024) return t("documents.size.bytes", { value: formatNumber(bytes) });
+    if (bytes < 1024 * 1024) return t("documents.size.kb", { value: formatNumber((bytes / 1024).toFixed(1)) });
+    return t("documents.size.mb", { value: formatNumber((bytes / (1024 * 1024)).toFixed(1)) });
+  };
+  const typeLabel = (type: string) =>
+    (documentTypes as string[]).includes(type) ? t(`documents.type.${type}` as MessageKey) : type;
+  const statusLabel = (status: string) =>
+    knownStatuses.includes(status) ? t(`documents.status.${status}` as MessageKey) : status.replaceAll("_", " ");
+  const fieldLabel = (key: string) =>
+    knownFieldKeys.includes(key) ? t(`documents.field.${key}` as MessageKey) : key.replaceAll("_", " ");
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [documentType, setDocumentType] = useState<DocumentType>("SUPPLIER_INVOICE");
@@ -85,10 +105,10 @@ export default function DocumentsPage() {
   const processMutation = useMutation({
     mutationFn: (id: string) => erpApi.documents.process<{ extraction_id: string }>(id),
     onSuccess: () => {
-      setMessage("Extraction queued. Refresh the inbox to see its status.");
+      setMessage(t("documents.msg.queued"));
       void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all });
     },
-    onError: () => setMessage("Could not queue extraction. Check MANAGE_DOCUMENTS permission and retry."),
+    onError: () => setMessage(t("documents.msg.queueFailed")),
   });
 
   const extractionQuery = useQuery({
@@ -120,7 +140,7 @@ export default function DocumentsPage() {
   const createInvoiceDraftMutation = useMutation({
     mutationFn: () => {
       if (!selectedDocumentId || !selectedSupplierId || !extractionQuery.data)
-        throw new Error("Review the invoice and select its supplier first.");
+        throw new Error(t("documents.msg.selectSupplierFirst"));
       const reviewed = Object.fromEntries(
         extractionQuery.data.fields
           .filter((field) => ["ACCEPTED", "CORRECTED"].includes(field.review_status))
@@ -138,18 +158,16 @@ export default function DocumentsPage() {
         invoice_date: normalizedDate,
         total: String(reviewed.total_amount ?? ""),
         currency: String(reviewed.currency ?? "MAD"),
-        notes: "Created from a human-reviewed supplier document. Original document remains in Document Center.",
+        notes: t("documents.msg.draftNotes"),
       });
     },
     onSuccess: () => {
-      setMessage("Supplier invoice draft created in Purchases. No payment or stock movement was posted.");
+      setMessage(t("documents.msg.draftCreated"));
       void queryClient.invalidateQueries({ queryKey: queryKeys.purchases.all });
     },
     onError: (error) => {
       const detail = (error as { response?: { data?: { detail?: string; [key: string]: unknown } } }).response?.data;
-      setMessage(
-        detail?.detail ?? "Could not create the supplier invoice draft. Check the reviewed fields and supplier.",
-      );
+      setMessage(detail?.detail ?? t("documents.msg.draftFailed"));
     },
   });
 
@@ -163,7 +181,7 @@ export default function DocumentsPage() {
       decision: "ACCEPTED" | "CORRECTED" | "REJECTED";
       value?: string;
     }) => {
-      if (!selectedDocumentId || !extractionQuery.data) throw new Error("No extraction selected.");
+      if (!selectedDocumentId || !extractionQuery.data) throw new Error(t("documents.msg.noExtractionSelected"));
       return erpApi.documents.reviewField(selectedDocumentId, extractionQuery.data.id, fieldId, {
         review_status: decision,
         ...(decision === "CORRECTED" ? { reviewed_value: value } : {}),
@@ -184,7 +202,7 @@ export default function DocumentsPage() {
 
   const uploadMutation = useMutation({
     mutationFn: async () => {
-      if (!file) throw new Error("Choose a PDF, PNG, or JPEG file first.");
+      if (!file) throw new Error(t("documents.msg.chooseFile"));
       const body = new FormData();
       body.append("file", file);
       body.append("document_type", documentType);
@@ -194,12 +212,12 @@ export default function DocumentsPage() {
     onSuccess: () => {
       setFile(null);
       setNotes("");
-      setMessage("Document uploaded to your private company inbox.");
+      setMessage(t("documents.msg.uploaded"));
       void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all });
     },
     onError: (error) => {
       const detail = (error as { response?: { data?: { detail?: string; file?: string[] } } }).response?.data;
-      setMessage(detail?.file?.[0] ?? detail?.detail ?? "Upload failed. Check the file and try again.");
+      setMessage(detail?.file?.[0] ?? detail?.detail ?? t("documents.msg.uploadFailed"));
     },
   });
 
@@ -218,7 +236,7 @@ export default function DocumentsPage() {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch {
-      setMessage("The document could not be downloaded. Check your access and retry.");
+      setMessage(t("documents.msg.downloadFailed"));
     }
   }
 
@@ -226,11 +244,9 @@ export default function DocumentsPage() {
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Private document workspace</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Documents</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Upload and securely archive supplier invoices, receipts, delivery notes, and other business documents.
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("documents.eyebrow")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("documents.title")}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">{t("documents.subtitle")}</p>
         </div>
         <button
           type="button"
@@ -238,7 +254,7 @@ export default function DocumentsPage() {
           disabled={documentsQuery.isFetching}
           className="btn-secondary"
         >
-          <RefreshCw size={14} /> {documentsQuery.isFetching ? "Refreshing…" : "Refresh"}
+          <RefreshCw size={14} /> {documentsQuery.isFetching ? t("common.refreshing") : t("common.refresh")}
         </button>
       </header>
 
@@ -248,8 +264,8 @@ export default function DocumentsPage() {
             <UploadCloud size={20} />
           </span>
           <div>
-            <h2 className="font-semibold text-slate-900">Add a document</h2>
-            <p className="text-sm text-slate-500">PDF, PNG, or JPEG · maximum 20 MB</p>
+            <h2 className="font-semibold text-slate-900">{t("documents.upload.title")}</h2>
+            <p className="text-sm text-slate-500">{t("documents.upload.hint")}</p>
           </div>
         </div>
         <form
@@ -261,35 +277,35 @@ export default function DocumentsPage() {
           }}
         >
           <label className="block text-sm font-medium text-slate-700">
-            Document type
+            {t("documents.upload.type")}
             <select
               value={documentType}
               onChange={(event) => setDocumentType(event.target.value as DocumentType)}
               className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"
             >
               {documentTypes.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
+                <option key={item} value={item}>
+                  {typeLabel(item)}
                 </option>
               ))}
             </select>
           </label>
           <label className="block text-sm font-medium text-slate-700">
-            File
+            {t("documents.upload.file")}
             <input
               type="file"
               accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold"
+              className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm file:me-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold"
             />
           </label>
           <label className="block text-sm font-medium text-slate-700 md:col-span-2">
-            Notes <span className="font-normal text-slate-400">(optional)</span>
+            {t("documents.upload.notes")} <span className="font-normal text-slate-400">{t("common.optional")}</span>
             <input
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               maxLength={500}
-              placeholder="Supplier name, invoice reference, or context…"
+              placeholder={t("documents.upload.notesPlaceholder")}
               className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
             />
           </label>
@@ -299,7 +315,8 @@ export default function DocumentsPage() {
               disabled={!file || uploadMutation.isPending}
               className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <UploadCloud size={16} /> {uploadMutation.isPending ? "Uploading…" : "Upload document"}
+              <UploadCloud size={16} />{" "}
+              {uploadMutation.isPending ? t("documents.upload.uploading") : t("documents.upload.submit")}
             </button>
             {file && (
               <span className="text-xs text-slate-500">
@@ -317,45 +334,41 @@ export default function DocumentsPage() {
 
       <section className="card overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="font-semibold text-slate-900">Company document inbox</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Only users with document permissions can view or manage these files.
-          </p>
+          <h2 className="font-semibold text-slate-900">{t("documents.inbox.title")}</h2>
+          <p className="mt-1 text-xs text-slate-500">{t("documents.inbox.subtitle")}</p>
         </div>
         {documentsQuery.isLoading ? (
           <div role="status" className="p-8 text-center text-sm text-slate-500">
-            Loading documents…
+            {t("documents.inbox.loading")}
           </div>
         ) : documentsQuery.isError ? (
           <div role="alert" className="p-8 text-center">
-            <p className="text-sm text-rose-700">
-              Documents could not be loaded. Your account may need VIEW_DOCUMENTS permission.
-            </p>
+            <p className="text-sm text-rose-700">{t("documents.inbox.error")}</p>
             <button
               type="button"
               onClick={() => void documentsQuery.refetch()}
               className="mt-3 text-sm font-semibold text-brand-700 underline"
             >
-              Retry
+              {t("common.retry")}
             </button>
           </div>
         ) : (documentsQuery.data?.length ?? 0) === 0 ? (
           <div className="p-10 text-center">
             <FileText size={28} className="mx-auto text-slate-300" />
-            <p className="mt-3 text-sm font-semibold text-slate-700">No documents yet</p>
-            <p className="mt-1 text-xs text-slate-500">Uploaded files will appear here, scoped to your company.</p>
+            <p className="mt-3 text-sm font-semibold text-slate-700">{t("documents.inbox.emptyTitle")}</p>
+            <p className="mt-1 text-xs text-slate-500">{t("documents.inbox.emptyHint")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-[720px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Document</th>
-                  <th className="px-5 py-3">Type</th>
-                  <th className="px-5 py-3">Size</th>
-                  <th className="px-5 py-3">Uploaded</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Actions</th>
+                  <th className="px-5 py-3">{t("documents.col.document")}</th>
+                  <th className="px-5 py-3">{t("documents.col.type")}</th>
+                  <th className="px-5 py-3">{t("documents.col.size")}</th>
+                  <th className="px-5 py-3">{t("documents.col.uploaded")}</th>
+                  <th className="px-5 py-3">{t("documents.col.status")}</th>
+                  <th className="px-5 py-3">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -372,22 +385,19 @@ export default function DocumentsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      {documentTypes.find((item) => item.value === document.document_type)?.label ??
-                        document.document_type}
-                    </td>
+                    <td className="px-5 py-4 text-slate-600">{typeLabel(document.document_type)}</td>
                     <td className="px-5 py-4 text-slate-600">{formatBytes(document.size_bytes)}</td>
-                    <td className="px-5 py-4 text-slate-600">{formatDate(document.created_at)}</td>
+                    <td className="px-5 py-4 text-slate-600">{formatDateTime(document.created_at)}</td>
                     <td className="px-5 py-4">
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                        {document.status.replaceAll("_", " ")}
+                        {statusLabel(document.status)}
                       </span>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          title="Download original"
+                          title={t("documents.action.download")}
                           onClick={() => void downloadDocument(document)}
                           className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                         >
@@ -397,7 +407,7 @@ export default function DocumentsPage() {
                           <>
                             <button
                               type="button"
-                              title="Queue extraction"
+                              title={t("documents.action.queue")}
                               disabled={processMutation.isPending}
                               onClick={() => processMutation.mutate(document.id)}
                               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
@@ -406,7 +416,7 @@ export default function DocumentsPage() {
                             </button>
                             <button
                               type="button"
-                              title="Review extraction"
+                              title={t("documents.action.review")}
                               onClick={() => setSelectedDocumentId(document.id)}
                               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                             >
@@ -414,7 +424,7 @@ export default function DocumentsPage() {
                             </button>
                             <button
                               type="button"
-                              title="Archive document"
+                              title={t("documents.action.archive")}
                               disabled={archiveMutation.isPending}
                               onClick={() => archiveMutation.mutate(document.id)}
                               className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
@@ -437,39 +447,39 @@ export default function DocumentsPage() {
         <section className="card p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-semibold text-slate-900">Extraction review</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Verify suggested values. This does not create a purchase order.
-              </p>
+              <h2 className="font-semibold text-slate-900">{t("documents.review.title")}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t("documents.review.subtitle")}</p>
             </div>
             <button type="button" onClick={() => setSelectedDocumentId(null)} className="btn-secondary">
-              <X size={15} /> Close
+              <X size={15} /> {t("common.close")}
             </button>
           </div>
           {extractionQuery.isLoading ? (
-            <p className="py-5 text-sm text-slate-500">Loading extraction…</p>
+            <p className="py-5 text-sm text-slate-500">{t("documents.review.loading")}</p>
           ) : extractionQuery.isError ? (
             <div className="py-5 text-sm text-slate-600">
-              <p>No extraction exists yet, or the worker has not finished.</p>
+              <p>{t("documents.review.none")}</p>
               <button
                 type="button"
                 onClick={() => void extractionQuery.refetch()}
                 className="mt-2 font-semibold text-brand-700 underline"
               >
-                Retry
+                {t("common.retry")}
               </button>
             </div>
           ) : (
             extractionQuery.data && (
               <>
                 <p className="mt-4 text-sm text-slate-700">
-                  Version {extractionQuery.data.version} · {extractionQuery.data.status.replaceAll("_", " ")} ·{" "}
-                  {extractionQuery.data.provider_key} {extractionQuery.data.provider_version} ·{" "}
-                  {extractionQuery.data.language}
+                  {t("documents.review.version", { version: extractionQuery.data.version })} ·{" "}
+                  {statusLabel(extractionQuery.data.status)} · {extractionQuery.data.provider_key}{" "}
+                  {extractionQuery.data.provider_version} · {extractionQuery.data.language}
                 </p>
                 {extractionQuery.data.raw_text && (
                   <details className="mt-4 rounded-xl border border-slate-200 p-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-slate-700">View OCR text</summary>
+                    <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+                      {t("documents.review.viewOcr")}
+                    </summary>
                     <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-600">
                       {extractionQuery.data.raw_text}
                     </pre>
@@ -482,13 +492,13 @@ export default function DocumentsPage() {
                 )}
                 {supplierIce && (
                   <div className="mt-4 rounded-xl border border-slate-200 p-3">
-                    <p className="text-sm font-semibold text-slate-800">Supplier match · ICE {supplierIce}</p>
+                    <p className="text-sm font-semibold text-slate-800">
+                      {t("documents.review.supplierMatch", { ice: supplierIce })}
+                    </p>
                     {supplierMatchQuery.isLoading ? (
-                      <p className="mt-2 text-xs text-slate-500">Searching company suppliers…</p>
+                      <p className="mt-2 text-xs text-slate-500">{t("documents.review.searchingSuppliers")}</p>
                     ) : (supplierMatchQuery.data ?? []).length === 0 ? (
-                      <p className="mt-2 text-xs text-amber-700">
-                        No active supplier matched this ICE. Verify the value or add the supplier in CRM.
-                      </p>
+                      <p className="mt-2 text-xs text-amber-700">{t("documents.review.noSupplierMatch")}</p>
                     ) : (
                       <div className="mt-2 space-y-2">
                         {supplierMatchQuery.data?.map((supplier) => (
@@ -496,14 +506,16 @@ export default function DocumentsPage() {
                             key={supplier.id}
                             type="button"
                             onClick={() => setSelectedSupplierId(supplier.id)}
-                            className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${selectedSupplierId === supplier.id ? "border-brand-400 bg-brand-50" : "border-slate-200"}`}
+                            className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-start text-sm ${selectedSupplierId === supplier.id ? "border-brand-400 bg-brand-50" : "border-slate-200"}`}
                           >
                             <span>
                               <span className="font-medium text-slate-800">{supplier.name}</span>
-                              <span className="ml-2 text-xs text-slate-500">{supplier.ice}</span>
+                              <span className="ms-2 text-xs text-slate-500">{supplier.ice}</span>
                             </span>
                             <span className="text-xs font-semibold text-brand-700">
-                              {selectedSupplierId === supplier.id ? "Selected" : "Select"}
+                              {selectedSupplierId === supplier.id
+                                ? t("documents.review.selected")
+                                : t("documents.review.select")}
                             </span>
                           </button>
                         ))}
@@ -513,7 +525,7 @@ export default function DocumentsPage() {
                 )}
 
                 {extractionQuery.data.fields.length === 0 ? (
-                  <p className="mt-4 text-sm text-slate-500">No fields were extracted.</p>
+                  <p className="mt-4 text-sm text-slate-500">{t("documents.review.noFields")}</p>
                 ) : (
                   <div className="mt-4 divide-y divide-slate-100">
                     {extractionQuery.data.fields.map((field) => (
@@ -521,16 +533,21 @@ export default function DocumentsPage() {
                         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                           <div className="min-w-0">
                             <p className="text-sm font-semibold capitalize text-slate-800">
-                              {field.field_key.replaceAll("_", " ")}
+                              {fieldLabel(field.field_key)}
                             </p>
                             <p className="mt-1 break-words text-sm text-slate-600">
                               {typeof field.value === "string" ? field.value : JSON.stringify(field.value)}
                             </p>
                             {field.evidence && (
-                              <p className="mt-1 text-xs text-slate-400">Evidence: {field.evidence}</p>
+                              <p className="mt-1 text-xs text-slate-400">
+                                {t("documents.review.evidence", { evidence: field.evidence })}
+                              </p>
                             )}
                             <p className="mt-1 text-xs text-slate-400">
-                              Confidence: {field.confidence ?? "n/a"} · {field.review_status}
+                              {t("documents.review.confidence", {
+                                confidence: field.confidence ?? t("documents.review.notAvailable"),
+                              })}{" "}
+                              · {statusLabel(field.review_status)}
                             </p>
                           </div>
                           {field.review_status === "PENDING" && (
@@ -541,7 +558,7 @@ export default function DocumentsPage() {
                                 onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "ACCEPTED" })}
                                 className="btn-secondary"
                               >
-                                <Check size={14} /> Accept
+                                <Check size={14} /> {t("documents.review.accept")}
                               </button>
                               <button
                                 type="button"
@@ -555,7 +572,7 @@ export default function DocumentsPage() {
                                 }
                                 className="btn-secondary"
                               >
-                                Correct
+                                {t("documents.review.correct")}
                               </button>
                               <button
                                 type="button"
@@ -563,21 +580,21 @@ export default function DocumentsPage() {
                                 onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "REJECTED" })}
                                 className="btn-secondary"
                               >
-                                <X size={14} /> Reject
+                                <X size={14} /> {t("documents.review.reject")}
                               </button>
                             </div>
                           )}
                         </div>
                         {field.review_status === "PENDING" && (
                           <label className="mt-3 block text-xs font-medium text-slate-500">
-                            Corrected value
+                            {t("documents.review.correctedValue")}
                             <input
                               value={corrections[field.id] ?? ""}
                               onChange={(event) =>
                                 setCorrections((current) => ({ ...current, [field.id]: event.target.value }))
                               }
                               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700"
-                              placeholder="Enter verified value, then choose Correct"
+                              placeholder={t("documents.review.correctedPlaceholder")}
                             />
                           </label>
                         )}
@@ -588,11 +605,8 @@ export default function DocumentsPage() {
                 {extractionQuery.data.status === "VERIFIED" && extractionQuery.data.fields.length > 0 && (
                   <div className="mt-5 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-semibold text-emerald-900">Ready for a supplier invoice draft</p>
-                      <p className="mt-1 text-xs text-emerald-800">
-                        Requires accepted/corrected invoice number, date, total, and a selected CRM supplier. This
-                        creates a draft only.
-                      </p>
+                      <p className="text-sm font-semibold text-emerald-900">{t("documents.review.readyTitle")}</p>
+                      <p className="mt-1 text-xs text-emerald-800">{t("documents.review.readyHint")}</p>
                     </div>
                     <button
                       type="button"
@@ -609,7 +623,9 @@ export default function DocumentsPage() {
                       onClick={() => createInvoiceDraftMutation.mutate()}
                       className="btn-primary"
                     >
-                      {createInvoiceDraftMutation.isPending ? "Creating draft…" : "Create supplier invoice draft"}
+                      {createInvoiceDraftMutation.isPending
+                        ? t("documents.review.creatingDraft")
+                        : t("documents.review.createDraft")}
                     </button>
                   </div>
                 )}
@@ -620,8 +636,7 @@ export default function DocumentsPage() {
       )}
 
       <aside className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-        <strong>Document intelligence is review-first.</strong> OCR suggestions require human verification. A verified
-        supplier invoice can create a Purchases draft; no payment, accounting entry, or stock movement is posted.
+        <strong>{t("documents.aside.title")}</strong> {t("documents.aside.body")}
       </aside>
     </div>
   );

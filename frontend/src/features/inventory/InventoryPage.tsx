@@ -5,6 +5,9 @@ import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Search, X } from "lucide-r
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { formatDateTime, formatNumber } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
+import type { MessageKey } from "../../lib/i18n";
 
 interface Warehouse {
   id: number;
@@ -41,9 +44,13 @@ interface Movement {
 }
 type MovementForm = { warehouse_id: string; product_id: string; quantity: string; reference: string; notes: string };
 const blankForm: MovementForm = { warehouse_id: "", product_id: "", quantity: "1", reference: "", notes: "" };
+const knownMovementTypes = new Set(["IN", "OUT", "ADJUSTMENT"]);
 
 export default function InventoryPage() {
   const client = useQueryClient();
+  const { t } = useLanguage();
+  const movementLabel = (type: string) =>
+    knownMovementTypes.has(type) ? t(`inventory.movementType.${type}` as MessageKey) : type;
   const [search, setSearch] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("all");
   const [showLowOnly, setShowLowOnly] = useState(false);
@@ -136,11 +143,11 @@ export default function InventoryPage() {
     event.preventDefault();
     setFormError("");
     if (!form.warehouse_id || !form.product_id) {
-      setFormError("Select a warehouse and product.");
+      setFormError(t("inventory.error.selectBoth"));
       return;
     }
     if (!Number.isFinite(Number(form.quantity)) || Number(form.quantity) <= 0) {
-      setFormError("Quantity must be greater than zero.");
+      setFormError(t("inventory.error.quantity"));
       return;
     }
     movementMutation.mutate(form);
@@ -164,9 +171,9 @@ export default function InventoryPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Stock control</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Inventory</h1>
-          <p className="mt-1 text-sm text-slate-500">Monitor stock levels and record incoming or outgoing movements.</p>
+          <p className="text-sm font-medium text-slate-500">{t("inventory.kicker")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("inventory.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("inventory.subtitle")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -174,31 +181,29 @@ export default function InventoryPage() {
             disabled={!warehouses.length || !products.length}
             className="btn-secondary disabled:opacity-50"
           >
-            <ArrowDownToLine size={16} /> Stock in
+            <ArrowDownToLine size={16} /> {t("inventory.stockIn")}
           </button>
           <button
             onClick={() => openMovement("OUT")}
             disabled={!warehouses.length || !products.length}
             className="btn-primary disabled:opacity-50"
           >
-            <ArrowUpFromLine size={16} /> Stock out
+            <ArrowUpFromLine size={16} /> {t("inventory.stockOut")}
           </button>
         </div>
       </div>
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Tracked product balances</p>
+          <p className="text-sm font-medium text-slate-500">{t("inventory.trackedBalances")}</p>
           <p className="mt-3 text-2xl font-semibold text-slate-950">{balancesQuery.data?.length ?? "—"}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Total units on hand</p>
-          <p className="mt-3 text-2xl font-semibold text-slate-950">
-            {isLoading ? "—" : totalUnits.toLocaleString(undefined, { maximumFractionDigits: 3 })}
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("inventory.totalUnits")}</p>
+          <p className="mt-3 text-2xl font-semibold text-slate-950">{isLoading ? "—" : formatNumber(totalUnits)}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Low-stock balances</p>
-          <p className="mt-3 text-2xl font-semibold text-amber-600">{isLoading ? "—" : lowCount}</p>
+          <p className="text-sm font-medium text-slate-500">{t("inventory.lowBalances")}</p>
+          <p className="mt-3 text-2xl font-semibold text-amber-600">{isLoading ? "—" : formatNumber(lowCount)}</p>
         </article>
       </section>
       {queryError && (
@@ -213,23 +218,23 @@ export default function InventoryPage() {
               onClick={() => void warehousesQuery.refetch()}
               className="underline underline-offset-2"
             >
-              Retry warehouses
+              {t("inventory.retryWarehouses")}
             </button>
             <button type="button" onClick={() => void productsQuery.refetch()} className="underline underline-offset-2">
-              Retry products
+              {t("inventory.retryProducts")}
             </button>
             <button type="button" onClick={() => void balancesQuery.refetch()} className="underline underline-offset-2">
-              Retry balances
+              {t("inventory.retryBalances")}
             </button>
             <button type="button" onClick={() => void lowStockQuery.refetch()} className="underline underline-offset-2">
-              Retry low stock
+              {t("inventory.retryLowStock")}
             </button>
             <button
               type="button"
               onClick={() => void movementsQuery.refetch()}
               className="underline underline-offset-2"
             >
-              Retry movements
+              {t("inventory.retryMovements")}
             </button>
           </div>
         </div>
@@ -237,27 +242,27 @@ export default function InventoryPage() {
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-semibold text-slate-900">Stock balances</h2>
-            <p className="mt-1 text-sm text-slate-500">Current quantities by warehouse and product.</p>
+            <h2 className="font-semibold text-slate-900">{t("inventory.balancesTitle")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("inventory.balancesSubtitle")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
               <Search size={15} className="text-slate-400" />
               <input
-                aria-label="Search inventory"
+                aria-label={t("inventory.searchLabel")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Product or SKU"
+                placeholder={t("inventory.searchPlaceholder")}
                 className="w-36 text-sm outline-none"
               />
             </label>
             <select
-              aria-label="Filter warehouse"
+              aria-label={t("inventory.filterWarehouse")}
               value={warehouseFilter}
               onChange={(e) => setWarehouseFilter(e.target.value)}
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
-              <option value="all">All warehouses</option>
+              <option value="all">{t("inventory.allWarehouses")}</option>
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -265,11 +270,11 @@ export default function InventoryPage() {
               ))}
             </select>
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm">
-              <input type="checkbox" checked={showLowOnly} onChange={(e) => setShowLowOnly(e.target.checked)} /> Low
-              stock only
+              <input type="checkbox" checked={showLowOnly} onChange={(e) => setShowLowOnly(e.target.checked)} />{" "}
+              {t("inventory.lowOnly")}
             </label>
             <button
-              aria-label="Refresh inventory"
+              aria-label={t("inventory.refreshLabel")}
               onClick={() => void client.invalidateQueries({ queryKey: queryKeys.inventory.all })}
               className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"
             >
@@ -278,23 +283,23 @@ export default function InventoryPage() {
           </div>
         </div>
         {isLoading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Loading inventory…</div>
+          <div className="p-10 text-center text-sm text-slate-500">{t("inventory.loading")}</div>
         ) : balances.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="font-medium text-slate-700">No stock balances found</p>
-            <p className="mt-1 text-sm text-slate-500">Record a stock-in movement to create the first balance.</p>
+            <p className="font-medium text-slate-700">{t("inventory.emptyTitle")}</p>
+            <p className="mt-1 text-sm text-slate-500">{t("inventory.emptyHint")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[680px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Product</th>
-                  <th className="px-5 py-3">SKU</th>
-                  <th className="px-5 py-3">Warehouse</th>
-                  <th className="px-5 py-3">On hand</th>
-                  <th className="px-5 py-3">Minimum</th>
-                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">{t("inventory.col.product")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.sku")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.warehouse")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.onHand")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.minimum")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -304,24 +309,22 @@ export default function InventoryPage() {
                   return (
                     <tr key={balance.id} className="hover:bg-slate-50/70">
                       <td className="px-5 py-4 font-medium text-slate-800">
-                        {product?.name ?? `Product #${balance.product_id}`}
+                        {product?.name ?? t("inventory.productFallback", { id: balance.product_id })}
                       </td>
                       <td className="px-5 py-4 text-slate-500">{product?.sku ?? "—"}</td>
                       <td className="px-5 py-4 text-slate-600">
-                        {warehouseById.get(balance.warehouse)?.name ?? `Warehouse #${balance.warehouse}`}
+                        {warehouseById.get(balance.warehouse)?.name ??
+                          t("inventory.warehouseFallback", { id: balance.warehouse })}
                       </td>
                       <td className="px-5 py-4 font-semibold text-slate-800">
-                        {Number(balance.quantity).toLocaleString(undefined, { maximumFractionDigits: 3 })}{" "}
-                        {product?.unit ?? ""}
+                        {formatNumber(balance.quantity)} {product?.unit ?? ""}
                       </td>
-                      <td className="px-5 py-4 text-slate-500">
-                        {Number(balance.minimum_stock).toLocaleString(undefined, { maximumFractionDigits: 3 })}
-                      </td>
+                      <td className="px-5 py-4 text-slate-500">{formatNumber(balance.minimum_stock)}</td>
                       <td className="px-5 py-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${low ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}
                         >
-                          {low ? "Low stock" : "Healthy"}
+                          {low ? t("inventory.status.low") : t("inventory.status.healthy")}
                         </span>
                       </td>
                     </tr>
@@ -334,32 +337,33 @@ export default function InventoryPage() {
       </section>
       <section className="card overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="font-semibold text-slate-900">Recent stock movements</h2>
-          <p className="mt-1 text-sm text-slate-500">Latest inventory transactions recorded by your team.</p>
+          <h2 className="font-semibold text-slate-900">{t("inventory.movementsTitle")}</h2>
+          <p className="mt-1 text-sm text-slate-500">{t("inventory.movementsSubtitle")}</p>
         </div>
         {movementsQuery.isLoading ? (
-          <div className="p-8 text-sm text-slate-500">Loading movements…</div>
+          <div className="p-8 text-sm text-slate-500">{t("inventory.loadingMovements")}</div>
         ) : movements.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No stock movements yet.</div>
+          <div className="p-8 text-center text-sm text-slate-500">{t("inventory.noMovements")}</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[680px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Date</th>
-                  <th className="px-5 py-3">Product</th>
-                  <th className="px-5 py-3">Warehouse</th>
-                  <th className="px-5 py-3">Type</th>
-                  <th className="px-5 py-3">Quantity</th>
-                  <th className="px-5 py-3">Reference</th>
+                  <th className="px-5 py-3">{t("inventory.col.date")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.product")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.warehouse")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.type")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.quantity")}</th>
+                  <th className="px-5 py-3">{t("inventory.col.reference")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {movements.slice(0, 10).map((movement) => (
                   <tr key={movement.id}>
-                    <td className="px-5 py-4 text-slate-500">{new Date(movement.created_at).toLocaleString()}</td>
+                    <td className="px-5 py-4 text-slate-500">{formatDateTime(movement.created_at)}</td>
                     <td className="px-5 py-4 font-medium">
-                      {productById.get(movement.product_id)?.name ?? `Product #${movement.product_id}`}
+                      {productById.get(movement.product_id)?.name ??
+                        t("inventory.productFallback", { id: movement.product_id })}
                     </td>
                     <td className="px-5 py-4 text-slate-600">
                       {warehouseById.get(movement.warehouse)?.name ?? `#${movement.warehouse}`}
@@ -368,12 +372,10 @@ export default function InventoryPage() {
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold ${movement.movement_type === "IN" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}
                       >
-                        {movement.movement_type}
+                        {movementLabel(movement.movement_type)}
                       </span>
                     </td>
-                    <td className="px-5 py-4 font-semibold">
-                      {Number(movement.quantity).toLocaleString(undefined, { maximumFractionDigits: 3 })}
-                    </td>
+                    <td className="px-5 py-4 font-semibold">{formatNumber(movement.quantity)}</td>
                     <td className="px-5 py-4 text-slate-500">{movement.reference || "—"}</td>
                   </tr>
                 ))}
@@ -398,15 +400,13 @@ export default function InventoryPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 id="movement-title" className="text-lg font-semibold text-slate-950">
-                  Record stock {movementType === "IN" ? "in" : "out"}
+                  {movementType === "IN" ? t("inventory.dialogTitleIn") : t("inventory.dialogTitleOut")}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  This operation updates the stock balance and creates an audit movement.
-                </p>
+                <p className="mt-1 text-sm text-slate-500">{t("inventory.dialogSubtitle")}</p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                aria-label="Close"
+                aria-label={t("common.close")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
               >
                 <X size={18} />
@@ -414,14 +414,14 @@ export default function InventoryPage() {
             </div>
             <form onSubmit={submit} className="mt-5 space-y-4">
               <label className="block text-sm font-medium text-slate-700">
-                Warehouse
+                {t("inventory.field.warehouse")}
                 <select
                   required
                   value={form.warehouse_id}
                   onChange={(e) => setForm({ ...form, warehouse_id: e.target.value })}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5"
                 >
-                  <option value="">Select warehouse</option>
+                  <option value="">{t("inventory.selectWarehouse")}</option>
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}
@@ -430,14 +430,14 @@ export default function InventoryPage() {
                 </select>
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                Product
+                {t("inventory.field.product")}
                 <select
                   required
                   value={form.product_id}
                   onChange={(e) => setForm({ ...form, product_id: e.target.value })}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5"
                 >
-                  <option value="">Select product</option>
+                  <option value="">{t("inventory.selectProduct")}</option>
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} · {p.sku}
@@ -446,7 +446,7 @@ export default function InventoryPage() {
                 </select>
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                Quantity
+                {t("inventory.field.quantity")}
                 <input
                   required
                   type="number"
@@ -458,7 +458,8 @@ export default function InventoryPage() {
                 />
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                Reference <span className="font-normal text-slate-400">(optional)</span>
+                {t("inventory.field.reference")}{" "}
+                <span className="font-normal text-slate-400">{t("common.optional")}</span>
                 <input
                   maxLength={100}
                   value={form.reference}
@@ -467,7 +468,7 @@ export default function InventoryPage() {
                 />
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                Notes{" "}
+                {t("inventory.field.notes")}{" "}
                 <textarea
                   rows={2}
                   value={form.notes}
@@ -482,10 +483,14 @@ export default function InventoryPage() {
               )}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setIsOpen(false)} className="btn-secondary">
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button type="submit" disabled={movementMutation.isPending} className="btn-primary disabled:opacity-60">
-                  {movementMutation.isPending ? "Saving…" : `Confirm stock ${movementType === "IN" ? "in" : "out"}`}
+                  {movementMutation.isPending
+                    ? t("common.saving")
+                    : movementType === "IN"
+                      ? t("inventory.confirmIn")
+                      : t("inventory.confirmOut")}
                 </button>
               </div>
             </form>

@@ -5,6 +5,7 @@ import { Archive, Edit3, MapPin, Plus, Warehouse as WarehouseIcon, X } from "luc
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { useLanguage } from "../../lib/i18n";
 
 interface WarehouseRecord {
   id: number;
@@ -19,6 +20,7 @@ const emptyForm: WarehouseForm = { name: "", address: "", is_default: false };
 
 export default function WarehousesPage() {
   const client = useQueryClient();
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<WarehouseRecord | null>(null);
   const [form, setForm] = useState<WarehouseForm>(emptyForm);
@@ -64,7 +66,7 @@ export default function WarehousesPage() {
     event.preventDefault();
     setFormError("");
     if (!form.name.trim()) {
-      setFormError("Warehouse name is required.");
+      setFormError(t("warehouses.error.nameRequired"));
       return;
     }
     saveMutation.mutate();
@@ -74,37 +76,35 @@ export default function WarehousesPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Inventory setup</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Warehouses</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage the physical locations where your company stores products.
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("warehouses.kicker")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("warehouses.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("warehouses.subtitle")}</p>
         </div>
         <button type="button" onClick={openCreate} className="btn-primary">
-          <Plus size={17} /> Add warehouse
+          <Plus size={17} /> {t("warehouses.add")}
         </button>
       </div>
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Active warehouses</p>
+          <p className="text-sm font-medium text-slate-500">{t("warehouses.activeCount")}</p>
           <p className="mt-3 text-2xl font-semibold text-slate-950">{query.isLoading ? "—" : warehouses.length}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Default location</p>
+          <p className="text-sm font-medium text-slate-500">{t("warehouses.defaultLocation")}</p>
           <p className="mt-3 truncate text-lg font-semibold text-slate-950">
-            {warehouses.find((item) => item.is_default)?.name ?? "Not set"}
+            {warehouses.find((item) => item.is_default)?.name ?? t("warehouses.notSet")}
           </p>
         </article>
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Warehouse status</p>
+          <p className="text-sm font-medium text-slate-500">{t("warehouses.statusTitle")}</p>
           <p className="mt-3 text-lg font-semibold text-emerald-600">
             {query.isLoading
               ? "—"
               : query.isError
-                ? "Unavailable"
+                ? t("warehouses.status.unavailable")
                 : warehouses.length
-                  ? "Operational"
-                  : "Setup required"}
+                  ? t("warehouses.status.operational")
+                  : t("warehouses.status.setupRequired")}
           </p>
         </article>
       </section>
@@ -119,7 +119,7 @@ export default function WarehousesPage() {
             onClick={() => void query.refetch()}
             className="font-semibold underline underline-offset-2"
           >
-            Retry warehouses
+            {t("warehouses.retry")}
           </button>
         </div>
       )}
@@ -129,22 +129,18 @@ export default function WarehousesPage() {
         </div>
       )}
       {query.isLoading ? (
-        <div className="card p-10 text-center text-sm text-slate-500">Loading warehouses…</div>
+        <div className="card p-10 text-center text-sm text-slate-500">{t("warehouses.loading")}</div>
       ) : query.isError ? (
-        <div className="card p-10 text-center text-sm text-slate-500">
-          Warehouse data is unavailable. Use Retry warehouses above.
-        </div>
+        <div className="card p-10 text-center text-sm text-slate-500">{t("warehouses.unavailableHint")}</div>
       ) : warehouses.length === 0 ? (
         <div className="card flex flex-col items-center p-12 text-center">
           <div className="rounded-2xl bg-brand-50 p-4 text-brand-600">
             <WarehouseIcon size={28} />
           </div>
-          <h2 className="mt-4 font-semibold text-slate-900">No warehouses yet</h2>
-          <p className="mt-1 max-w-sm text-sm text-slate-500">
-            Create your first warehouse to start tracking stock by location.
-          </p>
+          <h2 className="mt-4 font-semibold text-slate-900">{t("warehouses.emptyTitle")}</h2>
+          <p className="mt-1 max-w-sm text-sm text-slate-500">{t("warehouses.emptyHint")}</p>
           <button onClick={openCreate} className="btn-primary mt-5">
-            <Plus size={16} /> Create warehouse
+            <Plus size={16} /> {t("warehouses.create")}
           </button>
         </div>
       ) : (
@@ -159,7 +155,7 @@ export default function WarehousesPage() {
                   <button
                     type="button"
                     onClick={() => openEdit(item)}
-                    aria-label={`Edit ${item.name}`}
+                    aria-label={t("warehouses.editLabel", { name: item.name })}
                     className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                   >
                     <Edit3 size={16} />
@@ -167,11 +163,11 @@ export default function WarehousesPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (window.confirm(`Archive warehouse "${item.name}"? This keeps its historical records.`))
+                      if (window.confirm(t("warehouses.archiveConfirm", { name: item.name })))
                         archiveMutation.mutate(item.id);
                     }}
                     disabled={archiveMutation.isPending}
-                    aria-label={`Archive ${item.name}`}
+                    aria-label={t("warehouses.archiveLabel", { name: item.name })}
                     className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                   >
                     <Archive size={16} />
@@ -182,18 +178,18 @@ export default function WarehousesPage() {
                 <h2 className="font-semibold text-slate-900">{item.name}</h2>
                 {item.is_default && (
                   <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-700">
-                    Default
+                    {t("warehouses.default")}
                   </span>
                 )}
               </div>
               <p className="mt-2 flex min-h-10 items-start gap-2 text-sm leading-5 text-slate-500">
                 <MapPin size={15} className="mt-0.5 shrink-0" />
-                {item.address || "No address provided"}
+                {item.address || t("warehouses.noAddress")}
               </p>
               <div className="mt-5 border-t border-slate-100 pt-4">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
                   <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  Active
+                  {t("warehouses.active")}
                 </span>
               </div>
             </article>
@@ -216,13 +212,13 @@ export default function WarehousesPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 id="warehouse-title" className="text-lg font-semibold text-slate-950">
-                  {editing ? "Edit warehouse" : "Create warehouse"}
+                  {editing ? t("warehouses.editTitle") : t("warehouses.create")}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">Warehouse information is scoped to your company.</p>
+                <p className="mt-1 text-sm text-slate-500">{t("warehouses.dialogSubtitle")}</p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                aria-label="Close"
+                aria-label={t("common.close")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
               >
                 <X size={18} />
@@ -230,18 +226,19 @@ export default function WarehousesPage() {
             </div>
             <form onSubmit={submit} className="mt-5 space-y-4">
               <label className="block text-sm font-medium text-slate-700">
-                Warehouse name
+                {t("warehouses.field.name")}
                 <input
                   required
                   maxLength={150}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Main warehouse"
+                  placeholder={t("warehouses.field.namePlaceholder")}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
                 />
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                Address <span className="font-normal text-slate-400">(optional)</span>
+                {t("warehouses.field.address")}{" "}
+                <span className="font-normal text-slate-400">{t("common.optional")}</span>
                 <textarea
                   rows={3}
                   value={form.address}
@@ -256,7 +253,7 @@ export default function WarehousesPage() {
                   onChange={(e) => setForm({ ...form, is_default: e.target.checked })}
                   className="h-4 w-4 rounded border-slate-300 text-brand-600"
                 />
-                Set as default warehouse
+                {t("warehouses.field.isDefault")}
               </label>
               {formError && (
                 <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
@@ -265,10 +262,14 @@ export default function WarehousesPage() {
               )}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setIsOpen(false)} className="btn-secondary">
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button type="submit" disabled={saveMutation.isPending} className="btn-primary disabled:opacity-60">
-                  {saveMutation.isPending ? "Saving…" : editing ? "Save changes" : "Create warehouse"}
+                  {saveMutation.isPending
+                    ? t("common.saving")
+                    : editing
+                      ? t("warehouses.saveChanges")
+                      : t("warehouses.create")}
                 </button>
               </div>
             </form>

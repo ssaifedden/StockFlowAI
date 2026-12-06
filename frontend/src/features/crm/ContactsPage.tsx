@@ -5,6 +5,9 @@ import { Archive, Edit3, Mail, MapPin, Phone, Plus, Search, Truck, Users, X } fr
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { formatMoney, formatNumber } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
+import type { MessageKey, TranslateVars } from "../../lib/i18n";
 
 interface Contact {
   id: number;
@@ -46,9 +49,10 @@ const emptyForm: ContactForm = {
 };
 
 export default function ContactsPage({ kind }: { kind: ContactKind }) {
+  const { t } = useLanguage();
   const isCustomer = kind === "customers";
-  const title = isCustomer ? "Customers" : "Suppliers";
-  const singular = isCustomer ? "customer" : "supplier";
+  /** Text that differs between the customers and suppliers variants of this page. */
+  const tk = (suffix: string, vars?: TranslateVars) => t(`contacts.${kind}.${suffix}` as MessageKey, vars);
   const Icon = isCustomer ? Users : Truck;
   const client = useQueryClient();
   const [search, setSearch] = useState("");
@@ -139,15 +143,15 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
     event.preventDefault();
     setFormError("");
     if (!form.name.trim()) {
-      setFormError("Name is required.");
+      setFormError(t("contacts.error.nameRequired"));
       return;
     }
     if (isCustomer && (!Number.isFinite(Number(form.credit_limit)) || Number(form.credit_limit) < 0)) {
-      setFormError("Credit limit cannot be negative.");
+      setFormError(t("contacts.error.creditNegative"));
       return;
     }
     if (!isCustomer && (!Number.isInteger(Number(form.lead_time_days)) || Number(form.lead_time_days) < 0)) {
-      setFormError("Lead time must be a whole number of days (zero or more).");
+      setFormError(t("contacts.error.leadTimeInvalid"));
       return;
     }
     saveMutation.mutate();
@@ -157,61 +161,58 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Relationship management</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage your company&apos;s{" "}
-            {isCustomer ? "clients and their credit limits." : "vendors and their delivery lead times."}
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("contacts.eyebrow")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{tk("title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{tk("subtitle")}</p>
         </div>
         <button onClick={openCreate} className="btn-primary">
-          <Plus size={17} /> Add {singular}
+          <Plus size={17} /> {tk("add")}
         </button>
       </div>
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Active {title.toLowerCase()}</p>
-          <p className="mt-3 text-2xl font-semibold text-slate-950">{query.isLoading ? "—" : count}</p>
+          <p className="text-sm font-medium text-slate-500">{tk("activeLabel")}</p>
+          <p className="mt-3 text-2xl font-semibold text-slate-950">{query.isLoading ? "—" : formatNumber(count)}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Current page</p>
+          <p className="text-sm font-medium text-slate-500">{t("contacts.currentPage")}</p>
           <p className="mt-3 text-2xl font-semibold text-slate-950">
-            {query.isLoading ? "—" : `${page} / ${pageCount}`}
+            {query.isLoading ? "—" : t("contacts.pageOf", { page, pages: pageCount })}
           </p>
         </article>
         <article className="card p-5">
-          <p className="text-sm font-medium text-slate-500">Directory status</p>
-          <p className="mt-3 text-lg font-semibold text-emerald-600">Connected to CRM</p>
+          <p className="text-sm font-medium text-slate-500">{t("contacts.directoryStatus")}</p>
+          <p className="mt-3 text-lg font-semibold text-emerald-600">{t("contacts.connected")}</p>
         </article>
       </section>
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-semibold text-slate-900">{title} directory</h2>
-            <p className="mt-1 text-sm text-slate-500">Search by name, email or phone number.</p>
+            <h2 className="font-semibold text-slate-900">{tk("directory")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("contacts.searchHint")}</p>
           </div>
           <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 sm:w-80">
             <Search size={16} className="text-slate-400" />
             <input
-              aria-label={`Search ${title.toLowerCase()}`}
+              aria-label={tk("searchAria")}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search contacts…"
+              placeholder={t("contacts.searchPlaceholder")}
               className="w-full text-sm outline-none"
             />
           </label>
         </div>
         {query.isLoading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Loading {title.toLowerCase()}…</div>
+          <div className="p-10 text-center text-sm text-slate-500">{tk("loading")}</div>
         ) : query.isError ? (
           <div role="alert" className="p-8 text-center text-sm text-rose-700">
             {errorMessage(query.error)}
             <div>
               <button onClick={() => void query.refetch()} className="btn-secondary mt-3">
-                Try again
+                {t("contacts.tryAgain")}
               </button>
             </div>
           </div>
@@ -221,28 +222,28 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
               <Icon size={27} />
             </div>
             <h2 className="mt-4 font-semibold text-slate-900">
-              {search ? "No matching records" : `No ${title.toLowerCase()} yet`}
+              {search ? t("contacts.noMatchTitle") : tk("emptyTitle")}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {search ? "Try a different name, email or phone." : `Add your first ${singular} to build your directory.`}
-            </p>
+            <p className="mt-1 text-sm text-slate-500">{search ? t("contacts.noMatchHint") : tk("emptyHint")}</p>
             {!search && (
               <button onClick={openCreate} className="btn-primary mt-5">
-                <Plus size={16} /> Add {singular}
+                <Plus size={16} /> {tk("add")}
               </button>
             )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[760px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Name</th>
-                  <th className="px-5 py-3">Contact</th>
-                  <th className="px-5 py-3">ICE</th>
-                  <th className="px-5 py-3">{isCustomer ? "Credit limit" : "Lead time"}</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-5 py-3">{t("contacts.col.name")}</th>
+                  <th className="px-5 py-3">{t("contacts.col.contact")}</th>
+                  <th className="px-5 py-3">{t("contacts.col.ice")}</th>
+                  <th className="px-5 py-3">
+                    {isCustomer ? t("contacts.col.creditLimit") : t("contacts.col.leadTime")}
+                  </th>
+                  <th className="px-5 py-3">{t("contacts.col.status")}</th>
+                  <th className="px-5 py-3 text-end">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -252,7 +253,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                       <p className="font-semibold text-slate-800">{item.name}</p>
                       <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
                         <MapPin size={12} />
-                        {item.address || "No address"}
+                        {item.address || t("contacts.noAddress")}
                       </p>
                     </td>
                     <td className="px-5 py-4">
@@ -280,34 +281,30 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                     <td className="px-5 py-4 text-slate-500">{item.ice || "—"}</td>
                     <td className="px-5 py-4 font-medium text-slate-700">
                       {isCustomer
-                        ? `MAD ${Number(item.credit_limit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                        : `${item.lead_time_days ?? 0} days`}
+                        ? formatMoney(item.credit_limit)
+                        : t("contacts.leadDays", { count: formatNumber(item.lead_time_days ?? 0) })}
                     </td>
                     <td className="px-5 py-4">
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                        Active
+                        {t("contacts.active")}
                       </span>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1">
                         <button
                           onClick={() => openEdit(item)}
-                          aria-label={`Edit ${item.name}`}
+                          aria-label={t("contacts.editAria", { name: item.name })}
                           className="rounded-lg p-2 text-slate-500 hover:bg-brand-50 hover:text-brand-700"
                         >
                           <Edit3 size={16} />
                         </button>
                         <button
                           onClick={() => {
-                            if (
-                              window.confirm(
-                                `Archive ${singular} "${item.name}"? Historical documents will be preserved.`,
-                              )
-                            )
+                            if (window.confirm(tk("archiveConfirm", { name: item.name })))
                               archiveMutation.mutate(item.id);
                           }}
                           disabled={archiveMutation.isPending}
-                          aria-label={`Archive ${item.name}`}
+                          aria-label={t("contacts.archiveAria", { name: item.name })}
                           className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                         >
                           <Archive size={16} />
@@ -326,26 +323,22 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
           </p>
         )}
         <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3">
-          <p className="text-xs text-slate-400">
-            {count} active {title.toLowerCase()}
-          </p>
+          <p className="text-xs text-slate-400">{tk("count", { count: formatNumber(count) })}</p>
           <div className="flex items-center gap-2">
             <button
               disabled={page <= 1 || query.isFetching}
               onClick={() => setPage((current) => current - 1)}
               className="btn-secondary disabled:opacity-40"
             >
-              Previous
+              {t("common.previous")}
             </button>
-            <span className="text-xs text-slate-500">
-              {page} / {pageCount}
-            </span>
+            <span className="text-xs text-slate-500">{t("contacts.pageOf", { page, pages: pageCount })}</span>
             <button
               disabled={page >= pageCount || query.isFetching}
               onClick={() => setPage((current) => current + 1)}
               className="btn-secondary disabled:opacity-40"
             >
-              Next
+              {t("common.next")}
             </button>
           </div>
         </div>
@@ -366,13 +359,13 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
             <div className="flex items-start justify-between">
               <div>
                 <h2 id="contact-title" className="text-lg font-semibold text-slate-950">
-                  {editing ? `Edit ${singular}` : `Create ${singular}`}
+                  {editing ? tk("edit") : tk("create")}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">Contact information is scoped to your company.</p>
+                <p className="mt-1 text-sm text-slate-500">{t("contacts.modal.subtitle")}</p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                aria-label="Close"
+                aria-label={t("common.close")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
               >
                 <X size={18} />
@@ -380,7 +373,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
             </div>
             <form onSubmit={submit} className="mt-5 space-y-4">
               <label className="block text-sm font-medium text-slate-700">
-                Name
+                {t("contacts.field.name")}
                 <input
                   required
                   maxLength={150}
@@ -391,7 +384,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
               </label>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-700">
-                  Email
+                  {t("contacts.field.email")}
                   <input
                     type="email"
                     value={form.email}
@@ -400,7 +393,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Phone
+                  {t("contacts.field.phone")}
                   <input
                     maxLength={30}
                     value={form.phone}
@@ -410,7 +403,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                 </label>
               </div>
               <label className="block text-sm font-medium text-slate-700">
-                Address
+                {t("contacts.field.address")}
                 <textarea
                   rows={2}
                   value={form.address}
@@ -419,7 +412,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                 />
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                ICE <span className="font-normal text-slate-400">(optional)</span>
+                {t("contacts.field.ice")} <span className="font-normal text-slate-400">{t("common.optional")}</span>
                 <input
                   maxLength={15}
                   value={form.ice}
@@ -429,7 +422,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
               </label>
               {isCustomer ? (
                 <label className="block text-sm font-medium text-slate-700">
-                  Credit limit (MAD)
+                  {t("contacts.field.creditLimit")}
                   <input
                     type="number"
                     min="0"
@@ -441,7 +434,7 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
                 </label>
               ) : (
                 <label className="block text-sm font-medium text-slate-700">
-                  Delivery lead time (days)
+                  {t("contacts.field.leadTime")}
                   <input
                     type="number"
                     min="0"
@@ -459,10 +452,10 @@ export default function ContactsPage({ kind }: { kind: ContactKind }) {
               )}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setIsOpen(false)} className="btn-secondary">
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button type="submit" disabled={saveMutation.isPending} className="btn-primary disabled:opacity-60">
-                  {saveMutation.isPending ? "Saving…" : editing ? "Save changes" : `Create ${singular}`}
+                  {saveMutation.isPending ? t("common.saving") : editing ? t("contacts.saveChanges") : tk("create")}
                 </button>
               </div>
             </form>

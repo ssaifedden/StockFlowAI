@@ -1,4 +1,14 @@
 import type { Messages } from "./en";
+import { productsFr } from "./pages/products";
+import { inventoryFr } from "./pages/inventory";
+import { stockOperationsFr } from "./pages/stockOperations";
+import { warehousesFr } from "./pages/warehouses";
+import { contactsFr } from "./pages/contacts";
+import { salesFr } from "./pages/sales";
+import { purchasesFr } from "./pages/purchases";
+import { supplierReturnsFr } from "./pages/supplierReturns";
+import { documentsFr } from "./pages/documents";
+import { reportsFr } from "./pages/reports";
 
 export const fr: Messages = {
   "nav.overview": "Vue d’ensemble",
@@ -258,4 +268,15 @@ export const fr: Messages = {
   "error.404": "L’enregistrement demandé est introuvable.",
   "error.unavailable": "Un service StockFlowAI est temporairement indisponible. Réessayez dans un instant.",
   "error.http": "{message} (HTTP {status})",
+  // Page strings, one module per page (locales/pages)
+  ...productsFr,
+  ...inventoryFr,
+  ...stockOperationsFr,
+  ...warehousesFr,
+  ...contactsFr,
+  ...salesFr,
+  ...purchasesFr,
+  ...supplierReturnsFr,
+  ...documentsFr,
+  ...reportsFr,
 };

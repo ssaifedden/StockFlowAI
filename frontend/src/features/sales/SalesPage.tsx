@@ -6,6 +6,9 @@ import { Link } from "react-router-dom";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { formatDate, formatDateTime, formatMoney, formatNumber } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
+import type { MessageKey } from "../../lib/i18n";
 
 interface Customer {
   id: number;
@@ -54,6 +57,8 @@ function localDateStamp(date: Date) {
 }
 
 export default function SalesPage() {
+  const { t } = useLanguage();
+  const statusLabel = (status: string) => t(`sales.status.${status}` as MessageKey);
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -152,11 +157,11 @@ export default function SalesPage() {
     event.preventDefault();
     setFormError("");
     if (!customerId) {
-      setFormError("Select a customer.");
+      setFormError(t("sales.error.customer"));
       return;
     }
     if (!orderNumber.trim()) {
-      setFormError("Order number is required.");
+      setFormError(t("sales.error.orderNumber"));
       return;
     }
     if (
@@ -170,12 +175,12 @@ export default function SalesPage() {
           !Number.isFinite(Number(line.unit_price)),
       )
     ) {
-      setFormError("Each line needs a product, a positive quantity, and a non-negative unit price.");
+      setFormError(t("sales.error.lines"));
       return;
     }
     const subtotal = lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unit_price), 0);
     if (!Number.isFinite(Number(discount)) || Number(discount) < 0 || Number(discount) > subtotal) {
-      setFormError("Discount must be between zero and the order subtotal.");
+      setFormError(t("sales.error.discount"));
       return;
     }
     createMutation.mutate();
@@ -185,33 +190,31 @@ export default function SalesPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Order management</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Sales orders</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Create customer orders, reserve the workflow, and issue invoices.
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("sales.kicker")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("sales.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("sales.subtitle")}</p>
         </div>
         <button
           onClick={openCreate}
           disabled={!customers.length || !products.length}
           className="btn-primary disabled:opacity-50"
         >
-          <Plus size={17} /> New sales order
+          <Plus size={17} /> {t("sales.new")}
         </button>
       </div>
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Orders loaded</p>
+          <p className="text-sm text-slate-500">{t("sales.stat.loaded")}</p>
           <p className="mt-3 text-2xl font-semibold text-slate-950">{orders.length}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Draft orders</p>
+          <p className="text-sm text-slate-500">{t("sales.stat.draft")}</p>
           <p className="mt-3 text-2xl font-semibold text-slate-950">
             {orders.filter((o) => o.status === "DRAFT").length}
           </p>
         </article>
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Confirmed orders</p>
+          <p className="text-sm text-slate-500">{t("sales.stat.confirmed")}</p>
           <p className="mt-3 text-2xl font-semibold text-emerald-600">
             {orders.filter((o) => o.status === "CONFIRMED").length}
           </p>
@@ -224,19 +227,19 @@ export default function SalesPage() {
       )}
       {confirmMutation.isPending || cancelMutation.isPending || invoiceMutation.isPending ? (
         <p className="text-sm text-slate-500" aria-live="polite">
-          Updating order…
+          {t("sales.updating")}
         </p>
       ) : null}
       {invoiceMutation.isSuccess && (
         <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
-          Invoice created successfully. Open Invoices &amp; Payments to download its PDF.
+          {t("sales.invoiceCreated")}
         </p>
       )}
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-semibold text-slate-900">Sales orders</h2>
-            <p className="mt-1 text-sm text-slate-500">Company orders and their current lifecycle status.</p>
+            <h2 className="font-semibold text-slate-900">{t("sales.title")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("sales.listSubtitle")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
@@ -244,7 +247,7 @@ export default function SalesPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Order number or status"
+                placeholder={t("sales.searchPlaceholder")}
                 className="w-40 text-sm outline-none"
               />
             </label>
@@ -253,32 +256,34 @@ export default function SalesPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
-              <option value="all">All statuses</option>
+              <option value="all">{t("common.allStatuses")}</option>
               {["DRAFT", "CONFIRMATION_PENDING", "CONFIRMED", "CANCELLATION_PENDING", "CANCELLED"].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>
+                  {statusLabel(s)}
+                </option>
               ))}
             </select>
           </div>
         </div>
         {ordersQuery.isLoading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Loading sales orders…</div>
+          <div className="p-10 text-center text-sm text-slate-500">{t("sales.loading")}</div>
         ) : orders.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="font-medium text-slate-700">No sales orders found</p>
-            <p className="mt-1 text-sm text-slate-500">Create an order after adding customers and products.</p>
+            <p className="font-medium text-slate-700">{t("sales.empty")}</p>
+            <p className="mt-1 text-sm text-slate-500">{t("sales.emptyHint")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
+            <table className="w-full min-w-[850px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Order</th>
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-5 py-3">Date</th>
-                  <th className="px-5 py-3">Items</th>
-                  <th className="px-5 py-3">Total</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-5 py-3">{t("sales.col.order")}</th>
+                  <th className="px-5 py-3">{t("sales.col.customer")}</th>
+                  <th className="px-5 py-3">{t("sales.col.date")}</th>
+                  <th className="px-5 py-3">{t("sales.col.items")}</th>
+                  <th className="px-5 py-3">{t("sales.col.total")}</th>
+                  <th className="px-5 py-3">{t("sales.col.status")}</th>
+                  <th className="px-5 py-3 text-end">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -288,24 +293,25 @@ export default function SalesPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedOrder(order)}
-                        className="text-left text-brand-700 underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-brand-500 rounded"
+                        className="text-start text-brand-700 underline-offset-4 hover:underline focus:outline-none focus:ring-2 focus:ring-brand-500 rounded"
                       >
                         {order.order_number}
                       </button>
                     </td>
                     <td className="px-5 py-4 text-slate-600">
-                      {customerById.get(order.customer_id)?.name ?? `Customer #${order.customer_id}`}
+                      {customerById.get(order.customer_id)?.name ??
+                        t("sales.customerFallback", { id: order.customer_id })}
                     </td>
-                    <td className="px-5 py-4 text-slate-500">{new Date(order.created_at).toLocaleDateString()}</td>
+                    <td className="px-5 py-4 text-slate-500">
+                      {formatDate(new Date(order.created_at), { dateStyle: "short" })}
+                    </td>
                     <td className="px-5 py-4 text-slate-600">{order.items.length}</td>
-                    <td className="px-5 py-4 font-semibold">
-                      {Number(order.total).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
-                    </td>
+                    <td className="px-5 py-4 font-semibold">{formatMoney(order.total)}</td>
                     <td className="px-5 py-4">
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-semibold ${order.status === "CONFIRMED" ? "bg-emerald-50 text-emerald-700" : order.status === "CANCELLED" ? "bg-slate-100 text-slate-500" : "bg-amber-50 text-amber-700"}`}
                       >
-                        {order.status.replaceAll("_", " ")}
+                        {statusLabel(order.status)}
                       </span>
                     </td>
                     <td className="px-5 py-4">
@@ -313,8 +319,8 @@ export default function SalesPage() {
                         <button
                           type="button"
                           onClick={() => setSelectedOrder(order)}
-                          title="View order details"
-                          aria-label={`View ${order.order_number} details`}
+                          title={t("sales.viewDetails")}
+                          aria-label={t("sales.viewDetailsOf", { number: order.order_number })}
                           className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
                         >
                           <Eye size={17} />
@@ -322,16 +328,12 @@ export default function SalesPage() {
                         {order.status === "DRAFT" && (
                           <button
                             onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Confirm ${order.order_number}? This deducts stock from the default warehouse.`,
-                                )
-                              )
+                              if (window.confirm(t("sales.confirmPrompt", { number: order.order_number })))
                                 confirmMutation.mutate(order.id);
                             }}
                             disabled={confirmMutation.isPending}
                             className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50"
-                            title="Confirm order"
+                            title={t("sales.confirmOrder")}
                           >
                             <CheckCircle2 size={17} />
                           </button>
@@ -341,7 +343,7 @@ export default function SalesPage() {
                             onClick={() => invoiceMutation.mutate({ id: order.id })}
                             disabled={invoiceMutation.isPending}
                             className="rounded-lg p-2 text-brand-600 hover:bg-brand-50"
-                            title="Issue invoice"
+                            title={t("sales.issueInvoice")}
                           >
                             <FileText size={17} />
                           </button>
@@ -349,12 +351,13 @@ export default function SalesPage() {
                         {["DRAFT", "CONFIRMED"].includes(order.status) && (
                           <button
                             onClick={() => {
-                              if (window.confirm(`Cancel ${order.order_number}?`)) cancelMutation.mutate(order.id);
+                              if (window.confirm(t("sales.cancelPrompt", { number: order.order_number })))
+                                cancelMutation.mutate(order.id);
                             }}
                             disabled={cancelMutation.isPending}
                             className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                           >
-                            Cancel
+                            {t("sales.cancelOrder")}
                           </button>
                         )}
                       </div>
@@ -381,18 +384,20 @@ export default function SalesPage() {
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Sales order details</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  {t("sales.details.kicker")}
+                </p>
                 <h2 id="order-details-title" className="mt-1 text-xl font-semibold text-slate-950">
                   {selectedOrder.order_number}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Created {new Date(selectedOrder.created_at).toLocaleString()}
+                  {t("sales.details.created", { date: formatDateTime(selectedOrder.created_at) })}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                aria-label="Close order details"
+                aria-label={t("sales.details.close")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
               >
                 <X size={18} />
@@ -400,42 +405,42 @@ export default function SalesPage() {
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <article className="rounded-xl bg-slate-50 p-4">
-                <p className="text-xs text-slate-500">Customer</p>
+                <p className="text-xs text-slate-500">{t("sales.col.customer")}</p>
                 <p className="mt-1 font-semibold text-slate-900">
-                  {customerById.get(selectedOrder.customer_id)?.name ?? `Customer #${selectedOrder.customer_id}`}
+                  {customerById.get(selectedOrder.customer_id)?.name ??
+                    t("sales.customerFallback", { id: selectedOrder.customer_id })}
                 </p>
                 <p className="mt-1 break-all text-xs text-slate-500">
-                  {customerById.get(selectedOrder.customer_id)?.email || "No email available"}
+                  {customerById.get(selectedOrder.customer_id)?.email || t("sales.details.noEmail")}
                 </p>
               </article>
               <article className="rounded-xl bg-slate-50 p-4">
-                <p className="text-xs text-slate-500">Status</p>
-                <p className="mt-1 font-semibold text-slate-900">{selectedOrder.status.replaceAll("_", " ")}</p>
+                <p className="text-xs text-slate-500">{t("sales.col.status")}</p>
+                <p className="mt-1 font-semibold text-slate-900">{statusLabel(selectedOrder.status)}</p>
               </article>
               <article className="rounded-xl bg-slate-50 p-4">
-                <p className="text-xs text-slate-500">Order reference</p>
+                <p className="text-xs text-slate-500">{t("sales.details.reference")}</p>
                 <p className="mt-1 font-semibold text-slate-900">#{selectedOrder.id}</p>
               </article>
             </div>
             <div className="mt-4 flex flex-col gap-2 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 sm:flex-row sm:items-center sm:justify-between">
               <p>
-                <strong>Need a PDF?</strong> A sales order is not an invoice. Issue an invoice after the order is
-                confirmed, then download its PDF from Invoices &amp; Payments.
+                <strong>{t("sales.details.pdfTitle")}</strong> {t("sales.details.pdfText")}
               </p>
               <Link to="/payments" className="shrink-0 font-semibold text-blue-700 underline underline-offset-2">
-                Open invoices
+                {t("sales.details.openInvoices")}
               </Link>
             </div>
             <div className="mt-6">
-              <h3 className="font-semibold text-slate-900">Order items</h3>
+              <h3 className="font-semibold text-slate-900">{t("sales.items")}</h3>
               <div className="mt-3 overflow-x-auto rounded-xl border border-slate-100">
-                <table className="w-full min-w-[520px] text-left text-sm">
+                <table className="w-full min-w-[520px] text-start text-sm">
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                     <tr>
-                      <th className="px-4 py-3">Product</th>
-                      <th className="px-4 py-3 text-right">Quantity</th>
-                      <th className="px-4 py-3 text-right">Unit price</th>
-                      <th className="px-4 py-3 text-right">Subtotal</th>
+                      <th className="px-4 py-3">{t("sales.item.product")}</th>
+                      <th className="px-4 py-3 text-end">{t("sales.item.quantity")}</th>
+                      <th className="px-4 py-3 text-end">{t("sales.item.unitPrice")}</th>
+                      <th className="px-4 py-3 text-end">{t("sales.item.subtotal")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -445,19 +450,13 @@ export default function SalesPage() {
                         <tr key={item.id}>
                           <td className="px-4 py-3">
                             <p className="font-medium text-slate-800">
-                              {product?.name ?? `Product #${item.product_id}`}
+                              {product?.name ?? t("sales.productFallback", { id: item.product_id })}
                             </p>
-                            <p className="text-xs text-slate-400">{product?.sku ?? "Product reference"}</p>
+                            <p className="text-xs text-slate-400">{product?.sku ?? t("sales.item.productRef")}</p>
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {Number(item.quantity).toLocaleString()}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {Number(item.unit_price).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
-                          </td>
-                          <td className="px-4 py-3 text-right font-medium tabular-nums">
-                            {Number(item.subtotal).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
-                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums">{formatNumber(item.quantity)}</td>
+                          <td className="px-4 py-3 text-end tabular-nums">{formatMoney(item.unit_price)}</td>
+                          <td className="px-4 py-3 text-end font-medium tabular-nums">{formatMoney(item.subtotal)}</td>
                         </tr>
                       );
                     })}
@@ -465,35 +464,29 @@ export default function SalesPage() {
                 </table>
               </div>
             </div>
-            <div className="mt-5 ml-auto max-w-xs space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+            <div className="mt-5 ms-auto max-w-xs space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
               <div className="flex justify-between text-slate-600">
-                <span>Subtotal</span>
-                <span>
-                  {Number(selectedOrder.subtotal).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
-                </span>
+                <span>{t("sales.subtotal")}</span>
+                <span>{formatMoney(selectedOrder.subtotal)}</span>
               </div>
               <div className="flex justify-between text-slate-600">
-                <span>Discount</span>
-                <span>
-                  −{Number(selectedOrder.discount).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
-                </span>
+                <span>{t("sales.discount")}</span>
+                <span>−{formatMoney(selectedOrder.discount)}</span>
               </div>
               <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold text-slate-950">
-                <span>Total</span>
-                <span>
-                  {Number(selectedOrder.total).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
-                </span>
+                <span>{t("sales.total")}</span>
+                <span>{formatMoney(selectedOrder.total)}</span>
               </div>
             </div>
             {selectedOrder.notes && (
               <div className="mt-4 rounded-xl border border-slate-100 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Notes</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t("sales.notes")}</p>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{selectedOrder.notes}</p>
               </div>
             )}
             <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
               <button type="button" onClick={() => setSelectedOrder(null)} className="btn-secondary">
-                Close
+                {t("common.close")}
               </button>
               {selectedOrder.status === "CONFIRMED" && (
                 <button
@@ -505,18 +498,14 @@ export default function SalesPage() {
                   disabled={invoiceMutation.isPending}
                   className="btn-primary"
                 >
-                  <FileText size={16} /> Create invoice
+                  <FileText size={16} /> {t("sales.createInvoice")}
                 </button>
               )}
               {selectedOrder.status === "DRAFT" && (
                 <button
                   type="button"
                   onClick={() => {
-                    if (
-                      window.confirm(
-                        `Confirm ${selectedOrder.order_number}? This deducts stock from the default warehouse.`,
-                      )
-                    ) {
+                    if (window.confirm(t("sales.confirmPrompt", { number: selectedOrder.order_number }))) {
                       confirmMutation.mutate(selectedOrder.id);
                       setSelectedOrder(null);
                     }
@@ -524,7 +513,7 @@ export default function SalesPage() {
                   disabled={confirmMutation.isPending}
                   className="btn-primary"
                 >
-                  <CheckCircle2 size={16} /> Confirm order
+                  <CheckCircle2 size={16} /> {t("sales.confirmOrder")}
                 </button>
               )}
             </div>
@@ -547,15 +536,13 @@ export default function SalesPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 id="order-title" className="text-lg font-semibold text-slate-950">
-                  Create sales order
+                  {t("sales.form.title")}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  The backend validates customer/product ownership and calculates totals.
-                </p>
+                <p className="mt-1 text-sm text-slate-500">{t("sales.form.subtitle")}</p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                aria-label="Close"
+                aria-label={t("common.close")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
               >
                 <X size={18} />
@@ -564,14 +551,14 @@ export default function SalesPage() {
             <form onSubmit={submit} className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-700">
-                  Customer
+                  {t("sales.form.customer")}
                   <select
                     required
                     value={customerId}
                     onChange={(e) => setCustomerId(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5"
                   >
-                    <option value="">Select customer</option>
+                    <option value="">{t("sales.form.selectCustomer")}</option>
                     {customers
                       .filter((c) => c.is_active)
                       .map((c) => (
@@ -582,7 +569,7 @@ export default function SalesPage() {
                   </select>
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Order number
+                  {t("sales.form.orderNumber")}
                   <input
                     required
                     value={orderNumber}
@@ -593,13 +580,13 @@ export default function SalesPage() {
               </div>
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-slate-800">Order items</h3>
+                  <h3 className="text-sm font-semibold text-slate-800">{t("sales.items")}</h3>
                   <button
                     type="button"
                     onClick={() => setLines((current) => [...current, { ...blankLine }])}
                     className="text-xs font-semibold text-brand-600"
                   >
-                    + Add line
+                    {t("sales.form.addLine")}
                   </button>
                 </div>
                 {lines.map((line, index) => (
@@ -609,7 +596,7 @@ export default function SalesPage() {
                   >
                     <select
                       required
-                      aria-label="Product"
+                      aria-label={t("sales.item.product")}
                       value={line.product_id}
                       onChange={(e) =>
                         setLines((current) =>
@@ -626,7 +613,7 @@ export default function SalesPage() {
                       }
                       className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-sm"
                     >
-                      <option value="">Select product</option>
+                      <option value="">{t("sales.form.selectProduct")}</option>
                       {products.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} · {p.sku}
@@ -634,7 +621,7 @@ export default function SalesPage() {
                       ))}
                     </select>
                     <input
-                      aria-label="Quantity"
+                      aria-label={t("sales.item.quantity")}
                       type="number"
                       min="0.001"
                       step="0.001"
@@ -645,10 +632,10 @@ export default function SalesPage() {
                         )
                       }
                       className="rounded-lg border border-slate-200 px-2 py-2 text-sm"
-                      placeholder="Qty"
+                      placeholder={t("sales.form.qty")}
                     />
                     <input
-                      aria-label="Unit price"
+                      aria-label={t("sales.item.unitPrice")}
                       type="number"
                       min="0"
                       step="0.01"
@@ -659,13 +646,13 @@ export default function SalesPage() {
                         )
                       }
                       className="rounded-lg border border-slate-200 px-2 py-2 text-sm"
-                      placeholder="Unit price"
+                      placeholder={t("sales.item.unitPrice")}
                     />
                     <button
                       type="button"
                       disabled={lines.length === 1}
                       onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
-                      aria-label="Remove line"
+                      aria-label={t("sales.form.removeLine")}
                       className="rounded-lg px-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
                     >
                       <X size={16} />
@@ -675,7 +662,7 @@ export default function SalesPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-700">
-                  Discount (MAD)
+                  {t("sales.form.discountMad")}
                   <input
                     type="number"
                     min="0"
@@ -686,7 +673,7 @@ export default function SalesPage() {
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Notes
+                  {t("sales.notes")}
                   <textarea
                     rows={1}
                     value={notes}
@@ -702,10 +689,10 @@ export default function SalesPage() {
               )}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setIsOpen(false)} className="btn-secondary">
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button type="submit" disabled={createMutation.isPending} className="btn-primary disabled:opacity-60">
-                  {createMutation.isPending ? "Creating…" : "Create draft order"}
+                  {createMutation.isPending ? t("sales.form.creating") : t("sales.form.submit")}
                 </button>
               </div>
             </form>

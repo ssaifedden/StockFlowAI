@@ -36,6 +36,7 @@ src/
     format.ts             money, number, local-date and date-time formatting
     i18n.tsx              t(key, vars), language switcher (EN / FR / AR with RTL)
   locales/                en.ts (source), fr.ts, ar.ts — typed, same keys
+    pages/                one module per page (<page>En/Fr/Ar objects, keys prefixed by the page), spread into en/fr/ar
   test/setup.ts           Vitest setup
 ```
 

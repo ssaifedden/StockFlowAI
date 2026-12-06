@@ -1,4 +1,14 @@
 import type { Messages } from "./en";
+import { productsAr } from "./pages/products";
+import { inventoryAr } from "./pages/inventory";
+import { stockOperationsAr } from "./pages/stockOperations";
+import { warehousesAr } from "./pages/warehouses";
+import { contactsAr } from "./pages/contacts";
+import { salesAr } from "./pages/sales";
+import { purchasesAr } from "./pages/purchases";
+import { supplierReturnsAr } from "./pages/supplierReturns";
+import { documentsAr } from "./pages/documents";
+import { reportsAr } from "./pages/reports";
 
 export const ar: Messages = {
   "nav.overview": "نظرة عامة",
@@ -254,4 +264,15 @@ export const ar: Messages = {
   "error.404": "السجل المطلوب غير موجود.",
   "error.unavailable": "إحدى خدمات StockFlowAI غير متاحة مؤقتًا. أعد المحاولة بعد لحظات.",
   "error.http": "{message} (HTTP {status})",
+  // Page strings, one module per page (locales/pages)
+  ...productsAr,
+  ...inventoryAr,
+  ...stockOperationsAr,
+  ...warehousesAr,
+  ...contactsAr,
+  ...salesAr,
+  ...purchasesAr,
+  ...supplierReturnsAr,
+  ...documentsAr,
+  ...reportsAr,
 };

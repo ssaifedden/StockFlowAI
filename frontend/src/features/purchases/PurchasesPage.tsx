@@ -5,6 +5,9 @@ import { CheckCircle2, PackageCheck, Plus, Search, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
+import { formatMoney, formatNumber } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
+import type { MessageKey } from "../../lib/i18n";
 
 interface Supplier {
   id: number;
@@ -122,7 +125,13 @@ function localDateStamp(date: Date) {
 }
 
 export default function PurchasesPage() {
+  const { t } = useLanguage();
   const client = useQueryClient();
+  const labelFor = (prefix: string, value: string) => {
+    const key = `${prefix}.${value}`;
+    const label = t(key as MessageKey);
+    return label === key ? value.replaceAll("_", " ") : label;
+  };
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [isOpen, setIsOpen] = useState(false);
@@ -332,15 +341,15 @@ export default function PurchasesPage() {
     event.preventDefault();
     setFormError("");
     if (!supplierId) {
-      setFormError("Select an active supplier.");
+      setFormError(t("purchases.error.supplier"));
       return;
     }
     if (!orderNumber.trim()) {
-      setFormError("Order number is required.");
+      setFormError(t("purchases.error.orderNumber"));
       return;
     }
     if (expectedDate && expectedDate < orderDate) {
-      setFormError("Expected delivery cannot be before the order date.");
+      setFormError(t("purchases.error.expectedDate"));
       return;
     }
     if (
@@ -354,12 +363,12 @@ export default function PurchasesPage() {
           Number(line.unit_cost) < 0,
       )
     ) {
-      setFormError("Each line needs a product, positive quantity and non-negative unit cost.");
+      setFormError(t("purchases.error.lines"));
       return;
     }
     const subtotal = lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unit_cost), 0);
     if (!Number.isFinite(Number(discount)) || Number(discount) < 0 || Number(discount) > subtotal) {
-      setFormError("Discount must be between zero and the order subtotal.");
+      setFormError(t("purchases.error.discount"));
       return;
     }
     createMutation.mutate();
@@ -368,7 +377,7 @@ export default function PurchasesPage() {
     event.preventDefault();
     setReceiveError("");
     if (!warehouseId) {
-      setReceiveError("Select a warehouse.");
+      setReceiveError(t("purchases.error.warehouse"));
       return;
     }
     const invalid = receivingOrder?.items.some((line) => {
@@ -376,11 +385,11 @@ export default function PurchasesPage() {
       return !Number.isFinite(qty) || qty < 0 || qty > Number(line.quantity) - Number(line.received_quantity);
     });
     if (invalid) {
-      setReceiveError("Receipt quantities must be non-negative and cannot exceed the outstanding quantity.");
+      setReceiveError(t("purchases.error.receiveQuantities"));
       return;
     }
     if (!receivingOrder?.items.some((line) => Number(receiveQuantities[line.id] ?? 0) > 0)) {
-      setReceiveError("Enter at least one quantity to receive.");
+      setReceiveError(t("purchases.error.receiveNone"));
       return;
     }
     receiveMutation.mutate();
@@ -390,38 +399,32 @@ export default function PurchasesPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-slate-500">Procurement management</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Purchase orders</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Create supplier orders, manage approvals, and receive goods into inventory.
-          </p>
+          <p className="text-sm font-medium text-slate-500">{t("purchases.eyebrow")}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{t("purchases.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("purchases.subtitle")}</p>
         </div>
         <button
           onClick={openCreate}
           disabled={suppliersQuery.isLoading || productsQuery.isLoading || !suppliers.length || !products.length}
-          title={
-            !suppliers.length || !products.length
-              ? "An active supplier and product are required"
-              : "Create a purchase order"
-          }
+          title={!suppliers.length || !products.length ? t("purchases.newOrderDisabled") : t("purchases.newOrderHint")}
           className="btn-primary disabled:opacity-50"
         >
-          <Plus size={17} /> New purchase order
+          <Plus size={17} /> {t("purchases.newOrder")}
         </button>
       </div>
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Orders loaded</p>
+          <p className="text-sm text-slate-500">{t("purchases.kpi.loaded")}</p>
           <p className="mt-3 text-2xl font-semibold text-slate-950">{orders.length}</p>
         </article>
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Awaiting approval</p>
+          <p className="text-sm text-slate-500">{t("purchases.kpi.awaitingApproval")}</p>
           <p className="mt-3 text-2xl font-semibold text-amber-600">
             {orders.filter((o) => o.status === "SUBMITTED").length}
           </p>
         </article>
         <article className="card p-5">
-          <p className="text-sm text-slate-500">Partially received</p>
+          <p className="text-sm text-slate-500">{t("purchases.kpi.partiallyReceived")}</p>
           <p className="mt-3 text-2xl font-semibold text-brand-600">
             {orders.filter((o) => o.status === "PARTIALLY_RECEIVED").length}
           </p>
@@ -455,38 +458,38 @@ export default function PurchasesPage() {
           </p>
           <div className="flex flex-wrap gap-3 text-xs font-semibold">
             <button type="button" onClick={() => void ordersQuery.refetch()} className="underline underline-offset-2">
-              Retry orders
+              {t("purchases.retryOrders")}
             </button>
             <button
               type="button"
               onClick={() => void suppliersQuery.refetch()}
               className="underline underline-offset-2"
             >
-              Retry suppliers
+              {t("purchases.retrySuppliers")}
             </button>
             <button type="button" onClick={() => void productsQuery.refetch()} className="underline underline-offset-2">
-              Retry products
+              {t("purchases.retryProducts")}
             </button>
             <button
               type="button"
               onClick={() => void warehousesQuery.refetch()}
               className="underline underline-offset-2"
             >
-              Retry warehouses
+              {t("purchases.retryWarehouses")}
             </button>
           </div>
         </div>
       )}
       {(suppliersQuery.isLoading || productsQuery.isLoading || warehousesQuery.isLoading) && (
         <p role="status" className="text-xs text-slate-500">
-          Loading suppliers, products and warehouse options…
+          {t("purchases.loadingOptions")}
         </p>
       )}
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-semibold text-slate-900">Purchase order register</h2>
-            <p className="mt-1 text-sm text-slate-500">Track order status, supplier and received quantities.</p>
+            <h2 className="font-semibold text-slate-900">{t("purchases.register.title")}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t("purchases.register.subtitle")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
@@ -494,7 +497,7 @@ export default function PurchasesPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Supplier or order number"
+                placeholder={t("purchases.searchPlaceholder")}
                 className="w-40 text-sm outline-none"
               />
             </label>
@@ -503,32 +506,34 @@ export default function PurchasesPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
-              <option value="all">All statuses</option>
+              <option value="all">{t("common.allStatuses")}</option>
               {["DRAFT", "SUBMITTED", "APPROVED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>
+                  {labelFor("purchases.status", s)}
+                </option>
               ))}
             </select>
           </div>
         </div>
         {ordersQuery.isLoading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Loading purchase orders…</div>
+          <div className="p-10 text-center text-sm text-slate-500">{t("purchases.loadingOrders")}</div>
         ) : orders.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="font-medium text-slate-700">No purchase orders found</p>
-            <p className="mt-1 text-sm text-slate-500">Create a purchase order to start procurement.</p>
+            <p className="font-medium text-slate-700">{t("purchases.empty.title")}</p>
+            <p className="mt-1 text-sm text-slate-500">{t("purchases.empty.subtitle")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Order</th>
-                  <th className="px-5 py-3">Supplier</th>
-                  <th className="px-5 py-3">Order date</th>
-                  <th className="px-5 py-3">Expected</th>
-                  <th className="px-5 py-3">HT / TVA / TTC</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-5 py-3">{t("purchases.col.order")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.supplier")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.orderDate")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.expected")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.amounts")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.status")}</th>
+                  <th className="px-5 py-3 text-end">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -545,30 +550,32 @@ export default function PurchasesPage() {
                     <tr key={order.id}>
                       <td className="px-5 py-4 font-semibold text-slate-800">
                         {order.order_number}
-                        <p className="mt-1 text-xs font-normal text-slate-400">{order.items.length} lines</p>
+                        <p className="mt-1 text-xs font-normal text-slate-400">
+                          {t("purchases.lineCount", { count: order.items.length })}
+                        </p>
                       </td>
                       <td className="px-5 py-4 text-slate-600">
-                        {supplierById.get(order.supplier_id)?.name ?? `Supplier #${order.supplier_id}`}
+                        {supplierById.get(order.supplier_id)?.name ??
+                          t("purchases.supplierFallback", { id: order.supplier_id })}
                       </td>
                       <td className="px-5 py-4 text-slate-500">{order.order_date}</td>
                       <td className="px-5 py-4 text-slate-500">{order.expected_delivery_date ?? "—"}</td>
                       <td className="px-5 py-4">
                         <p className="font-medium text-slate-700">
-                          HT {Number(order.subtotal).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
+                          {t("purchases.amount.ht", { amount: formatMoney(order.subtotal, order.currency) })}
                         </p>
                         <p className="mt-1 text-xs text-slate-500">
-                          TVA{" "}
-                          {Number(order.tax_total).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
+                          {t("purchases.amount.vat", { amount: formatMoney(order.tax_total, order.currency) })}
                         </p>
                         <p className="mt-1 font-semibold text-slate-900">
-                          TTC {Number(order.total).toLocaleString(undefined, { style: "currency", currency: "MAD" })}
+                          {t("purchases.amount.ttc", { amount: formatMoney(order.total, order.currency) })}
                         </p>
                       </td>
                       <td className="px-5 py-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-semibold ${order.status === "RECEIVED" ? "bg-emerald-50 text-emerald-700" : order.status === "CANCELLED" ? "bg-slate-100 text-slate-500" : "bg-amber-50 text-amber-700"}`}
                         >
-                          {order.status.replaceAll("_", " ")}
+                          {labelFor("purchases.status", order.status)}
                         </span>
                       </td>
                       <td className="px-5 py-4">
@@ -579,7 +586,7 @@ export default function PurchasesPage() {
                               disabled={submitMutation.isPending}
                               className="rounded-lg px-2 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50"
                             >
-                              Submit
+                              {t("purchases.action.submit")}
                             </button>
                           )}
                           {order.status === "SUBMITTED" && (
@@ -587,7 +594,8 @@ export default function PurchasesPage() {
                               onClick={() => approveMutation.mutate(order.id)}
                               disabled={approveMutation.isPending}
                               className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50"
-                              title="Approve"
+                              title={t("purchases.action.approve")}
+                              aria-label={t("purchases.action.approve")}
                             >
                               <CheckCircle2 size={17} />
                             </button>
@@ -597,8 +605,8 @@ export default function PurchasesPage() {
                               onClick={() => openReceive(order)}
                               title={
                                 warehouses.length
-                                  ? "Receive goods"
-                                  : "Create an active warehouse before receiving goods"
+                                  ? t("purchases.action.receive")
+                                  : t("purchases.action.receiveDisabled")
                               }
                               disabled={!warehouses.length || warehousesQuery.isLoading}
                               className="rounded-lg p-2 text-brand-600 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
@@ -609,12 +617,13 @@ export default function PurchasesPage() {
                           {["DRAFT", "SUBMITTED", "APPROVED"].includes(order.status) && (
                             <button
                               onClick={() => {
-                                if (window.confirm(`Cancel ${order.order_number}?`)) cancelMutation.mutate(order.id);
+                                if (window.confirm(t("purchases.confirmCancel", { number: order.order_number })))
+                                  cancelMutation.mutate(order.id);
                               }}
                               disabled={cancelMutation.isPending}
                               className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                             >
-                              Cancel
+                              {t("common.cancel")}
                             </button>
                           )}
                         </div>
@@ -628,38 +637,35 @@ export default function PurchasesPage() {
       </section>
       <section className="card overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="font-semibold text-slate-900">Supplier invoice drafts</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Invoices imported from verified documents after human review. Drafts do not post payments or stock.
-          </p>
+          <h2 className="font-semibold text-slate-900">{t("purchases.drafts.title")}</h2>
+          <p className="mt-1 text-xs text-slate-500">{t("purchases.drafts.subtitle")}</p>
         </div>
         {invoiceDraftsQuery.isLoading ? (
-          <p className="p-5 text-sm text-slate-500">Loading supplier invoice drafts…</p>
+          <p className="p-5 text-sm text-slate-500">{t("purchases.drafts.loading")}</p>
         ) : invoiceDraftsQuery.isError ? (
           <div className="p-5 text-sm text-rose-700">
-            <p>Could not load supplier invoice drafts.</p>
+            <p>{t("purchases.drafts.loadError")}</p>
             <button
               type="button"
               onClick={() => void invoiceDraftsQuery.refetch()}
               className="mt-2 font-semibold underline"
             >
-              Retry
+              {t("common.retry")}
             </button>
           </div>
         ) : !invoiceDraftsQuery.data?.length ? (
-          <p className="p-5 text-sm text-slate-500">
-            No supplier invoice drafts yet. Review a supplier invoice in Document Center to create one.
-          </p>
+          <p className="p-5 text-sm text-slate-500">{t("purchases.drafts.empty")}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-sm">
+            <table className="w-full min-w-[700px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Invoice</th>
-                  <th className="px-5 py-3">Supplier</th>
-                  <th className="px-5 py-3">Invoice date</th>
-                  <th className="px-5 py-3">Total</th>
-                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">{t("purchases.drafts.col.invoice")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.supplier")}</th>
+                  <th className="px-5 py-3">{t("purchases.drafts.col.invoiceDate")}</th>
+                  <th className="px-5 py-3">{t("purchases.drafts.col.total")}</th>
+                  <th className="px-5 py-3">{t("purchases.col.status")}</th>
+                  <th className="px-5 py-3" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -667,26 +673,27 @@ export default function PurchasesPage() {
                   <tr key={draft.id} className={selectedInvoiceId === draft.id ? "bg-brand-50/40" : ""}>
                     <td className="px-5 py-3 font-medium text-slate-800">{draft.invoice_number}</td>
                     <td className="px-5 py-3 text-slate-600">
-                      {supplierById.get(draft.supplier_id)?.name ?? `Supplier #${draft.supplier_id}`}
+                      {supplierById.get(draft.supplier_id)?.name ??
+                        t("purchases.supplierFallback", { id: draft.supplier_id })}
                     </td>
                     <td className="px-5 py-3 text-slate-600">{draft.invoice_date}</td>
-                    <td className="px-5 py-3 font-medium text-slate-800">
-                      {draft.total} {draft.currency}
-                    </td>
+                    <td className="px-5 py-3 font-medium text-slate-800">{formatMoney(draft.total, draft.currency)}</td>
                     <td className="px-5 py-3">
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ${draft.status === "REVIEWED" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
                       >
-                        {draft.status}
+                        {labelFor("purchases.invoiceStatus", draft.status)}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3 text-end">
                       <button
                         type="button"
                         onClick={() => setSelectedInvoiceId(selectedInvoiceId === draft.id ? null : draft.id)}
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                       >
-                        {selectedInvoiceId === draft.id ? "Close review" : "Review invoice"}
+                        {selectedInvoiceId === draft.id
+                          ? t("purchases.drafts.closeReview")
+                          : t("purchases.drafts.review")}
                       </button>
                     </td>
                   </tr>
@@ -700,35 +707,38 @@ export default function PurchasesPage() {
         <section className="card space-y-5 p-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Three-way match review</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">
+                {t("purchases.match.eyebrow")}
+              </p>
               <h2 className="mt-1 text-lg font-semibold text-slate-950">{selectedInvoice.invoice_number}</h2>
               <p className="mt-1 text-sm text-slate-500">
-                Supplier #{selectedInvoice.supplier_id} · {selectedInvoice.total} {selectedInvoice.currency} · PO{" "}
-                {selectedInvoice.purchase_order ?? "not linked"}
+                {t("purchases.match.summary", {
+                  supplier: selectedInvoice.supplier_id,
+                  total: formatMoney(selectedInvoice.total, selectedInvoice.currency),
+                  po: selectedInvoice.purchase_order ?? t("purchases.match.notLinked"),
+                })}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setSelectedInvoiceId(null)}
               className="self-start rounded-lg p-2 text-slate-400 hover:bg-slate-100"
-              aria-label="Close invoice review"
+              aria-label={t("purchases.match.closeReview")}
             >
               <X size={18} />
             </button>
           </div>
           {!selectedInvoice.purchase_order && selectedInvoice.status === "DRAFT" && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-              <p className="text-sm font-semibold text-amber-900">Link purchase order</p>
-              <p className="mt-1 text-xs text-amber-800">
-                Choose an approved order for this invoice's supplier to enable three-way matching.
-              </p>
+              <p className="text-sm font-semibold text-amber-900">{t("purchases.match.linkTitle")}</p>
+              <p className="mt-1 text-xs text-amber-800">{t("purchases.match.linkHint")}</p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <select
                   value={invoiceOrderId}
                   onChange={(e) => setInvoiceOrderId(e.target.value)}
                   className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm"
                 >
-                  <option value="">Select matching purchase order</option>
+                  <option value="">{t("purchases.match.selectOrder")}</option>
                   {(eligibleOrdersQuery.data ?? [])
                     .filter(
                       (o) =>
@@ -737,7 +747,7 @@ export default function PurchasesPage() {
                     )
                     .map((o) => (
                       <option key={o.id} value={o.id}>
-                        {o.order_number} · {o.status} · {o.total} {o.currency}
+                        {o.order_number} · {labelFor("purchases.status", o.status)} · {formatMoney(o.total, o.currency)}
                       </option>
                     ))}
                 </select>
@@ -747,7 +757,7 @@ export default function PurchasesPage() {
                   onClick={() => linkInvoiceOrderMutation.mutate()}
                   className="btn-primary disabled:opacity-40"
                 >
-                  {linkInvoiceOrderMutation.isPending ? "Linking…" : "Link order"}
+                  {linkInvoiceOrderMutation.isPending ? t("purchases.match.linking") : t("purchases.match.linkOrder")}
                 </button>
               </div>
               {linkInvoiceOrderMutation.error && (
@@ -756,41 +766,49 @@ export default function PurchasesPage() {
                 </p>
               )}
               {eligibleOrdersQuery.isError && (
-                <p className="mt-2 text-xs text-rose-700">Could not load purchase orders.</p>
+                <p className="mt-2 text-xs text-rose-700">{t("purchases.match.ordersLoadError")}</p>
               )}
             </div>
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             <article className="rounded-xl bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Invoice lines</p>
+              <p className="text-xs text-slate-500">{t("purchases.match.invoiceLines")}</p>
               <p className="mt-1 text-xl font-semibold text-slate-900">{invoiceLinesQuery.data?.length ?? 0}</p>
             </article>
             <article className="rounded-xl bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Matching status</p>
+              <p className="text-xs text-slate-500">{t("purchases.match.matchingStatus")}</p>
               <p
                 className={`mt-1 text-lg font-semibold ${invoiceMatchQuery.data?.status === "MATCHED" ? "text-emerald-700" : "text-amber-700"}`}
               >
-                {invoiceMatchQuery.data?.status ?? (invoiceMatchQuery.isLoading ? "Checking…" : "Not checked")}
+                {invoiceMatchQuery.data
+                  ? labelFor("purchases.matchStatus", invoiceMatchQuery.data.status)
+                  : invoiceMatchQuery.isLoading
+                    ? t("purchases.match.checking")
+                    : t("purchases.match.notChecked")}
               </p>
             </article>
             <article className="rounded-xl bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">Header total check</p>
+              <p className="text-xs text-slate-500">{t("purchases.match.headerCheck")}</p>
               <p
                 className={`mt-1 text-lg font-semibold ${invoiceMatchQuery.data?.header_total_match ? "text-emerald-700" : "text-slate-700"}`}
               >
-                {invoiceMatchQuery.data ? (invoiceMatchQuery.data.header_total_match ? "Matched" : "Variance") : "—"}
+                {invoiceMatchQuery.data
+                  ? invoiceMatchQuery.data.header_total_match
+                    ? t("purchases.match.matched")
+                    : t("purchases.match.variance")
+                  : "—"}
               </p>
             </article>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[680px] text-start text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Line</th>
-                  <th className="px-3 py-2">Qty</th>
-                  <th className="px-3 py-2">Unit price</th>
-                  <th className="px-3 py-2">VAT</th>
-                  <th className="px-3 py-2">Line total</th>
+                  <th className="px-3 py-2">{t("purchases.match.col.line")}</th>
+                  <th className="px-3 py-2">{t("purchases.match.col.qty")}</th>
+                  <th className="px-3 py-2">{t("purchases.match.col.unitPrice")}</th>
+                  <th className="px-3 py-2">{t("purchases.match.col.vat")}</th>
+                  <th className="px-3 py-2">{t("purchases.match.col.lineTotal")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -799,10 +817,13 @@ export default function PurchasesPage() {
                     <td className="px-3 py-3">
                       <p className="font-medium text-slate-800">{line.description}</p>
                       <p className="text-xs text-slate-400">
-                        #{line.line_number} · PO line {line.purchase_order_item_id ?? "unlinked"}
+                        {t("purchases.match.lineRef", {
+                          number: line.line_number,
+                          poLine: line.purchase_order_item_id ?? t("purchases.match.unlinked"),
+                        })}
                       </p>
                     </td>
-                    <td className="px-3 py-3">{line.quantity}</td>
+                    <td className="px-3 py-3">{formatNumber(line.quantity)}</td>
                     <td className="px-3 py-3">{line.unit_price}</td>
                     <td className="px-3 py-3">
                       {line.tax_rate}% · {line.tax_amount}
@@ -812,9 +833,11 @@ export default function PurchasesPage() {
                 ))}
               </tbody>
             </table>
-            {invoiceLinesQuery.isLoading && <p className="p-4 text-sm text-slate-500">Loading invoice lines…</p>}
+            {invoiceLinesQuery.isLoading && (
+              <p className="p-4 text-sm text-slate-500">{t("purchases.match.loadingLines")}</p>
+            )}
             {!invoiceLinesQuery.isLoading && !invoiceLinesQuery.data?.length && (
-              <p className="p-4 text-sm text-slate-500">No invoice lines added yet.</p>
+              <p className="p-4 text-sm text-slate-500">{t("purchases.match.noLines")}</p>
             )}
           </div>
           {selectedInvoice.status === "DRAFT" && (
@@ -829,19 +852,17 @@ export default function PurchasesPage() {
                   Number(invoiceLineForm.tax_rate) < 0 ||
                   Number(invoiceLineForm.tax_rate) > 100
                 ) {
-                  setInvoiceLineError(
-                    "Enter a description, positive quantity, non-negative price and VAT rate between 0 and 100.",
-                  );
+                  setInvoiceLineError(t("purchases.match.lineError"));
                   return;
                 }
                 addInvoiceLineMutation.mutate();
               }}
               className="rounded-xl border border-slate-200 p-4"
             >
-              <h3 className="mb-3 text-sm font-semibold text-slate-900">Add invoice line</h3>
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">{t("purchases.match.addLineTitle")}</h3>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="text-xs font-medium text-slate-600">
-                  Line number
+                  {t("purchases.match.lineNumber")}
                   <input
                     required
                     type="number"
@@ -852,7 +873,7 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  Description
+                  {t("purchases.match.description")}
                   <input
                     required
                     value={invoiceLineForm.description}
@@ -861,13 +882,13 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  Product (optional)
+                  {t("purchases.match.productOptional")}
                   <select
                     value={invoiceLineForm.product_id}
                     onChange={(e) => setInvoiceLineForm((f) => ({ ...f, product_id: e.target.value }))}
                     className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
                   >
-                    <option value="">Not selected</option>
+                    <option value="">{t("purchases.match.notSelected")}</option>
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -876,18 +897,18 @@ export default function PurchasesPage() {
                   </select>
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  PO line ID
+                  {t("purchases.match.poLineId")}
                   <input
                     type="number"
                     min="1"
                     value={invoiceLineForm.purchase_order_item_id}
                     onChange={(e) => setInvoiceLineForm((f) => ({ ...f, purchase_order_item_id: e.target.value }))}
-                    placeholder="Optional"
+                    placeholder={t("purchases.match.optional")}
                     className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-sm"
                   />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  Quantity
+                  {t("purchases.match.quantity")}
                   <input
                     required
                     type="number"
@@ -899,7 +920,7 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  Unit price
+                  {t("purchases.match.unitPrice")}
                   <input
                     required
                     type="number"
@@ -911,7 +932,7 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  VAT rate (%)
+                  {t("purchases.match.vatRate")}
                   <input
                     required
                     type="number"
@@ -925,7 +946,7 @@ export default function PurchasesPage() {
                 </label>
                 <div className="flex items-end">
                   <button type="submit" disabled={addInvoiceLineMutation.isPending} className="btn-primary w-full">
-                    {addInvoiceLineMutation.isPending ? "Adding…" : "Add line"}
+                    {addInvoiceLineMutation.isPending ? t("purchases.match.adding") : t("purchases.match.addLine")}
                   </button>
                 </div>
               </div>
@@ -944,13 +965,13 @@ export default function PurchasesPage() {
           {invoiceMatchQuery.data && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900">Matching details</h3>
+                <h3 className="text-sm font-semibold text-slate-900">{t("purchases.match.details")}</h3>
                 <button
                   type="button"
                   onClick={() => void invoiceMatchQuery.refetch()}
                   className="text-xs font-semibold text-brand-700 underline"
                 >
-                  Refresh match
+                  {t("purchases.match.refresh")}
                 </button>
               </div>
               {invoiceMatchQuery.data.lines.map((line) => (
@@ -960,30 +981,38 @@ export default function PurchasesPage() {
                 >
                   <div>
                     <p className="text-sm font-medium text-slate-800">
-                      Invoice line #{line.invoice_line_id} · PO line {line.purchase_order_item_id ?? "—"}
+                      {t("purchases.match.detailLine", {
+                        line: line.invoice_line_id,
+                        poLine: line.purchase_order_item_id ?? "—",
+                      })}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {line.reason ??
-                        `Ordered ${line.ordered_quantity} · Received ${line.received_quantity} · Invoiced ${line.invoiced_quantity}`}
+                        t("purchases.match.quantities", {
+                          ordered: formatNumber(line.ordered_quantity),
+                          received: formatNumber(line.received_quantity),
+                          invoiced: formatNumber(line.invoiced_quantity),
+                        })}
                     </p>
                     <p className="text-xs text-slate-500">
-                      Price {line.price_match ? "✓" : "✕"} · VAT {line.tax_match ? "✓" : "✕"} · Quantity{" "}
-                      {line.quantity_match ? "✓" : "✕"}
+                      {t("purchases.match.checks", {
+                        price: line.price_match ? "✓" : "✕",
+                        vat: line.tax_match ? "✓" : "✕",
+                        quantity: line.quantity_match ? "✓" : "✕",
+                      })}
                     </p>
                   </div>
                   <span
                     className={`rounded-full px-2.5 py-1 text-xs font-semibold ${line.status === "MATCHED" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}
                   >
-                    {line.status}
+                    {labelFor("purchases.matchStatus", line.status)}
                   </span>
                 </div>
               ))}
             </div>
           )}
           <div className="flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
-            <p className="text-xs text-slate-500">
-              Review changes invoice status only; no stock, payment or ledger posting is performed.
-            </p>
+            <p className="text-xs text-slate-500">{t("purchases.match.footer")}</p>
             <button
               type="button"
               onClick={() => approveInvoiceMutation.mutate(selectedInvoice.id)}
@@ -994,7 +1023,7 @@ export default function PurchasesPage() {
               }
               className="btn-primary disabled:opacity-40"
             >
-              {approveInvoiceMutation.isPending ? "Reviewing…" : "Approve matched invoice"}
+              {approveInvoiceMutation.isPending ? t("purchases.match.reviewing") : t("purchases.match.approve")}
             </button>
           </div>
           {approveInvoiceMutation.error && (
@@ -1020,15 +1049,13 @@ export default function PurchasesPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 id="purchase-title" className="text-lg font-semibold text-slate-950">
-                  Create purchase order
+                  {t("purchases.create.title")}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  The backend validates suppliers/products and calculates totals.
-                </p>
+                <p className="mt-1 text-sm text-slate-500">{t("purchases.create.subtitle")}</p>
               </div>
               <button
                 onClick={() => setIsOpen(false)}
-                aria-label="Close"
+                aria-label={t("common.close")}
                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
               >
                 <X size={18} />
@@ -1037,14 +1064,14 @@ export default function PurchasesPage() {
             <form onSubmit={submit} className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-700">
-                  Supplier
+                  {t("purchases.create.supplier")}
                   <select
                     required
                     value={supplierId}
                     onChange={(e) => setSupplierId(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5"
                   >
-                    <option value="">Select supplier</option>
+                    <option value="">{t("purchases.create.selectSupplier")}</option>
                     {suppliers
                       .filter((s) => s.is_active)
                       .map((s) => (
@@ -1055,7 +1082,7 @@ export default function PurchasesPage() {
                   </select>
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Order number
+                  {t("purchases.create.orderNumber")}
                   <input
                     required
                     value={orderNumber}
@@ -1064,7 +1091,7 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Order date
+                  {t("purchases.create.orderDate")}
                   <input
                     required
                     type="date"
@@ -1074,7 +1101,7 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Expected delivery
+                  {t("purchases.create.expectedDelivery")}
                   <input
                     type="date"
                     min={orderDate}
@@ -1086,13 +1113,13 @@ export default function PurchasesPage() {
               </div>
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-slate-800">Purchase items</h3>
+                  <h3 className="text-sm font-semibold text-slate-800">{t("purchases.create.items")}</h3>
                   <button
                     type="button"
                     onClick={() => setLines((current) => [...current, { ...blankLine }])}
                     className="text-xs font-semibold text-brand-600"
                   >
-                    + Add line
+                    {t("purchases.create.addLine")}
                   </button>
                 </div>
                 {lines.map((line, index) => (
@@ -1102,7 +1129,7 @@ export default function PurchasesPage() {
                   >
                     <select
                       required
-                      aria-label="Product"
+                      aria-label={t("purchases.create.product")}
                       value={line.product_id}
                       onChange={(e) =>
                         setLines((current) =>
@@ -1121,7 +1148,7 @@ export default function PurchasesPage() {
                       }
                       className="min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-sm"
                     >
-                      <option value="">Select product</option>
+                      <option value="">{t("purchases.create.selectProduct")}</option>
                       {products.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} · {p.sku}
@@ -1129,7 +1156,7 @@ export default function PurchasesPage() {
                       ))}
                     </select>
                     <input
-                      aria-label="Quantity"
+                      aria-label={t("purchases.create.quantity")}
                       type="number"
                       min="0.001"
                       step="0.001"
@@ -1142,7 +1169,7 @@ export default function PurchasesPage() {
                       className="rounded-lg border border-slate-200 px-2 py-2 text-sm"
                     />
                     <input
-                      aria-label="Unit cost"
+                      aria-label={t("purchases.create.unitCost")}
                       type="number"
                       min="0"
                       step="0.01"
@@ -1158,7 +1185,7 @@ export default function PurchasesPage() {
                       type="button"
                       disabled={lines.length === 1}
                       onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
-                      aria-label="Remove line"
+                      aria-label={t("purchases.create.removeLine")}
                       className="rounded-lg px-2 text-slate-400 hover:bg-rose-50 disabled:opacity-30"
                     >
                       <X size={16} />
@@ -1168,7 +1195,7 @@ export default function PurchasesPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-700">
-                  Discount (MAD)
+                  {t("purchases.create.discount")}
                   <input
                     type="number"
                     min="0"
@@ -1179,7 +1206,7 @@ export default function PurchasesPage() {
                   />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
-                  Notes
+                  {t("purchases.create.notes")}
                   <textarea
                     rows={1}
                     value={notes}
@@ -1195,10 +1222,10 @@ export default function PurchasesPage() {
               )}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setIsOpen(false)} className="btn-secondary">
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button type="submit" disabled={createMutation.isPending} className="btn-primary">
-                  {createMutation.isPending ? "Creating…" : "Create draft order"}
+                  {createMutation.isPending ? t("purchases.create.creating") : t("purchases.create.submit")}
                 </button>
               </div>
             </form>
@@ -1216,15 +1243,15 @@ export default function PurchasesPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 id="receive-title" className="text-lg font-semibold text-slate-950">
-                  Receive goods
+                  {t("purchases.receive.title")}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  {receivingOrder.order_number} · receipt adds stock to the selected warehouse.
+                  {t("purchases.receive.subtitle", { number: receivingOrder.order_number })}
                 </p>
               </div>
               <button
                 onClick={() => setReceivingOrder(null)}
-                aria-label="Close"
+                aria-label={t("common.close")}
                 className="rounded-lg p-2 text-slate-400"
               >
                 <X size={18} />
@@ -1232,14 +1259,14 @@ export default function PurchasesPage() {
             </div>
             <form onSubmit={submitReceipt} className="mt-5 space-y-4">
               <label className="block text-sm font-medium text-slate-700">
-                Destination warehouse
+                {t("purchases.receive.warehouse")}
                 <select
                   required
                   value={warehouseId}
                   onChange={(e) => setWarehouseId(e.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5"
                 >
-                  <option value="">Select warehouse</option>
+                  <option value="">{t("purchases.receive.selectWarehouse")}</option>
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}
@@ -1258,11 +1285,14 @@ export default function PurchasesPage() {
                       <div>
                         <p className="text-sm font-medium text-slate-800">{line.product_name}</p>
                         <p className="mt-1 text-xs text-slate-500">
-                          Remaining: {remaining} · Received: {line.received_quantity}
+                          {t("purchases.receive.lineInfo", {
+                            remaining: formatNumber(remaining),
+                            received: formatNumber(line.received_quantity),
+                          })}
                         </p>
                       </div>
                       <input
-                        aria-label={`Receive quantity for ${line.product_name}`}
+                        aria-label={t("purchases.receive.quantityFor", { product: line.product_name })}
                         type="number"
                         min="0"
                         max={remaining}
@@ -1282,14 +1312,14 @@ export default function PurchasesPage() {
               )}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => setReceivingOrder(null)} className="btn-secondary">
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={receiveMutation.isPending || !warehouses.length}
                   className="btn-primary"
                 >
-                  {receiveMutation.isPending ? "Posting receipt…" : "Post goods receipt"}
+                  {receiveMutation.isPending ? t("purchases.receive.posting") : t("purchases.receive.submit")}
                 </button>
               </div>
             </form>
