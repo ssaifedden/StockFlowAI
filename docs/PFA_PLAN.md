@@ -97,7 +97,7 @@ receipts with real lead times). Read-only towards other services; it never chang
    history and confidence band.
 6. Tests on known synthetic series; the 90-day demo data makes the demo realistic.
 
-### Phase 4 — Document intelligence end to end *(medium)*
+### Phase 4 — Document intelligence end to end *(medium)* — ✅ done 2026-12-06
 1. Turn on the local Tesseract provider by default (runs in the container; no document leaves the machine).
 2. One flow in the UI: upload a supplier invoice → OCR suggestions → review fields → supplier invoice draft →
    match with the purchase order and receipt → approve. Differences (price, quantity) highlighted.

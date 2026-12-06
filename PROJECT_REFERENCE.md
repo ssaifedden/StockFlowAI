@@ -12,7 +12,7 @@
 | Audit trail | ✅ Audit Service (2026-12-05) — every service publishes `audit.<service>.api_mutation` events |
 | API documentation | ✅ OpenAPI per service, aggregated Swagger UI at `http://localhost:8080/api/docs/` |
 | Frontend | React 19 + TypeScript + Vite + React Query + Tailwind + Recharts; all domain pages + audit trail; permission-aware menu; every page in EN/FR/AR (RTL); shared confirm dialog, status badges, empty states; Prettier + Vitest in CI |
-| Document intelligence | Document Service with mock / Tesseract OCR (FR/EN/AR), human review, supplier-invoice drafts |
+| Document intelligence | ✅ Local Tesseract OCR by default (FR/EN/AR): ICE, number, date, order reference, HT/TVA/TTC and invoice lines, human review, one-click supplier-invoice draft linked to its order, three-way match. Measured: 100 % of fields on digital PDFs, 93 % on simulated scans |
 | AI | ✅ AI Service (2026-12-06): demand forecast (3 models, backtested), measured supplier lead times, reorder points, draft purchase orders approved by a person; AI insights page. Assistant not planned (section 8) |
 | Observability (metrics, tracing, central logs) | ❌ Not started |
 | CI | GitHub Actions: Django tests, frontend build, full microservices Compose validation |
@@ -260,7 +260,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → ✅ phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -298,7 +298,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 
 **Not built, by decision (`docs/PFA_PLAN.md`):** a chat assistant, anomaly detection, churn. `docs/AI_ROADMAP.md` and `docs/AI_ARCHITECTURE.md` are the earlier design notes (they proposed FastAPI; the service was built with Django like the other nine, so it reuses authentication, eventing and OpenAPI).
 
-Document OCR (Tesseract) is the second AI feature; its end-to-end flow is phase 4.
+Document OCR (Tesseract) is the second AI feature: invoice fields and lines are suggested with evidence and confidence, a person reviews them, and the draft supplier invoice is matched to the order and receipts. Method and measured accuracy: `services/document-service/README.md`.
 
 ## 9. Production deployment reference
 
@@ -430,6 +430,16 @@ python manage.py makemigrations --check --dry-run
 
 Newest first. Each entry: what changed, why, how it was verified.
 
+### 2026-12-06 — Phase 4: invoice OCR end to end
+- **Extraction (`documents/extraction_providers.py`):** besides supplier ICE, number, date and total, Tesseract now reads the purchase-order reference, total HT, VAT, currency and every invoice line (`line_items`: SKU, description, quantity, unit price, line total). Amounts in `1 234,50`, `1.234,50` and `1234.50` are normalised; common OCR spacing errors (`BC- 2026`, `1450. 00`, `Totai`) are repaired first. Scans and photos are converted to greyscale, upscaled and de-speckled. The buyer's own ICE (read from Auth) is excluded, so the supplier's ICE is chosen even when both are printed. Values remain suggestions that a person reviews.
+- **Measured accuracy:** new command `python manage.py evaluate_invoice_ocr --count 30 --scan` generates invoices with known answers (3 fonts, 3 number formats, buyer ICE before or after the supplier's). Result on 30 invoices: digital PDF 100 % of fields exact; simulated office scan 93 % (invoice lines 70 %, order reference 87 %). Table in `services/document-service/README.md`.
+- **Tesseract is the default in Compose** (`DOCUMENT_EXTRACTION_PROVIDER`, `.env.example`); `mock` stays the code default outside Compose.
+- **Purchases:** `POST /purchases/supplier-invoice-drafts/from-document/` accepts the reviewed `order_reference` and `lines`. It links the draft to the purchase order of the same company and supplier (approved or later), creates the invoice lines, maps each SKU to the order line (VAT rate taken from it) and returns `lines_created` and `lines_matched_to_order`. Three-way match then works with no manual typing.
+- **Frontend:** the document review panel shows order reference, HT and VAT, a confidence pill on every field and an editable table of invoice lines (accept, correct, reject; totals recomputed; checks "lines = HT" and "HT + VAT = TTC"). Creating the draft sends the order reference and lines and reports how many lines were matched. The purchases match view shows quantity, price and VAT per line with the signed difference highlighted.
+- **Demo seed:** supplier invoices use French number format, about a quarter bill the first line 3 % above the order price, and every uploaded invoice is sent to OCR.
+
+**Verified** — document-service 27 tests, purchases-service 18 tests; frontend `tsc`, 47 tests, Prettier, build. After a full reseed with Tesseract: 20 supplier invoices processed, all 20 with every field found. Through the gateway, two invoices were reviewed and turned into drafts: each was linked to its purchase order with all lines matched (2/2 and 6/6); the first matched exactly, the second was flagged VARIANCE on the line billed at 1,493.50 instead of 1,450.00.
+
 ### 2026-12-06 — Phase 3: AI Service (explainable replenishment)
 - **New `services/ai-service`** (Django, own database `stockflow_ai`, gateway `/api/ai/`, worker `ai-event-consumer`). Event-fed projections: customer demand from sales stock movements, purchase lines still on order with last supplier and cost, approval→receipt samples (measured lead times). Catalog, Inventory and CRM are read with the caller's token. Method, formulas and endpoints: `services/ai-service/README.md`; summary in section 8.
 - `GET /api/ai/replenishment/` (per product: stock, demand, days of stock, lead time and its source, safety stock, reorder point, suggested quantity and value, supplier, model, WAPE, reasons) and `GET /api/ai/forecast/<id>/` (history, forecast with 80 % band, every model's score). Permission `VIEW_STOCK`.
@@ -437,8 +447,7 @@ Newest first. Each entry: what changed, why, how it was verified.
 - **Reporting:** `GET /api/reports/internal/facts/` (service secret) so a service that starts late can replay the history; `backfill_ai_from_reporting` uses it through the shared Inbox (idempotent). It runs before the AI consumer starts.
 - **Frontend:** page `/ai` "AI insights" (KPIs, filters, table with risk badges and lead-time source, forecast panel with chart and model scores, plain-language explanation). Users with `MANAGE_PURCHASES` edit quantities and create **draft** purchase orders, one per supplier (`BC-IA-…`), through the Purchases API. Stock-risk card on the dashboard. Strings in `locales/pages/ai.ts` (EN/FR/AR).
 - **Gateway:** every `/internal/` prefix now returns 404 (`auth`, `documents`, `reports`, `ai` were added; before, only `/api/auth/internal/introspect/` was blocked for Auth, and Documents' internal snapshot was reachable, though protected by the service secret).
-- **CI:** the AI service is built, checked and tested with the others; the gateway check had a literal `
-` that skipped `/api/audit/events/`, fixed; new checks for `/api/ai/replenishment/` and the hidden internal routes.
+- **CI:** the AI service is built, checked and tested with the others; the gateway check had a literal `\n` that skipped `/api/audit/events/`, fixed; new checks for `/api/ai/replenishment/` and the hidden internal routes.
 - **Demo seed:** the last EuroTech orders are skipped so the AI page has something to flag; AI projections are re-dated with the other services.
 - Compose v5 asks for extra rights to build with bake; images were built with `docker build -f services/<svc>/Dockerfile -t infra-<svc> .` and started with `up --no-build`.
 
@@ -458,8 +467,7 @@ Newest first. Each entry: what changed, why, how it was verified.
 - Page strings live in one module per page, `frontend/src/locales/pages/<page>.ts` (`<page>En` plus `Record<keyof …, string>` for fr and ar, keys prefixed by the page), spread into `en.ts`, `fr.ts` and `ar.ts`. TypeScript still fails the build if a language misses a key. 667 new keys.
 - Statuses, movement types, document types and extraction fields shown to users are translated; values sent to the API are unchanged (status filters now carry an explicit `value`).
 - Money, quantities and dates on these pages go through `lib/format.ts`, so they follow the language. Physical Tailwind classes replaced by logical ones (`ms-`, `text-start`, `border-s`…) for RTL.
-- Small fixes found on the way: a literal `
-` shown in the product VAT field, a missing header cell in the supplier invoice drafts table, a table loop variable named `t` that hid the translate function, an unlabelled counted-quantity input in the stock count dialog.
+- Small fixes found on the way: a literal `\n` shown in the product VAT field, a missing header cell in the supplier invoice drafts table, a table loop variable named `t` that hid the translate function, an unlabelled counted-quantity input in the stock count dialog.
 - `frontend/.gitattributes` keeps LF line endings on Windows checkouts, so Prettier and git agree.
 - Left as data, not translated: match reasons returned by the Purchases API, product/customer data, codes such as SKU, ICE, PDF.
 

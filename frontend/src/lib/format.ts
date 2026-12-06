@@ -34,3 +34,23 @@ export function formatDateTime(value: string | null | undefined): string {
 export function formatDate(value: Date, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat(currentIntlLocale(), options).format(value);
 }
+
+/** `actual - expected` with an explicit sign ("+3.00", "-1"), or null when either side is not a number. */
+export function formatSignedDifference(
+  actual: string | number | null | undefined,
+  expected: string | number | null | undefined,
+  minimumFractionDigits = 2,
+  maximumFractionDigits = minimumFractionDigits,
+): string | null {
+  const a = Number(actual);
+  const b = Number(expected);
+  if (actual === null || actual === undefined || expected === null || expected === undefined) return null;
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const factor = 10 ** maximumFractionDigits;
+  const difference = Math.round((a - b) * factor) / factor;
+  return difference.toLocaleString(currentIntlLocale(), {
+    signDisplay: "exceptZero",
+    minimumFractionDigits,
+    maximumFractionDigits,
+  });
+}

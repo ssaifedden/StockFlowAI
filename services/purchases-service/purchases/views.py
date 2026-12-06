@@ -1,6 +1,6 @@
 from django.db import transaction, IntegrityError
 from django.db.models import Sum
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 import hashlib
 import json
 from django.utils import timezone
@@ -635,8 +635,32 @@ class SupplierReturnCancelAPIView(RolePermissionRequiredMixin, APIView):
         )
 
 
+class ReviewedInvoiceLineSerializer(serializers.Serializer):
+    """An invoice line read by OCR and checked by a person."""
+
+    sku = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    description = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=3, min_value=Decimal("0.001"))
+    unit_price = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0"))
+    tax_rate = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100"), required=False
+    )
+
+
+MATCHABLE_ORDER_STATUSES = (
+    PurchaseOrder.Status.APPROVED,
+    PurchaseOrder.Status.PARTIALLY_RECEIVED,
+    PurchaseOrder.Status.RECEIVED,
+)
+
+
 class SupplierInvoiceDraftCreateAPIView(APIView):
-    """Create a company-scoped draft from human-reviewed document fields only."""
+    """Create a company-scoped draft from human-reviewed document fields only.
+
+    Optional ``order_reference`` (e.g. "BC-2026-0021") links the supplier's approved
+    order, and optional ``lines`` (SKU, quantity, unit price) become invoice lines
+    matched to that order by SKU, ready for the three-way match. Nothing is posted.
+    """
     permission_classes = [HasRolePermission]
     required_permission = "MANAGE_PURCHASES"
 
@@ -654,8 +678,12 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
         return Response(SupplierInvoiceDraftSerializer(drafts, many=True).data)
 
     def post(self, request):
+        payload = {key: request.data[key] for key in request.data}
+        order_reference = str(payload.pop("order_reference", "") or "").strip()
+        lines_input = ReviewedInvoiceLineSerializer(data=payload.pop("lines", None) or [], many=True)
+        lines_input.is_valid(raise_exception=True)
         serializer = SupplierInvoiceDraftSerializer(
-            data=request.data,
+            data=payload,
             context={
                 "company_id": request.user.company_id,
                 "token": (request.auth or {}).get("token") if isinstance(request.auth, dict) else None,
@@ -665,18 +693,58 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
         data = dict(serializer.validated_data)
         data["company_id"] = request.user.company_id
         data["created_by"] = request.user.id
+        if data.get("purchase_order") is None and order_reference:
+            data["purchase_order"] = PurchaseOrder.objects.filter(
+                company_id=request.user.company_id,
+                supplier_id=data["supplier_id"],
+                order_number__iexact=order_reference,
+                status__in=MATCHABLE_ORDER_STATUSES,
+            ).first()
         try:
             with transaction.atomic():
                 draft = SupplierInvoiceDraft.objects.create(**data)
+                matched = self._create_lines(draft, lines_input.validated_data)
         except IntegrityError:
             return Response(
                 {"detail": "A draft for this supplier invoice number already exists."},
                 status=status.HTTP_409_CONFLICT,
             )
-        return Response(
-            SupplierInvoiceDraftSerializer(draft).data,
-            status=status.HTTP_201_CREATED,
-        )
+        body = SupplierInvoiceDraftSerializer(draft).data
+        body["lines_created"] = len(lines_input.validated_data)
+        body["lines_matched_to_order"] = matched
+        return Response(body, status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _create_lines(draft, lines):
+        """Invoice lines; SKU → order line when the draft is linked. Returns how many lines were matched."""
+        items_by_sku = {}
+        if draft.purchase_order_id:
+            for item in draft.purchase_order.items.all():
+                items_by_sku.setdefault((item.sku or "").upper(), []).append(item)
+        matched = 0
+        for number, line in enumerate(lines, start=1):
+            candidates = items_by_sku.get((line.get("sku") or "").upper(), [])
+            item = candidates[0] if len(candidates) == 1 else None
+            matched += item is not None
+            rate = line.get("tax_rate")
+            if rate is None:
+                rate = item.tax_rate if item is not None else Decimal("0.00")
+            base = (line["quantity"] * line["unit_price"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            tax = (base * rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            description = line.get("description") or line.get("sku") or (item.product_name if item else "")
+            SupplierInvoiceDraftLine.objects.create(
+                draft=draft,
+                line_number=number,
+                description=(description or f"Line {number}")[:500],
+                product_id=item.product_id if item is not None else None,
+                purchase_order_item_id=item.pk if item is not None else None,
+                quantity=line["quantity"],
+                unit_price=line["unit_price"],
+                tax_rate=rate,
+                tax_amount=tax,
+                line_total=base + tax,
+            )
+        return matched
 
 
 

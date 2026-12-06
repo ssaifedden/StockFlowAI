@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, Download, FileText, Play, RefreshCw, UploadCloud, X } from "lucide-react";
+import { Archive, ArrowRight, Check, Download, FileText, Play, RefreshCw, UploadCloud, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { formatDateTime, formatNumber } from "../../lib/format";
 import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
+import InvoiceLinesReview, { ConfidencePill } from "./InvoiceLinesReview";
+import { buildDraftLines, currentFieldValue, findField, reviewedText } from "./invoiceReview";
+import type { ExtractedField, InvoiceLineItem, ReviewDecision } from "./invoiceReview";
 
 type DocumentType =
   | "SUPPLIER_INVOICE"
@@ -53,7 +57,34 @@ const knownStatuses = [
   "ACCEPTED",
   "CORRECTED",
 ];
-const knownFieldKeys = ["supplier_ice", "invoice_number", "invoice_date", "total_amount", "currency"];
+const knownFieldKeys = [
+  "supplier_ice",
+  "invoice_number",
+  "invoice_date",
+  "order_reference",
+  "total_ht",
+  "total_tax",
+  "total_amount",
+  "currency",
+  "line_items",
+];
+
+interface DraftFromDocumentResponse {
+  id: number;
+  purchase_order: number | null;
+  lines_created?: number;
+  lines_matched_to_order?: number;
+}
+
+interface DraftResult {
+  lines: number;
+  matched: number;
+  /** Order label for the success box, or null when the draft is not linked to an order. */
+  order: string | null;
+}
+
+const displayValue = (value: unknown) =>
+  value === null || value === undefined ? "—" : typeof value === "string" ? value : JSON.stringify(value);
 
 interface SupplierRecord {
   id: number;
@@ -71,15 +102,7 @@ interface ExtractionRecord {
   error_message: string;
   raw_text: string;
   language: string;
-  fields: Array<{
-    id: string;
-    field_key: string;
-    value: unknown;
-    confidence: string | null;
-    evidence: string;
-    review_status: string;
-    reviewed_value: unknown;
-  }>;
+  fields: ExtractedField[];
 }
 
 export default function DocumentsPage() {
@@ -103,6 +126,8 @@ export default function DocumentsPage() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
   const [corrections, setCorrections] = useState<Record<string, string>>({});
   const [selectedSupplierId, setSelectedSupplierId] = useState<number | null>(null);
+  const [lineEdits, setLineEdits] = useState<Record<string, InvoiceLineItem[]>>({});
+  const [draftResult, setDraftResult] = useState<DraftResult | null>(null);
   const processMutation = useMutation({
     mutationFn: (id: string) => erpApi.documents.process<{ extraction_id: string }>(id),
     onSuccess: () => {
@@ -132,6 +157,10 @@ export default function DocumentsPage() {
   useEffect(() => {
     setSelectedSupplierId(null);
   }, [selectedDocumentId, supplierIce]);
+  useEffect(() => {
+    setLineEdits({});
+    setDraftResult(null);
+  }, [selectedDocumentId]);
   const supplierMatchQuery = useQuery({
     queryKey: queryKeys.crm.suppliers({ search: supplierIce, source: "document-review" }),
     queryFn: () => erpApi.crm.suppliers.list<SupplierRecord[]>({ search: supplierIce }),
@@ -152,18 +181,29 @@ export default function DocumentsPage() {
       const normalizedDate = dateMatch
         ? `${dateMatch[3]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[1].padStart(2, "0")}`
         : invoiceDate;
-      return erpApi.purchases.supplierInvoiceDrafts.createFromDocument<unknown, Record<string, unknown>>({
-        source_document_id: selectedDocumentId,
-        supplier_id: selectedSupplierId,
-        invoice_number: String(reviewed.invoice_number ?? ""),
-        invoice_date: normalizedDate,
-        total: String(reviewed.total_amount ?? ""),
-        currency: String(reviewed.currency ?? "MAD"),
-        notes: t("documents.msg.draftNotes"),
-      });
+      const orderReference = reviewedText(extractionQuery.data.fields, "order_reference");
+      const lines = buildDraftLines(extractionQuery.data.fields);
+      return erpApi.purchases.supplierInvoiceDrafts
+        .createFromDocument<DraftFromDocumentResponse, Record<string, unknown>>({
+          source_document_id: selectedDocumentId,
+          supplier_id: selectedSupplierId,
+          invoice_number: String(reviewed.invoice_number ?? ""),
+          invoice_date: normalizedDate,
+          total: String(reviewed.total_amount ?? ""),
+          currency: String(reviewed.currency ?? "MAD"),
+          notes: t("documents.msg.draftNotes"),
+          ...(orderReference ? { order_reference: orderReference } : {}),
+          ...(lines.length > 0 ? { lines } : {}),
+        })
+        .then((draft) => ({ draft, orderReference, linesSent: lines.length }));
     },
-    onSuccess: () => {
+    onSuccess: ({ draft, orderReference, linesSent }) => {
       setMessage(t("documents.msg.draftCreated"));
+      setDraftResult({
+        lines: draft.lines_created ?? linesSent,
+        matched: draft.lines_matched_to_order ?? 0,
+        order: draft.purchase_order === null ? null : (orderReference ?? `#${draft.purchase_order}`),
+      });
       void queryClient.invalidateQueries({ queryKey: queryKeys.purchases.all });
     },
     onError: (error) => {
@@ -173,22 +213,19 @@ export default function DocumentsPage() {
   });
 
   const reviewMutation = useMutation({
-    mutationFn: ({
-      fieldId,
-      decision,
-      value,
-    }: {
-      fieldId: string;
-      decision: "ACCEPTED" | "CORRECTED" | "REJECTED";
-      value?: string;
-    }) => {
+    mutationFn: ({ fieldId, decision, value }: { fieldId: string; decision: ReviewDecision; value?: unknown }) => {
       if (!selectedDocumentId || !extractionQuery.data) throw new Error(t("documents.msg.noExtractionSelected"));
       return erpApi.documents.reviewField(selectedDocumentId, extractionQuery.data.id, fieldId, {
         review_status: decision,
         ...(decision === "CORRECTED" ? { reviewed_value: value } : {}),
       });
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      setLineEdits((current) => {
+        const next = { ...current };
+        delete next[variables.fieldId];
+        return next;
+      });
       if (selectedDocumentId) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.documents.extraction(selectedDocumentId) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.documents.all });
@@ -527,78 +564,107 @@ export default function DocumentsPage() {
                   <p className="mt-4 text-sm text-slate-500">{t("documents.review.noFields")}</p>
                 ) : (
                   <div className="mt-4 divide-y divide-slate-100">
-                    {extractionQuery.data.fields.map((field) => (
-                      <div key={field.id} className="py-4">
-                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold capitalize text-slate-800">
-                              {fieldLabel(field.field_key)}
-                            </p>
-                            <p className="mt-1 break-words text-sm text-slate-600">
-                              {typeof field.value === "string" ? field.value : JSON.stringify(field.value)}
-                            </p>
-                            {field.evidence && (
-                              <p className="mt-1 text-xs text-slate-400">
-                                {t("documents.review.evidence", { evidence: field.evidence })}
+                    {extractionQuery.data.fields.map((field) =>
+                      field.field_key === "line_items" ? (
+                        <InvoiceLinesReview
+                          key={field.id}
+                          field={field}
+                          currency={String(
+                            currentFieldValue(findField(extractionQuery.data!.fields, "currency")) || "MAD",
+                          )}
+                          totals={{
+                            totalHt: currentFieldValue(findField(extractionQuery.data!.fields, "total_ht")),
+                            totalTax: currentFieldValue(findField(extractionQuery.data!.fields, "total_tax")),
+                            totalAmount: currentFieldValue(findField(extractionQuery.data!.fields, "total_amount")),
+                          }}
+                          edits={lineEdits[field.id]}
+                          onEdit={(items) =>
+                            setLineEdits((current) => {
+                              const next = { ...current };
+                              if (items === undefined) delete next[field.id];
+                              else next[field.id] = items;
+                              return next;
+                            })
+                          }
+                          onReview={(decision, value) => reviewMutation.mutate({ fieldId: field.id, decision, value })}
+                          busy={reviewMutation.isPending}
+                        />
+                      ) : (
+                        <div key={field.id} className="py-4">
+                          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold capitalize text-slate-800">
+                                {fieldLabel(field.field_key)}
                               </p>
+                              <p className="mt-1 break-words text-sm text-slate-600">{displayValue(field.value)}</p>
+                              {field.review_status === "CORRECTED" && (
+                                <p className="mt-1 break-words text-sm font-medium text-emerald-700">
+                                  {t("documents.review.reviewedAs", { value: displayValue(field.reviewed_value) })}
+                                </p>
+                              )}
+                              {field.evidence && (
+                                <p className="mt-1 text-xs text-slate-400">
+                                  {t("documents.review.evidence", { evidence: field.evidence })}
+                                </p>
+                              )}
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                <ConfidencePill confidence={field.confidence} />
+                                <StatusBadge status={field.review_status}>
+                                  {statusLabel(field.review_status)}
+                                </StatusBadge>
+                              </div>
+                            </div>
+                            {field.review_status === "PENDING" && (
+                              <div className="flex shrink-0 flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  disabled={reviewMutation.isPending}
+                                  onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "ACCEPTED" })}
+                                  className="btn-secondary"
+                                >
+                                  <Check size={14} /> {t("documents.review.accept")}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reviewMutation.isPending || !corrections[field.id]?.trim()}
+                                  onClick={() =>
+                                    reviewMutation.mutate({
+                                      fieldId: field.id,
+                                      decision: "CORRECTED",
+                                      value: corrections[field.id],
+                                    })
+                                  }
+                                  className="btn-secondary"
+                                >
+                                  {t("documents.review.correct")}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reviewMutation.isPending}
+                                  onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "REJECTED" })}
+                                  className="btn-secondary"
+                                >
+                                  <X size={14} /> {t("documents.review.reject")}
+                                </button>
+                              </div>
                             )}
-                            <p className="mt-1 text-xs text-slate-400">
-                              {t("documents.review.confidence", {
-                                confidence: field.confidence ?? t("documents.review.notAvailable"),
-                              })}{" "}
-                              · {statusLabel(field.review_status)}
-                            </p>
                           </div>
                           {field.review_status === "PENDING" && (
-                            <div className="flex shrink-0 flex-wrap gap-2">
-                              <button
-                                type="button"
-                                disabled={reviewMutation.isPending}
-                                onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "ACCEPTED" })}
-                                className="btn-secondary"
-                              >
-                                <Check size={14} /> {t("documents.review.accept")}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={reviewMutation.isPending || !corrections[field.id]?.trim()}
-                                onClick={() =>
-                                  reviewMutation.mutate({
-                                    fieldId: field.id,
-                                    decision: "CORRECTED",
-                                    value: corrections[field.id],
-                                  })
+                            <label className="mt-3 block text-xs font-medium text-slate-500">
+                              {t("documents.review.correctedValue")}
+                              <input
+                                value={corrections[field.id] ?? ""}
+                                onChange={(event) =>
+                                  setCorrections((current) => ({ ...current, [field.id]: event.target.value }))
                                 }
-                                className="btn-secondary"
-                              >
-                                {t("documents.review.correct")}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={reviewMutation.isPending}
-                                onClick={() => reviewMutation.mutate({ fieldId: field.id, decision: "REJECTED" })}
-                                className="btn-secondary"
-                              >
-                                <X size={14} /> {t("documents.review.reject")}
-                              </button>
-                            </div>
+                                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700"
+                                placeholder={t("documents.review.correctedPlaceholder")}
+                              />
+                            </label>
                           )}
                         </div>
-                        {field.review_status === "PENDING" && (
-                          <label className="mt-3 block text-xs font-medium text-slate-500">
-                            {t("documents.review.correctedValue")}
-                            <input
-                              value={corrections[field.id] ?? ""}
-                              onChange={(event) =>
-                                setCorrections((current) => ({ ...current, [field.id]: event.target.value }))
-                              }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700"
-                              placeholder={t("documents.review.correctedPlaceholder")}
-                            />
-                          </label>
-                        )}
-                      </div>
-                    ))}
+                      ),
+                    )}
                   </div>
                 )}
                 {extractionQuery.data.status === "VERIFIED" && extractionQuery.data.fields.length > 0 && (
@@ -606,6 +672,7 @@ export default function DocumentsPage() {
                     <div>
                       <p className="text-sm font-semibold text-emerald-900">{t("documents.review.readyTitle")}</p>
                       <p className="mt-1 text-xs text-emerald-800">{t("documents.review.readyHint")}</p>
+                      <p className="mt-1 text-xs text-emerald-800">{t("documents.review.readyOptional")}</p>
                     </div>
                     <button
                       type="button"
@@ -626,6 +693,25 @@ export default function DocumentsPage() {
                         ? t("documents.review.creatingDraft")
                         : t("documents.review.createDraft")}
                     </button>
+                  </div>
+                )}
+                {draftResult && (
+                  <div
+                    role="status"
+                    className={`mt-4 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${draftResult.order ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+                  >
+                    <p className="text-sm font-medium">
+                      {draftResult.order
+                        ? t("documents.draft.linked", {
+                            lines: formatNumber(draftResult.lines),
+                            matched: formatNumber(draftResult.matched),
+                            order: draftResult.order,
+                          })
+                        : t("documents.draft.notLinked", { lines: formatNumber(draftResult.lines) })}
+                    </p>
+                    <Link to="/purchases" className="btn-secondary shrink-0">
+                      {t("documents.draft.open")} <ArrowRight size={14} className="rtl:rotate-180" />
+                    </Link>
                   </div>
                 )}
               </>

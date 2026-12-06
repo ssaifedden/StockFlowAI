@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatMoney, localDateValue } from "./format";
+import { formatDateTime, formatMoney, formatSignedDifference, localDateValue } from "./format";
 
 describe("format helpers", () => {
   it("uses the local calendar date, not UTC", () => {
@@ -17,5 +17,11 @@ describe("format helpers", () => {
   it("keeps unparseable dates and dashes empty ones", () => {
     expect(formatDateTime(null)).toBe("—");
     expect(formatDateTime("yesterday")).toBe("yesterday");
+  });
+
+  it("formats signed differences", () => {
+    expect(formatSignedDifference("1293.00", "1290.00")).toMatch(/^\+3[.,]00$/);
+    expect(formatSignedDifference("11.000", "12.000", 0, 3)).toBe("-1");
+    expect(formatSignedDifference(undefined, "1")).toBeNull();
   });
 });

@@ -388,6 +388,61 @@ class MockExtractionProviderContractTests(SimpleTestCase):
         self.assertEqual(values["total_amount"].confidence, Decimal("0.8765"))
         self.assertTrue(values["total_amount"].evidence)
 
+    def test_invoice_parser_reads_order_reference_totals_and_lines(self):
+        from .extraction_providers import extract_invoice_field_suggestions
+
+        text = "\n".join([
+            "FACTURE N° F26-48213",
+            "ICE client : 002847193000061",
+            "ICE : 001224560000038",
+            "Date : 02/12/2026   Votre commande : BC-2026-0021",
+            "ZT-MON-024  Ecran 24 pouces  x12  1 290,00  =  15 480,00 MAD",
+            "ZT-DSK-001  PC de bureau  x5  5150.00  =  25750.00 MAD",
+            "Total HT : 41 230,00 MAD",
+            "TVA 20 % : 8 246,00 MAD",
+            "Total TTC : 49 476,00 MAD",
+        ])
+        values = {
+            field.key: field.value
+            for field in extract_invoice_field_suggestions([text], [(1, 0.9)], exclude_ice=("002847193000061",))
+        }
+        self.assertEqual(values["supplier_ice"], "001224560000038")  # not the buyer's own ICE
+        self.assertEqual(values["order_reference"], "BC-2026-0021")
+        self.assertEqual((values["total_ht"], values["total_tax"]), ("41230.00", "8246.00"))
+        self.assertEqual(values["total_amount"], "49476.00")  # TTC, not the HT line above it
+        self.assertEqual(
+            values["line_items"][0],
+            {"sku": "ZT-MON-024", "description": "Ecran 24 pouces", "quantity": "12.000",
+             "unit_price": "1290.00", "line_total": "15480.00"},
+        )
+        self.assertEqual(len(values["line_items"]), 2)
+
+    def test_amount_normalisation(self):
+        from .extraction_providers import normalize_amount
+
+        for raw, expected in (("1 234,50", "1234.50"), ("1.234,50", "1234.50"), ("1,234.50", "1234.50"), ("99", "99.00")):
+            self.assertEqual(normalize_amount(raw), expected)
+
+    def test_ocr_spacing_mistakes_are_repaired(self):
+        from .extraction_providers import clean_ocr_text
+
+        self.assertEqual(clean_ocr_text("Votre commande : BC- 2026-0161"), "Votre commande : BC-2026-0161")
+        self.assertEqual(clean_ocr_text("ZT- PAP- -001 x2 1450. 00 = 187. 200,00"), "ZT-PAP-001 x2 1450.00 = 187.200,00")
+        self.assertEqual(clean_ocr_text("Totai HT"), "Total HT")
+        self.assertEqual(clean_ocr_text("Client SARL - ICE 1"), "Client SARL - ICE 1")
+
+    def test_ocr_evaluation_corpus_has_ground_truth(self):
+        from .management.commands.evaluate_invoice_ocr import build_corpus, score
+
+        corpus = build_corpus(3)
+        self.assertEqual(len(corpus), 3)
+        pdf, truth = corpus[0]
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertIn("order_reference", truth)
+        # Scoring the ground truth against itself is perfect.
+        perfect = score([(truth, truth)])
+        self.assertTrue(all(value == 1.0 for value in perfect.values()))
+
 
 @override_settings(MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-internal-document-tests", SERVICE_SHARED_SECRET="internal-test-secret")
 class InternalDocumentSnapshotTests(TestCase):

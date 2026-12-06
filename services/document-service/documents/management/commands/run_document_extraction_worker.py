@@ -59,6 +59,7 @@ def handle_extraction_message(payload):
             output = get_extraction_provider(extraction.provider_key).extract(
                 file_path=document.file.path,
                 content_type=document.detected_content_type,
+                exclude_ice=_own_ice(company_id),
             )
         except Exception as exc:
             extraction.status = DocumentExtraction.Status.FAILED
@@ -96,6 +97,28 @@ def handle_extraction_message(payload):
         document.status = Document.Status.NEEDS_REVIEW
         document.save(update_fields=("status", "updated_at"))
     return "processed"
+
+def _own_ice(company_id):
+    """The buyer's ICE, so OCR does not propose it as the supplier's. Best effort: () if Auth is unreachable."""
+    import json
+    import urllib.request
+
+    from django.conf import settings
+
+    if not settings.AUTH_SERVICE_SHARED_SECRET:
+        return ()
+    request = urllib.request.Request(
+        f"{settings.AUTH_SERVICE_URL}/api/auth/internal/company/{int(company_id)}/",
+        headers={"X-Service-Token": settings.AUTH_SERVICE_SHARED_SECRET},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            ice = json.loads(response.read().decode()).get("ice")
+    except Exception:
+        logger.warning("Could not read company %s from Auth; supplier ICE may be the buyer's.", company_id)
+        return ()
+    return (ice,) if ice else ()
+
 
 class Command(BaseCommand):
     help = "Consume durable document extraction requests and create review proposals."

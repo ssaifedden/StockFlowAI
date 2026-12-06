@@ -235,6 +235,51 @@ class SupplierInvoiceDraftApiTests(TestCase):
         }
 
     @patch("purchases.serializers.crm_supplier", return_value={"id": 91, "company_id": 7, "is_active": True})
+    def test_order_reference_and_ocr_lines_prepare_the_three_way_match(self, supplier_lookup):
+        order = PurchaseOrder.objects.create(
+            company_id=7, supplier_id=91, order_number="BC-2026-0021",
+            status=PurchaseOrder.Status.RECEIVED, order_date=date(2026, 12, 1),
+        )
+        item = PurchaseOrderItem.objects.create(
+            order=order, product_id=501, product_name="Ecran", sku="ZT-MON-024",
+            quantity=Decimal("2.000"), unit_cost=Decimal("100.00"), tax_rate=Decimal("20.00"),
+            subtotal=Decimal("200.00"),
+        )
+        payload = {
+            **self.payload, "total": "240.00", "order_reference": "bc-2026-0021",
+            "lines": [
+                {"sku": "ZT-MON-024", "description": "Ecran 24", "quantity": "2", "unit_price": "100.00"},
+                {"sku": "UNKNOWN-1", "quantity": "1", "unit_price": "5.00"},
+            ],
+        }
+        request = self.factory.post("/api/purchases/supplier-invoice-drafts/from-document/", payload, format="json")
+        force_authenticate(request, user=self.user)
+        response = SupplierInvoiceDraftCreateAPIView.as_view()(request)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual((response.data["lines_created"], response.data["lines_matched_to_order"]), (2, 1))
+        draft = SupplierInvoiceDraft.objects.get()
+        self.assertEqual(draft.purchase_order_id, order.pk)
+        first, second = draft.lines.order_by("line_number")
+        self.assertEqual((first.purchase_order_item_id, first.product_id), (item.pk, 501))
+        self.assertEqual((first.tax_rate, first.line_total), (Decimal("20.00"), Decimal("240.00")))
+        self.assertIsNone(second.purchase_order_item_id)
+        self.assertEqual(second.tax_rate, Decimal("0.00"))
+
+    @patch("purchases.serializers.crm_supplier", return_value={"id": 91, "company_id": 7, "is_active": True})
+    def test_order_reference_of_another_company_is_not_linked(self, supplier_lookup):
+        PurchaseOrder.objects.create(
+            company_id=8, supplier_id=91, order_number="BC-2026-0099",
+            status=PurchaseOrder.Status.APPROVED, order_date=date(2026, 12, 1),
+        )
+        request = self.factory.post(
+            "/api/purchases/supplier-invoice-drafts/from-document/",
+            {**self.payload, "order_reference": "BC-2026-0099"}, format="json",
+        )
+        force_authenticate(request, user=self.user)
+        self.assertEqual(SupplierInvoiceDraftCreateAPIView.as_view()(request).status_code, 201)
+        self.assertIsNone(SupplierInvoiceDraft.objects.get().purchase_order_id)
+
+    @patch("purchases.serializers.crm_supplier", return_value={"id": 91, "company_id": 7, "is_active": True})
     def test_creates_company_scoped_draft_without_posting_stock(self, supplier_lookup):
         request = self.factory.post("/api/purchases/supplier-invoice-drafts/from-document/", self.payload, format="json")
         force_authenticate(request, user=self.user)

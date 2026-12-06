@@ -5,7 +5,7 @@ import { CheckCircle2, PackageCheck, Plus, Search, X } from "lucide-react";
 import { erpApi } from "../../lib/erpApi";
 import { queryKeys } from "../../lib/queryKeys";
 import { apiErrorMessage as errorMessage } from "../../lib/errors";
-import { formatMoney, formatNumber } from "../../lib/format";
+import { formatMoney, formatNumber, formatSignedDifference } from "../../lib/format";
 import { useConfirm } from "../../components/ConfirmDialog";
 import StatusBadge from "../../components/StatusBadge";
 import { useLanguage } from "../../lib/i18n";
@@ -68,6 +68,7 @@ interface InvoiceMatchLine {
   ordered_quantity?: string;
   received_quantity?: string;
   invoiced_quantity?: string;
+  total_invoiced_quantity_for_po_line?: string;
   ordered_unit_price?: string;
   invoiced_unit_price?: string;
   ordered_tax_rate?: string;
@@ -995,13 +996,77 @@ export default function PurchasesPage() {
                           invoiced: formatNumber(line.invoiced_quantity),
                         })}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      {t("purchases.match.checks", {
-                        price: line.price_match ? "✓" : "✕",
-                        vat: line.tax_match ? "✓" : "✕",
-                        quantity: line.quantity_match ? "✓" : "✕",
-                      })}
-                    </p>
+                    {line.quantity_match === undefined ? (
+                      <p className="text-xs text-slate-500">
+                        {t("purchases.match.checks", {
+                          price: line.price_match ? "✓" : "✕",
+                          vat: line.tax_match ? "✓" : "✕",
+                          quantity: line.quantity_match ? "✓" : "✕",
+                        })}
+                      </p>
+                    ) : (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                        {[
+                          {
+                            key: "quantity",
+                            label: t("purchases.match.cell.quantity"),
+                            ok: line.quantity_match,
+                            tone: "rose",
+                            detail: t("purchases.match.cell.qtyDetail", {
+                              invoiced: formatNumber(
+                                line.total_invoiced_quantity_for_po_line ?? line.invoiced_quantity,
+                              ),
+                              received: formatNumber(line.received_quantity),
+                            }),
+                            diff: formatSignedDifference(
+                              line.total_invoiced_quantity_for_po_line ?? line.invoiced_quantity,
+                              line.received_quantity,
+                              0,
+                              3,
+                            ),
+                          },
+                          {
+                            key: "price",
+                            label: t("purchases.match.cell.price"),
+                            ok: line.price_match,
+                            tone: "amber",
+                            detail: t("purchases.match.cell.priceDetail", {
+                              invoiced: formatMoney(line.invoiced_unit_price, selectedInvoice.currency),
+                              ordered: formatMoney(line.ordered_unit_price, selectedInvoice.currency),
+                            }),
+                            diff: formatSignedDifference(line.invoiced_unit_price, line.ordered_unit_price),
+                          },
+                          {
+                            key: "vat",
+                            label: t("purchases.match.cell.vat"),
+                            ok: line.tax_match,
+                            tone: "amber",
+                            detail: t("purchases.match.cell.vatDetail", {
+                              invoiced: formatNumber(line.invoiced_tax_rate),
+                              ordered: formatNumber(line.ordered_tax_rate),
+                            }),
+                            diff: formatSignedDifference(line.invoiced_tax_rate, line.ordered_tax_rate),
+                          },
+                        ].map((cell) => (
+                          <div
+                            key={cell.key}
+                            className={`rounded-md px-2.5 py-1.5 text-xs ${
+                              cell.ok
+                                ? "bg-slate-50 text-slate-600"
+                                : cell.tone === "rose"
+                                  ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200"
+                                  : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                            }`}
+                          >
+                            <p className="flex items-center justify-between gap-2 font-semibold">
+                              <span>{cell.label}</span>
+                              <span dir="ltr">{cell.ok ? "✓" : (cell.diff ?? "✕")}</span>
+                            </p>
+                            <p className="mt-0.5">{cell.detail}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <StatusBadge status={line.status}>{labelFor("purchases.matchStatus", line.status)}</StatusBadge>
                 </div>

@@ -211,6 +211,12 @@ def money(value) -> str:
     return str(Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def money_fr(value) -> str:
+    """French/Moroccan invoice style: 12 345,60"""
+    whole, cents = money(value).split(".")
+    return f"{int(whole):,}".replace(",", " ") + "," + cents
+
+
 # --------------------------------------------------------------------------
 # Minimal PDF writer for the uploaded documents (no third-party dependency)
 # --------------------------------------------------------------------------
@@ -378,18 +384,28 @@ class Seeder:
         self.bump("goods receipts")
         supplier = next(s for s in SUPPLIERS if s[0] == po["supplier"])
         invoice_no = f"F{when:%y}-{RNG.randint(10000, 99999)}"
-        ht = Decimal(po["total"])
+        # About one invoice in four bills a line 3 % above the order price, so the
+        # three-way match on the Purchases page has real variances to show.
+        increased = po["lines"][0]["sku"] if RNG.random() < 0.25 else None
         lines = [f"FACTURE N° {invoice_no}", supplier[1], supplier[4], f"ICE : {supplier[5]}", "",
                  "Client : Zellige Tech Distribution SARL – ICE 002847193000061",
                  f"Date : {when:%d/%m/%Y}     Votre commande : {number}", ""]
+        ht = Decimal("0")
         for l in po["lines"]:
             p = self.product[l["sku"]]
-            lines.append(f"{l['sku']}  {p[2][:48]}  x{l['qty']}  {money(p[4])}  =  {money(l['qty'] * p[4])} MAD")
-        lines += ["", f"Total HT : {money(ht)} MAD", f"TVA 20 % : {money(ht * Decimal('0.2'))} MAD",
-                  f"Total TTC : {money(ht * Decimal('1.2'))} MAD", "", "Règlement : virement à 60 jours."]
-        upload_document(self.employee, f"facture-{supplier[0].lower()}-{invoice_no}.pdf", "SUPPLIER_INVOICE",
-                        f"Facture fournisseur pour {number}", lines)
+            price = (p[4] * Decimal("1.03")).quantize(Decimal("0.01")) if l["sku"] == increased else p[4]
+            ht += l["qty"] * price
+            lines.append(f"{l['sku']}  {p[2][:48]}  x{l['qty']}  {money_fr(price)}  =  {money_fr(l['qty'] * price)} MAD")
+        tva = (ht * Decimal("0.2")).quantize(Decimal("0.01"))
+        lines += ["", f"Total HT : {money_fr(ht)} MAD", f"TVA 20 % : {money_fr(tva)} MAD",
+                  f"Total TTC : {money_fr(ht + tva)} MAD", "", "Règlement : virement à 60 jours."]
+        document = upload_document(self.employee, f"facture-{supplier[0].lower()}-{invoice_no}.pdf",
+                                   "SUPPLIER_INVOICE", f"Facture fournisseur pour {number}", lines)
+        self.employee.post(f"/documents/{document['id']}/process/")  # OCR runs in documents-worker
         self.bump("documents")
+        self.bump("supplier invoices sent to OCR")
+        if increased:
+            self.bump("supplier invoices with a price variance")
         if RNG.random() < 0.5:
             upload_document(self.employee, f"bl-{number.lower()}.pdf", "DELIVERY_NOTE",
                             f"Bon de livraison signé – {number}",

@@ -57,7 +57,7 @@ DOCUMENTS_RABBITMQ_USER = os.getenv("DOCUMENTS_RABBITMQ_USER", "stockflow")
 DOCUMENTS_RABBITMQ_PASSWORD = os.getenv("DOCUMENTS_RABBITMQ_PASSWORD", "")
 DOCUMENTS_RABBITMQ_VHOST = os.getenv("DOCUMENTS_RABBITMQ_VHOST", "/")
 
-# Provider selection is explicit; mock remains the safe default until a real OCR adapter is configured.
+# Provider selection is explicit. Docker Compose sets tesseract; outside it (tests) mock is the default.
 DOCUMENT_EXTRACTION_PROVIDER = os.getenv("DOCUMENT_EXTRACTION_PROVIDER", "mock").strip().lower()
 
 DOCUMENT_OCR_LANGUAGES = os.getenv("DOCUMENT_OCR_LANGUAGES", "fra+eng+ara")
