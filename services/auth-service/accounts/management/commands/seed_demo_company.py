@@ -1,4 +1,7 @@
-"""Create the fictional demo company and its three test accounts.
+"""Create a fictional demo company and its three test accounts.
+
+Two profiles: ``zellige`` (IT distributor, the default) and ``atlas`` (hygiene and
+packaging distributor), so multi-company behaviour can be tested side by side.
 
 Used by ``scripts/demo/seed_demo.py`` after a full data reset. Every name,
 address, ICE and e-mail is invented; e-mails use the reserved ``.test`` domain.
@@ -45,11 +48,32 @@ ACCOUNTS = [
     ("omar.idrissi@zellige-tech.test", "Omar Idrissi", "EMPLOYEE", False),
 ]
 
+ATLAS_COMPANY = {
+    "name": "Atlas Hygiène & Emballage SARL",
+    "email": "contact@atlas-hygiene.test",
+    "phone": "+212539318240",
+    "address": "Lot 112, Zone industrielle Mghogha, Tanger",
+    "ice": "003195784000027",
+    "if_number": "61472935",
+    "rc_number": "RC Tanger 117604",
+    "tp_number": "57140362",
+    "bank_details": "RIB 145 640 2109876543210987 31 – Banque du Détroit (fictive)",
+    "payment_terms": "Paiement à 45 jours par virement ou effet de commerce.",
+}
+ATLAS_ACCOUNTS = [
+    ("nadia.chraibi@atlas-hygiene.test", "Nadia Chraibi", "ADMIN", True),
+    ("karim.ouazzani@atlas-hygiene.test", "Karim Ouazzani", "MANAGER", False),
+    ("hind.tazi@atlas-hygiene.test", "Hind Tazi", "EMPLOYEE", False),
+]
+
+PROFILES = {"zellige": (COMPANY, ACCOUNTS), "atlas": (ATLAS_COMPANY, ATLAS_ACCOUNTS)}
+
 
 class Command(BaseCommand):
     help = "Create the fictional demo company and its ADMIN, MANAGER and EMPLOYEE accounts."
 
     def add_arguments(self, parser):
+        parser.add_argument("--profile", choices=sorted(PROFILES), default="zellige")
         parser.add_argument(
             "--reset-passwords", action="store_true",
             help="Generate new passwords for accounts that already exist.",
@@ -57,9 +81,10 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        company_data, accounts = PROFILES[options["profile"]]
         company, _ = Company.objects.update_or_create(
-            name=COMPANY["name"],
-            defaults={**COMPANY, "created_at": timezone.now()},
+            name=company_data["name"],
+            defaults={**company_data, "created_at": timezone.now()},
         )
 
         permissions = {}
@@ -82,7 +107,7 @@ class Command(BaseCommand):
 
         self.stdout.write(f"StockFlowAI DEMO ACCOUNTS - {company.name} (company id {company.id})")
         self.stdout.write("=" * 60)
-        for email, full_name, role_name, is_staff in ACCOUNTS:
+        for email, full_name, role_name, is_staff in accounts:
             user = User.objects.filter(email=email).first()
             password = None
             if user is None:

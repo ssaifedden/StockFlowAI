@@ -61,3 +61,17 @@ class SeedDemoCompanyTests(TestCase):
         for email in first:
             self.assertNotEqual(first[email], rotated[email])
             self.assertTrue(User.objects.get(email=email).check_password(rotated[email]))
+
+    def test_second_profile_creates_a_separate_company(self):
+        from accounts.management.commands.seed_demo_company import ATLAS_ACCOUNTS
+
+        self.run_command()
+        credentials = self.run_command("--profile", "atlas")
+        self.assertEqual(Company.objects.count(), 2)
+        self.assertEqual(User.objects.count(), 6)
+        atlas = Company.objects.get(name__startswith="Atlas")
+        for email, _name, _role, _staff in ATLAS_ACCOUNTS:
+            user = User.objects.get(email=email)
+            self.assertEqual(user.company_id, atlas.id)
+            self.assertTrue(user.check_password(credentials[email]))
+        self.assertEqual(User.objects.filter(company=atlas).count(), 3)

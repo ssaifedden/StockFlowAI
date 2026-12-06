@@ -430,6 +430,18 @@ python manage.py makemigrations --check --dry-run
 
 Newest first. Each entry: what changed, why, how it was verified.
 
+### 2026-12-06 — Second demo company and full live test
+**What**
+- `seed_demo_company --profile atlas` and `seed_demo.py --profile atlas`: a second fictional company, **Atlas Hygiène & Emballage SARL** (Tangier; 16 products `AH-…`, 8 customers, 4 suppliers, 3 warehouses, its own ADMIN/MANAGER/EMPLOYEE in `test-users-credentials-atlas.txt`, gitignored), filled with 90 days of activity through the API next to Zellige Tech.
+- Seeder: company-specific details moved into profiles; re-dating now touches only the seeded company (`Company`/`User` dates, invoice due dates of this run), so seeding one company leaves the other intact.
+- AI story: `STORY_ORDERS`, a large order received today (school computer room for Zellige; hotel reopening and a wedding for Atlas), so the AI page shows real stock-out risks and proposals. `--story-only` adds them to an already seeded company.
+- `frontend/e2e/full-tour.spec.ts`: each role signs in, the menu shows exactly its permitted pages, every page opens with no error and no failed API call (screenshots in `test-results/tour/`), sign out, old token refused (401); tenant isolation by probing product ids (404 for other companies); AI proposal → draft PO → submit → approve → receive → stock up. Shared helpers in `e2e/helpers.ts` (waits when login is rate-limited).
+- Login: HTTP 429 now shows a translated "Too many attempts. Try again in N seconds." (from `Retry-After`) instead of DRF's English text.
+
+**Verified** — auth 54 tests; frontend 71 tests, typecheck, prettier, build; Playwright 6/6 on Atlas and 6/6 on Zellige. AI after the story orders: Atlas 1 high + 2 medium risks (3 lines, MAD 20,707), Zellige 1 high + 3 medium (4 lines, MAD 165,620).
+
+**Note** — the dashboard's "collected" counts payments against invoices issued in the same period, so it is low for customers paying at 30–60 days; this is by design (documented in the Reporting API).
+
 ### 2026-12-06 — Machine-learning forecasting model
 **What**
 - `services/ai-service/ai/ml.py`: global `GradientBoostingRegressor` (scikit-learn) trained per company on every product; features divided by the product's 28-day mean; target = mean daily demand of week 1–4 ahead; cached on the exact data (LRU 16).

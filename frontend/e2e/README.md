@@ -1,6 +1,17 @@
 # End-to-end tests (Playwright)
 
-`sales-flow.spec.ts` drives the real UI against every service behind the gateway:
+Two specs drive the real UI against every service behind the gateway.
+
+`full-tour.spec.ts` is a whole working session:
+
+1. ADMIN, MANAGER and EMPLOYEE each sign in, check that the menu shows exactly the pages their
+   permissions allow, open each of them (no error, no failed API call, a screenshot in
+   `test-results/tour/`), then sign out. The old token must then be refused (401).
+2. The company sees only its own products, even when asking for other ids one by one (404).
+3. The AI proposal becomes draft purchase orders; one is submitted, approved and received, and
+   the stock goes up by the received quantity. Skipped when no product needs ordering.
+
+`sales-flow.spec.ts`:
 
 1. Sign in.
 2. Create a draft sales order for a product in stock.
@@ -24,7 +35,8 @@ The test signs in as the MANAGER from `test-users-credentials.txt`, which `seed_
 
 - `E2E_ROLE=ADMIN` picks another account from that file.
 - `E2E_EMAIL` and `E2E_PASSWORD` give the account directly.
-- `E2E_CREDENTIALS_FILE` reads the accounts from another file.
+- `E2E_CREDENTIALS_FILE` reads the accounts from another file, for example the second company:
+  `E2E_CREDENTIALS_FILE=../test-users-credentials-atlas.txt npm run test:e2e`.
 - `E2E_BASE_URL` points the test at another frontend.
 
 Signing in rotates that account's token. Any open browser session for the same account is signed out.

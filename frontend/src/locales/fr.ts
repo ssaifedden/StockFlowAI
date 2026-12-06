@@ -273,6 +273,7 @@ export const fr: Messages = {
   "error.404": "L’enregistrement demandé est introuvable.",
   "error.unavailable": "Un service StockFlowAI est temporairement indisponible. Réessayez dans un instant.",
   "error.http": "{message} (HTTP {status})",
+  "error.429": "Trop de tentatives. Réessayez dans {seconds} secondes.",
   // Page strings, one module per page (locales/pages)
   ...productsFr,
   ...inventoryFr,

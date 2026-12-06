@@ -2,7 +2,9 @@
 
 Usage (from the repository root, stack running, after a data reset):
 
-    python scripts/demo/seed_demo.py --credentials test-users-credentials.txt
+    python scripts/demo/seed_demo.py                    # Zellige Tech (IT distributor)
+    python scripts/demo/seed_demo.py --profile atlas    # Atlas Hygiène & Emballage (second company)
+    python scripts/demo/seed_demo.py --story-only       # only add today's large orders (AI story)
 
 What it does
 ------------
@@ -137,6 +139,111 @@ SUPPLIERS = [
     ("RCN", "Réseaux & Câblage du Nord", "devis@rcn-reseaux.test", "+212539945078",
      "Zone industrielle Gzenaya, Tanger", "002281640000044", 6),
 ]
+
+# Story and document details that depend on the company.
+COMPANY_NAME, COMPANY_ICE = "Zellige Tech Distribution SARL", "002847193000061"
+RECEIVER = "O. Idrissi"
+BANK, BANK_RIB = "Banque Atlantique du Commerce (fictive)", "000 780 0001234567890123 45"
+BARCODE_BASE = 2847190
+TRANSFER_DESTS = ("RABAT", "MARRAKECH")
+COUNT_PICKS = ["ZT-ACC-001", "ZT-ACC-002", "ZT-PAP-001", "ZT-TON-001", "ZT-MON-024", "ZT-ACC-005"]
+COUNT_VARIANCE = {"ZT-ACC-001": -2, "ZT-PAP-001": -1, "ZT-ACC-005": 1}
+RETURN_PREFIX = "ZT-MON"
+RETURN_REASON = "Deux unités livrées défectueuses (pixels morts constatés au contrôle qualité)."
+# Story for the AI page: the orders to these suppliers stop STORY_DAYS before today, so their products run low.
+STORY_SUPPLIERS, STORY_DAYS = ("ETI",), 24
+PIPELINE = (("MID", "SUBMITTED"), ("OCP", "DRAFT"), ("RCN", "CANCELLED"))
+# A large order that arrives today and takes most of the central stock of a few products, so the AI
+# page has stock-out risks to act on: (customer code, note, [(sku, share of the central stock)]).
+STORY_ORDERS = [
+    ("C02", "Équipement de la nouvelle salle informatique",
+     [("ZT-LAP-002", 0.95), ("ZT-MON-027", 0.95), ("ZT-NET-001", 0.9), ("ZT-ACC-004", 0.9)]),
+]
+RNG_SEED = 20260907
+
+# --------------------------------------------------------------------------
+# Second company: a hygiene and packaging distributor in Tangier (all fictional)
+# --------------------------------------------------------------------------
+ATLAS = {
+    "COMPANY_NAME": "Atlas Hygiène & Emballage SARL", "COMPANY_ICE": "003195784000027",
+    "RECEIVER": "H. Tazi",
+    "BANK": "Banque du Détroit (fictive)", "BANK_RIB": "000 640 0009876543210987 31",
+    "BARCODE_BASE": 5193400,
+    "WAREHOUSES": [
+        ("CENTRAL", "Entrepôt principal – Mghogha", "Lot 112, Zone industrielle Mghogha, Tanger", True),
+        ("AGADIR", "Dépôt Agadir – Tassila", "Zone industrielle Tassila, Agadir", False),
+        ("FES", "Dépôt Fès – Sidi Brahim", "Quartier industriel Sidi Brahim, Fès", False),
+    ],
+    "TRANSFER_DESTS": ("AGADIR", "FES"),
+    "CATEGORIES": {
+        "NET": ("Produits d'entretien", "Détergents, désinfectants et dégraissants."),
+        "HYG": ("Hygiène et papier", "Papier toilette, essuie-mains, savons et distributeurs."),
+        "EMB": ("Emballage alimentaire", "Barquettes, films, sacs et gobelets."),
+        "PRO": ("Protection", "Gants, charlottes et articles jetables."),
+        "MAT": ("Matériel de nettoyage", "Seaux, balais et chariots."),
+    },
+    "PRODUCTS": [
+        ("AH-NET-001", "NET", "Détergent multi-usage 5 L", "bidon", 38, 55, 200, (5, 30), 9, "CHM"),
+        ("AH-NET-002", "NET", "Eau de Javel concentrée 12° 5 L", "bidon", 22, 33, 250, (10, 40), 9, "CHM"),
+        ("AH-NET-003", "NET", "Liquide vaisselle professionnel 5 L", "bidon", 41, 59, 120, (4, 20), 6, "CHM"),
+        ("AH-NET-004", "NET", "Dégraissant cuisine 1 L pulvérisateur", "pièce", 18, 27, 150, (6, 24), 5, "CHM"),
+        ("AH-HYG-001", "HYG", "Papier toilette industriel – colis de 12 rouleaux", "colis", 64, 89, 180, (5, 25), 9, "PAP"),
+        ("AH-HYG-002", "HYG", "Essuie-mains enchevêtré – carton de 20 paquets", "carton", 145, 199, 90, (2, 12), 8, "PAP"),
+        ("AH-HYG-003", "HYG", "Savon liquide mains 5 L", "bidon", 47, 69, 80, (2, 10), 5, "CHM"),
+        ("AH-HYG-004", "HYG", "Distributeur d'essuie-mains mural", "unité", 160, 235, 25, (1, 4), 2, "MAT"),
+        ("AH-EMB-001", "EMB", "Barquette aluminium 750 ml – carton de 500", "carton", 290, 395, 60, (1, 6), 7, "EMP"),
+        ("AH-EMB-002", "EMB", "Film alimentaire 300 m", "rouleau", 52, 75, 100, (3, 15), 6, "EMP"),
+        ("AH-EMB-003", "EMB", "Sac kraft à poignées – carton de 250", "carton", 210, 289, 50, (1, 5), 5, "EMP"),
+        ("AH-EMB-004", "EMB", "Gobelet carton 25 cl – carton de 1000", "carton", 240, 329, 45, (1, 4), 4, "EMP"),
+        ("AH-PRO-001", "PRO", "Gants nitrile – boîte de 100", "boîte", 34, 52, 300, (10, 50), 9, "MAT"),
+        ("AH-PRO-002", "PRO", "Charlotte jetable – sachet de 100", "sachet", 19, 29, 120, (4, 20), 4, "MAT"),
+        ("AH-MAT-001", "MAT", "Seau de lavage double 25 L avec presse", "unité", 280, 390, 15, (1, 3), 2, "MAT"),
+        ("AH-MAT-002", "MAT", "Balai frange microfibre 40 cm", "unité", 65, 95, 40, (2, 8), 3, "MAT"),
+    ],
+    "CUSTOMERS": [
+        ("C01", "Restaurant Dar Lmima", "gerance@dar-lmima.test", "+212539371122",
+         "Rue de la Kasbah, Médina, Tanger", "003210450000018", 40000, 30, 1.0),
+        ("C02", "Hôtel Cap Malabata", "economat@cap-malabata.test", "+212539345870",
+         "Route de Malabata, Tanger", "003287610000042", 80000, 45, 1.2),
+        ("C03", "Clinique Les Oliviers du Nord", "achats@oliviers-nord.test", "+212539968014",
+         "Avenue Mohammed V, Tétouan", "003154920000069", 60000, 30, 0.8),
+        ("C04", "Traiteur Al Baraka Événements", "contact@albaraka-traiteur.test", "+212539402267",
+         "Boulevard Moulay Rachid, Tanger", "003346180000027", 50000, 30, 1.4),
+        ("C05", "Groupe Scolaire Al Manar", "intendance@gs-almanar.test", "+212539913356",
+         "Quartier Jnane Pacha, Larache", "003098730000051", 60000, 60, 1.3),
+        ("C06", "Café-Pâtisserie La Corniche", "commandes@la-corniche.test", "+212539417730",
+         "Avenue Hassan II, Asilah", "003412560000034", 25000, 30, 1.0),
+        ("C07", "Résidence Hôtelière Souss Palms", "economat@souss-palms.test", "+212528826640",
+         "Boulevard du 20 Août, Agadir", "003275390000086", 70000, 45, 1.1),
+        ("C08", "Cantine Centrale Fès Industries", "restauration@fes-industries.test", "+212535729915",
+         "Quartier industriel Bensouda, Fès", "003367240000013", 60000, 45, 0.9),
+    ],
+    "SUPPLIERS": [
+        ("CHM", "Chimie Propre du Nord SARL", "commandes@chimie-propre.test", "+212539350410",
+         "Zone industrielle Gzenaya, Tanger", "003120870000045", 3),
+        ("PAP", "Papeterie Industrielle de l'Oriental", "ventes@pio-papier.test", "+212536682230",
+         "Zone industrielle, Oujda", "003249610000072", 7),
+        ("EMP", "EmbaPack Maroc", "orders@embapack.test", "+212522598840",
+         "Zone industrielle Lissasfa, Casablanca", "003186540000029", 5),
+        ("MAT", "Équipements Pro Hygiène", "contact@epro-hygiene.test", "+212537374452",
+         "Zone industrielle Saknia, Kénitra", "003301970000064", 4),
+    ],
+    "COUNT_PICKS": ["AH-NET-001", "AH-NET-002", "AH-PRO-001", "AH-PRO-002", "AH-EMB-002"],
+    "COUNT_VARIANCE": {"AH-NET-002": -3, "AH-PRO-001": -2, "AH-EMB-002": 1},
+    "RETURN_PREFIX": "AH-EMB",
+    "RETURN_REASON": "Deux cartons écrasés pendant le transport (contenu inutilisable).",
+    "STORY_SUPPLIERS": ("PAP", "EMP"), "STORY_DAYS": 30,
+    "PIPELINE": (("CHM", "SUBMITTED"), ("MAT", "DRAFT"), ("EMP", "CANCELLED")),
+    "STORY_ORDERS": [
+        ("C02", "Réouverture de l'hôtel après travaux",
+         [("AH-HYG-001", 0.95), ("AH-HYG-002", 0.95), ("AH-HYG-003", 0.9)]),
+        ("C04", "Mariage de 600 couverts – emballages à emporter",
+         [("AH-EMB-001", 0.95), ("AH-EMB-004", 0.95)]),
+    ],
+    "RNG_SEED": 20261121,
+}
+PROFILES = {"zellige": {}, "atlas": ATLAS}  # zellige uses the module defaults above
+CREDENTIAL_FILES = {"zellige": "test-users-credentials.txt", "atlas": "test-users-credentials-atlas.txt"}
 
 
 # --------------------------------------------------------------------------
@@ -319,7 +426,7 @@ class Seeder:
         for i, (sku, cat, name, unit, cost, price, target, *_rest) in enumerate(PRODUCTS):
             row = self.admin.post("/catalog/products/", {
                 "category": categories[cat], "name": name, "sku": sku,
-                "barcode": f"611{2847190 + i:07d}{i % 10}00"[:13], "description": name,
+                "barcode": f"611{BARCODE_BASE + i:07d}{i % 10}00"[:13], "description": name,
                 "purchase_price": money(cost), "selling_price": money(price), "tax_rate": "20.00",
                 "unit": unit, "is_active": True})
             self.ids[sku] = row["id"]
@@ -397,7 +504,7 @@ class Seeder:
         # three-way match on the Purchases page has real variances to show.
         increased = po["lines"][0]["sku"] if RNG.random() < 0.25 else None
         lines = [f"FACTURE N° {invoice_no}", supplier[1], supplier[4], f"ICE : {supplier[5]}", "",
-                 "Client : Zellige Tech Distribution SARL – ICE 002847193000061",
+                 f"Client : {COMPANY_NAME} – ICE {COMPANY_ICE}",
                  f"Date : {when:%d/%m/%Y}     Votre commande : {number}", ""]
         ht = Decimal("0")
         for l in po["lines"]:
@@ -419,8 +526,8 @@ class Seeder:
             upload_document(self.employee, f"bl-{number.lower()}.pdf", "DELIVERY_NOTE",
                             f"Bon de livraison signé – {number}",
                             [f"BON DE LIVRAISON – {number}", supplier[1], f"Livré le {when:%d/%m/%Y}",
-                             "Dépôt central – Bouskoura", ""] +
-                            [f"{l['sku']}  x{l['qty']}" for l in po["lines"]] + ["", "Reçu par : O. Idrissi"])
+                             WAREHOUSES[0][1], ""] +
+                            [f"{l['sku']}  x{l['qty']}" for l in po["lines"]] + ["", f"Reçu par : {RECEIVER}"])
             self.bump("documents")
         return receipt
 
@@ -523,28 +630,26 @@ class Seeder:
         self.bump("stock transfers")
 
     def stock_count(self, day: date):
-        picks = ["ZT-ACC-001", "ZT-ACC-002", "ZT-PAP-001", "ZT-TON-001", "ZT-MON-024", "ZT-ACC-005"]
-        variance = {"ZT-ACC-001": -2, "ZT-PAP-001": -1, "ZT-ACC-005": 1}
         items = []
-        for sku in picks:
-            counted = self.stock[sku] + variance.get(sku, 0)
+        for sku in COUNT_PICKS:
+            counted = self.stock[sku] + COUNT_VARIANCE.get(sku, 0)
             items.append({"product_id": self.ids[sku], "counted_quantity": str(counted)})
             self.stock[sku] = counted
         self.employee.post("/inventory/stock-counts/", {
             "warehouse_id": self.ids["wh:CENTRAL"], "idempotency_key": f"demo-count-{day:%Y%m%d}",
             "items": items, "reference": f"INV-TOURNANT-{day:%Y%m%d}",
-            "notes": "Inventaire tournant – accessoires et consommables"})
+            "notes": "Inventaire tournant – articles à forte rotation"})
         self.bump("stock counts")
 
     def supplier_return(self, po: dict, receipt: dict):
-        line = next((l for l in po["lines"] if l["sku"].startswith("ZT-MON")), po["lines"][0])
+        line = next((l for l in po["lines"] if l["sku"].startswith(RETURN_PREFIX)), po["lines"][0])
         item = next(i for i in receipt["items"] if i["product_id"] == self.ids[line["sku"]])
         item = {"id": item["goods_receipt_item_id"]}
         self.counters["RET"] += 1
         number = f"RF-{TODAY:%Y}-{self.counters['RET']:03d}"
         ret = self.manager.post(f"/purchases/orders/{po['id']}/returns/", {
             "return_number": number, "warehouse_id": self.ids["wh:CENTRAL"],
-            "reason": "Deux unités livrées défectueuses (pixels morts constatés au contrôle qualité).",
+            "reason": RETURN_REASON,
             "idempotency_key": f"demo-{number}",
             "items": [{"goods_receipt_item_id": item["id"], "quantity": "2"}]})
         self.admin.post(f"/purchases/orders/{po['id']}/returns/{ret['id']}/approve/")
@@ -557,7 +662,7 @@ class Seeder:
         self.at(setup_time, self.master_data)
         self.at(datetime.combine(START, datetime.min.time(), MOROCCO).replace(hour=8, minute=30), self.opening_stock)
 
-        supplier_cycle = ["MID", "OCP", "RCN", "ETI"]
+        supplier_cycle = [s[0] for s in SUPPLIERS]
         receipts_due: list[tuple[date, str]] = []
         returned = False
         day = START + timedelta(days=1)
@@ -572,7 +677,7 @@ class Seeder:
                     when = datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=9, minute=RNG.randint(0, 50))
                     receipt = self.at(when, self.receive_po, number, when)
                     if not returned and day > START + timedelta(days=35) and any(
-                            l["sku"].startswith("ZT-MON") for l in po["lines"]):
+                            l["sku"].startswith(RETURN_PREFIX) for l in po["lines"]):
                         self.at(when + timedelta(days=2, hours=2), self.supplier_return, po, receipt)
                         returned = True
             # 2. payments received today
@@ -583,9 +688,8 @@ class Seeder:
                 if day.weekday() in (0, 3):
                     supplier = supplier_cycle[po_turn % len(supplier_cycle)]
                     po_turn += 1
-                    # Story for the AI page: the last EuroTech order (10-day lead time) was
-                    # skipped three weeks ago, so imported screens are now running low.
-                    if supplier == "ETI" and day >= TODAY - timedelta(days=24):
+                    # Story for the AI page (see STORY_SUPPLIERS): recent orders were skipped.
+                    if supplier in STORY_SUPPLIERS and day >= TODAY - timedelta(days=STORY_DAYS):
                         supplier = None
                 if day.weekday() in (0, 3) and supplier:
                     when = datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=10, minute=15)
@@ -609,9 +713,9 @@ class Seeder:
                 # 5. inventory routines
                 offset = (day - START).days
                 if offset in (12, 40, 68):
-                    self.at(datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=15), self.transfer, day, "RABAT")
+                    self.at(datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=15), self.transfer, day, TRANSFER_DESTS[0])
                 if offset in (26, 54, 82):
-                    self.at(datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=15), self.transfer, day, "MARRAKECH")
+                    self.at(datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=15), self.transfer, day, TRANSFER_DESTS[1])
                 if offset == 63:
                     self.at(datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=17), self.stock_count, day)
                 if offset == 47:
@@ -623,21 +727,60 @@ class Seeder:
                 when = datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=11)
                 self.at(when, upload_document, self.manager, f"releve-bancaire-{prev:%Y-%m}.pdf", "BANK_STATEMENT",
                         f"Relevé bancaire {prev:%m/%Y}",
-                        [f"RELEVÉ DE COMPTE – {prev:%m/%Y}", "Banque Atlantique du Commerce (fictive)",
-                         "Titulaire : Zellige Tech Distribution SARL", "RIB : 000 780 0001234567890123 45",
+                        [f"RELEVÉ DE COMPTE – {prev:%m/%Y}", BANK,
+                         f"Titulaire : {COMPANY_NAME}", f"RIB : {BANK_RIB}",
                          "", "Document de démonstration – montants non contractuels."])
                 self.bump("documents")
             day += timedelta(days=1)
 
         # Pipeline at "today": one PO awaiting approval, one draft, one cancelled.
         now = datetime.now(MOROCCO).replace(second=0, microsecond=0) - timedelta(hours=1)
-        for supplier, status in (("MID", "SUBMITTED"), ("OCP", "DRAFT"), ("RCN", "CANCELLED")):
+        for supplier, status in PIPELINE:
             self.at(now, self._pipeline_po, supplier, status)
+        self.at(now, self.story_orders)
         self.at(now, upload_document, self.employee, "ticket-carburant-livraisons.pdf", "EXPENSE_RECEIPT",
                 "Carburant – tournée de livraison Rabat/Kénitra",
                 ["TICKET – STATION SERVICE (fictive)", f"Date : {TODAY:%d/%m/%Y}", "Gasoil : 62,40 L",
                  "Montant TTC : 850,00 MAD", "Véhicule : utilitaire de livraison"])
         self.bump("documents")
+
+    def story_orders(self):
+        """Large orders received today (STORY_ORDERS). Works on a fresh run or on an already seeded company."""
+        if not STORY_ORDERS:
+            return
+        if "wh:CENTRAL" not in self.ids:  # --story-only: look the records up
+            central = next(w for w in results(self.manager.get("/inventory/warehouses/")) if w["is_default"])
+            self.ids["wh:CENTRAL"] = central["id"]
+            for product in results(self.manager.get("/catalog/products/?page_size=500")):
+                self.ids[product["sku"]] = product["id"]
+            by_name = {c["name"]: c["id"] for c in results(self.manager.get("/crm/customers/?page_size=500"))}
+            for code, name, *_ in CUSTOMERS:
+                self.ids[code] = by_name[name]
+        balances = {b["product_id"]: Decimal(str(b["quantity"])) for b in results(self.manager.get(
+            f"/inventory/stock-balances/?warehouse_id={self.ids['wh:CENTRAL']}&page_size=500"))}
+        for n, (code, note, picks) in enumerate(STORY_ORDERS, start=1):
+            items = []
+            for sku, share in picks:
+                on_hand = balances.get(self.ids[sku], Decimal(0))
+                qty = min((on_hand * Decimal(str(share))).to_integral_value(rounding="ROUND_DOWN"), on_hand - 1)
+                if qty >= 1:
+                    items.append({"product_id": self.ids[sku], "quantity": str(qty),
+                                  "unit_price": money(self.product[sku][5])})
+            if not items:
+                continue
+            order = self.manager.post("/sales/orders/", {
+                "customer_id": self.ids[code], "order_number": f"CMD-{TODAY:%Y%m%d}-G{n}",
+                "discount": "0.00", "notes": note, "items": items})
+            self.manager.post(f"/sales/orders/{order['id']}/confirm/")
+            for _ in range(40):
+                if self.manager.get(f"/sales/orders/{order['id']}/")["status"] == "CONFIRMED":
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError(f"Story order {order['order_number']} did not reach CONFIRMED")
+            invoice = self.manager.post(f"/sales/orders/{order['id']}/invoice/")
+            self.invoice_terms[invoice["id"]] = next(c[7] for c in CUSTOMERS if c[0] == code)
+            self.bump("large orders received today")
 
     def _pipeline_po(self, supplier: str, status: str):
         # Force a small order even if stock is healthy.
@@ -706,7 +849,7 @@ SALES_EXTRA = r'''
     from sales.models import SalesInvoice
     from zoneinfo import ZoneInfo
     terms = {int(k): v for k, v in plan["invoice_terms"].items()}
-    for inv in SalesInvoice.objects.exclude(issued_at=None):
+    for inv in SalesInvoice.objects.filter(pk__in=terms).exclude(issued_at=None):  # this run's invoices only
         issue = inv.issued_at.astimezone(timezone(timedelta(hours=1))).date()
         SalesInvoice.objects.filter(pk=inv.pk).update(
             issue_date=issue, due_date=issue + timedelta(days=terms.get(inv.pk, 30)))
@@ -721,8 +864,9 @@ INVENTORY_EXTRA = r'''
 AUTH_EXTRA = r'''
     from accounts.models import Company, User
     joined = datetime.fromisoformat(plan["windows"][0][2]) - timedelta(days=10)
-    Company.objects.update(created_at=joined)
-    User.objects.update(date_joined=joined)
+    companies = Company.objects.filter(name=plan["company"]) if plan.get("company") else Company.objects.all()
+    companies.update(created_at=joined)
+    User.objects.filter(company__in=companies).update(date_joined=joined)
 '''
 
 SERVICES = {
@@ -765,13 +909,22 @@ def wait_for_outboxes(seconds: int = 25):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--credentials", default=str(ROOT / "test-users-credentials.txt"))
+    parser.add_argument("--profile", choices=sorted(PROFILES), default="zellige",
+                        help="Which fictional company to fill (created first with seed_demo_company --profile).")
+    parser.add_argument("--credentials", help="Default: test-users-credentials.txt (zellige) or "
+                                              "test-users-credentials-atlas.txt (atlas).")
     parser.add_argument("--base-url", default="http://127.0.0.1:8080/api")
-    parser.add_argument("--plan", default=str(ROOT / "scripts" / "demo" / ".last-seed-plan.json"),
-                        help="Where the timing plan is saved (and read with --backdate-only).")
+    parser.add_argument("--plan", help="Where the timing plan is saved (and read with --backdate-only).")
     parser.add_argument("--backdate-only", action="store_true",
                         help="Skip the simulation and only re-date rows using a saved plan.")
+    parser.add_argument("--story-only", action="store_true",
+                        help="On an already seeded company, only add today's large orders (STORY_ORDERS).")
     args = parser.parse_args()
+    globals().update(PROFILES[args.profile])
+    globals()["RNG"] = random.Random(RNG_SEED)
+    suffix = "" if args.profile == "zellige" else f"-{args.profile}"
+    args.credentials = args.credentials or str(ROOT / CREDENTIAL_FILES[args.profile])
+    args.plan = args.plan or str(ROOT / "scripts" / "demo" / f".last-seed-plan{suffix}.json")
 
     if args.backdate_only:
         backdate(json.loads(Path(args.plan).read_text(encoding="utf-8")))
@@ -779,11 +932,16 @@ def main():
         return
 
     seeder = Seeder(args.base_url, read_credentials(Path(args.credentials)))
+    if args.story_only:  # timestamps are "now", which is also the business date: nothing to re-date
+        seeder.story_orders()
+        print(f"Large orders added: {seeder.stats.get('large orders received today', 0)}")
+        return
     print(f"Simulating {START} → {TODAY} through {args.base_url}")
     seeder.run()
     for key in sorted(seeder.stats):
         print(f"  {key}: {seeder.stats[key]}")
-    plan = {"windows": seeder.windows, "invoice_terms": seeder.invoice_terms, "min_stock": seeder.min_stock}
+    plan = {"windows": seeder.windows, "invoice_terms": seeder.invoice_terms, "min_stock": seeder.min_stock,
+            "company": COMPANY_NAME}
     Path(args.plan).write_text(json.dumps(plan), encoding="utf-8")
     wait_for_outboxes()
     backdate(plan)

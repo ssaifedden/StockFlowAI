@@ -21,6 +21,21 @@ The script needs only the Python standard library. It reads the passwords from
 `test-users-credentials.txt` (never printed) and talks to the gateway on
 `http://127.0.0.1:8080/api` (`--base-url` to change).
 
+## A second company (multi-company test)
+
+A second fictional company, **Atlas Hygiène & Emballage SARL** (hygiene and packaging distributor
+in Tangier, products `AH-…`), can be added next to Zellige Tech without touching it:
+
+```powershell
+iex "$compose exec -T auth-service python manage.py seed_demo_company --profile atlas" > test-users-credentials-atlas.txt
+python scripts/demo/seed_demo.py --profile atlas
+```
+
+It has its own three accounts (ADMIN, MANAGER, EMPLOYEE on `atlas-hygiene.test`), 3 warehouses,
+16 products, 8 customers and 4 suppliers. Orders to two suppliers stop 30 days before today, so
+the AI page has real stock-out risks and order proposals. Nobody should use the app while a
+seed runs: every timestamp written during the run is re-dated.
+
 ## What gets created
 
 | Area | Content |

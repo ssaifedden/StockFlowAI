@@ -33,6 +33,13 @@ describe("apiErrorMessage", () => {
     expect(apiErrorMessage(httpError(503, "<html>Bad gateway</html>"))).toMatch(/temporarily unavailable/);
   });
 
+  it("replaces the English throttling message with the wait from Retry-After", () => {
+    const throttled = httpError(429, { detail: "Request was throttled. Expected available in 7 seconds." });
+    throttled.response!.headers = { "retry-after": "7" };
+    expect(apiErrorMessage(throttled)).toBe("Too many attempts. Try again in 7 seconds.");
+    expect(apiErrorMessage(httpError(429, {}))).toBe("Too many attempts. Try again in 60 seconds.");
+  });
+
   it("explains network failures", () => {
     expect(apiErrorMessage(new AxiosError("Network Error", "ERR_NETWORK"))).toMatch(/Cannot reach/);
   });

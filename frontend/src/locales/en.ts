@@ -286,6 +286,7 @@ export const en = {
   "error.404": "The requested record was not found.",
   "error.unavailable": "A StockFlowAI service is temporarily unavailable. Please retry in a moment.",
   "error.http": "{message} (HTTP {status})",
+  "error.429": "Too many attempts. Try again in {seconds} seconds.",
   // Page strings, one module per page (locales/pages)
   ...productsEn,
   ...inventoryEn,

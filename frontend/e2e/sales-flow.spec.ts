@@ -3,41 +3,8 @@
  * sign in → draft sales order → confirm (stock saga) → issue invoice → record payment
  * → the dashboard (Reporting, fed by events) counts the new invoice and payment.
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
-
-function credentials(): { email: string; password: string } {
-  if (process.env.E2E_EMAIL && process.env.E2E_PASSWORD) {
-    return { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD };
-  }
-  // Fallback: the file written by `seed_demo_company` (never committed).
-  const role = process.env.E2E_ROLE ?? "MANAGER";
-  const file =
-    process.env.E2E_CREDENTIALS_FILE ??
-    resolve(fileURLToPath(new URL("../../test-users-credentials.txt", import.meta.url)));
-  const block = readFileSync(file, "utf-8")
-    .split(/\r?\n\r?\n/)
-    .find((part) => part.includes(`ROLE: ${role}`));
-  const email = block?.match(/^EMAIL:\s*(\S+)/m)?.[1];
-  const password = block?.match(/^PASSWORD:\s*(\S+)/m)?.[1];
-  if (!email || !password) throw new Error(`No ${role} account in ${file}; set E2E_EMAIL and E2E_PASSWORD.`);
-  return { email, password };
-}
-
-/** Calls the API from the page with the signed-in user's token. */
-async function api<T>(page: Page, path: string): Promise<T> {
-  return page.evaluate(async (url) => {
-    const token = localStorage.getItem("stockflow.accessToken");
-    const response = await fetch(url, { headers: { Authorization: `Token ${token}` } });
-    if (!response.ok) throw new Error(`${url} -> ${response.status}`);
-    return response.json();
-  }, `/api${path}`);
-}
-
-type Page_<T> = T[] | { results: T[] };
-const rows = <T>(data: Page_<T>): T[] => (Array.isArray(data) ? data : data.results);
+import { expect, test } from "@playwright/test";
+import { api, credentials, rows, type Paged as Page_ } from "./helpers";
 
 interface Dashboard {
   sales: { invoice_count: number; invoiced: number; collected: number };

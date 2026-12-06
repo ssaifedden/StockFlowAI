@@ -13,6 +13,11 @@ export function apiErrorMessage(error: unknown, fallback = translate("error.gene
     return error.code === "ECONNABORTED" ? translate("error.timeout") : translate("error.network");
   }
   const { status } = error.response;
+  if (status === 429) {
+    // DRF's throttling message is English only; Retry-After gives the wait in seconds.
+    const seconds = Number(error.response.headers?.["retry-after"]) || 60;
+    return translate("error.429", { seconds });
+  }
   const message = firstMessage(error.response.data);
   if (message) return message;
   if (status === 401) return translate("error.401");

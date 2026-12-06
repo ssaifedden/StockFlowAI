@@ -4,6 +4,7 @@ import { Boxes, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import axios from "axios";
+import { apiErrorMessage } from "../../lib/errors";
 import { LanguageSwitcher, useLanguage } from "../../lib/i18n";
 
 export default function LoginPage() {
@@ -24,7 +25,9 @@ export default function LoginPage() {
     try {
       await signIn({ email: email.trim(), password });
     } catch (requestError) {
-      if (axios.isAxiosError(requestError)) {
+      if (axios.isAxiosError(requestError) && requestError.response?.status === 429) {
+        setError(apiErrorMessage(requestError));
+      } else if (axios.isAxiosError(requestError)) {
         const detail = requestError.response?.data?.detail;
         setError(typeof detail === "string" ? detail : t("auth.failed"));
       } else {

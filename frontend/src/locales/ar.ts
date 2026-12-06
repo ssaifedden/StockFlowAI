@@ -269,6 +269,7 @@ export const ar: Messages = {
   "error.404": "السجل المطلوب غير موجود.",
   "error.unavailable": "إحدى خدمات StockFlowAI غير متاحة مؤقتًا. أعد المحاولة بعد لحظات.",
   "error.http": "{message} (HTTP {status})",
+  "error.429": "محاولات كثيرة جدًا. أعد المحاولة بعد {seconds} ثانية.",
   // Page strings, one module per page (locales/pages)
   ...productsAr,
   ...inventoryAr,
