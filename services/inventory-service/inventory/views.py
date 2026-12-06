@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
-from .permissions import RolePermissionRequiredMixin
+from stockflow_common.permissions import RolePermissionRequiredMixin
 from .models import Warehouse, StockBalance, StockMovement, StockCount, StockOperation
 from .serializers import (
     WarehouseSerializer,

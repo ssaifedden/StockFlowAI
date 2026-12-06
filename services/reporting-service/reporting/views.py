@@ -7,7 +7,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import EventFact
-from .permissions import ReportPermission
+from stockflow_common.permissions import HasRequiredPermission
 
 class HealthView(APIView):
     authentication_classes=[]
@@ -29,7 +29,7 @@ def facts(request,event_types,start=None,end=None):
     return qs
 
 class ProtectedReport(APIView):
-    permission_classes=[ReportPermission]
+    permission_classes=[HasRequiredPermission]
     required_permission="VIEW_REPORTS"
 
 class SalesOverviewView(ProtectedReport):

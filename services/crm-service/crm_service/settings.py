@@ -15,9 +15,11 @@ if os.getenv("LEGACY_CRM_DB_NAME"):
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
-REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["crm.authentication.AuthServiceAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_RENDERER_CLASSES":["rest_framework.renderers.JSONRenderer"]}
+REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES":["stockflow_common.authentication.AuthServiceAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_RENDERER_CLASSES":["rest_framework.renderers.JSONRenderer"]}
 AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL","http://auth-service:8000").rstrip("/")
 AUTH_SERVICE_SHARED_SECRET = os.getenv("AUTH_SERVICE_SHARED_SECRET","")
+# Seconds an Auth introspection answer is reused (stockflow_common.authentication); 0 disables.
+AUTH_INTROSPECTION_CACHE_SECONDS = int(os.getenv("AUTH_INTROSPECTION_CACHE_SECONDS", "30"))
 
 # Audit trail: authenticated API mutations are written to the local outbox
 # and published to the Audit Service (see services/eventing/audit.py).

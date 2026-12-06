@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from ai.authentication import Principal
+from stockflow_common.authentication import Principal
 from ai.forecasting import croston_sba, forecast, moving_average, safety_stock, seasonal_ses, wape
 from ai.handlers import handle_event
 from ai.models import DemandEvent, PurchaseLine, ReceiptSample

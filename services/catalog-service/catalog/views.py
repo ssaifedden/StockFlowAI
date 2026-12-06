@@ -4,7 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Category, Product
-from .permissions import HasCatalogPermission
+from stockflow_common.permissions import HasRequiredPermission
 from .serializers import CategorySerializer, ProductSerializer
 
 class HealthView(APIView):
@@ -16,7 +16,7 @@ class HealthView(APIView):
 class CatalogPermissionMixin:
     def get_permissions(self):
         self.required_permission = "VIEW_PRODUCTS" if self.request.method in ("GET", "HEAD", "OPTIONS") else "MANAGE_PRODUCTS"
-        return [HasCatalogPermission()]
+        return [HasRequiredPermission()]
 
 class CategoryListCreateView(CatalogPermissionMixin, generics.ListCreateAPIView):
     serializer_class = CategorySerializer

@@ -15,9 +15,11 @@ if os.getenv("LEGACY_SALES_DB_NAME"):
 DEFAULT_AUTO_FIELD="django.db.models.BigAutoField"
 USE_TZ=True
 TIME_ZONE="UTC"
-REST_FRAMEWORK={"DEFAULT_AUTHENTICATION_CLASSES":["sales.authentication.AuthServiceAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_RENDERER_CLASSES":["rest_framework.renderers.JSONRenderer"]}
+REST_FRAMEWORK={"DEFAULT_AUTHENTICATION_CLASSES":["stockflow_common.authentication.AuthServiceAuthentication"],"DEFAULT_PERMISSION_CLASSES":["rest_framework.permissions.IsAuthenticated"],"DEFAULT_RENDERER_CLASSES":["rest_framework.renderers.JSONRenderer"]}
 AUTH_SERVICE_URL=os.getenv("AUTH_SERVICE_URL","http://auth-service:8000").rstrip("/")
 AUTH_SERVICE_SHARED_SECRET=os.getenv("AUTH_SERVICE_SHARED_SECRET","")
+# Seconds an Auth introspection answer is reused (stockflow_common.authentication); 0 disables.
+AUTH_INTROSPECTION_CACHE_SECONDS = int(os.getenv("AUTH_INTROSPECTION_CACHE_SECONDS", "30"))
 CATALOG_SERVICE_URL=os.getenv("CATALOG_SERVICE_URL","http://catalog-service:8000").rstrip("/")
 CRM_SERVICE_URL=os.getenv("CRM_SERVICE_URL","http://crm-service:8000").rstrip("/")
 INVENTORY_SERVICE_URL=os.getenv("INVENTORY_SERVICE_URL","http://inventory-service:8000").rstrip("/")

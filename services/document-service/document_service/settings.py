@@ -43,12 +43,14 @@ TIME_ZONE = "UTC"
 MEDIA_ROOT = os.getenv("DOCUMENT_STORAGE_ROOT", "/var/lib/stockflow/documents")
 MEDIA_URL = ""  # Deliberately no public media URL.
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["documents.authentication.AuthServiceAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["stockflow_common.authentication.AuthServiceAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "http://auth-service:8000").rstrip("/")
 AUTH_SERVICE_SHARED_SECRET = os.getenv("AUTH_SERVICE_SHARED_SECRET", "")
+# Seconds an Auth introspection answer is reused (stockflow_common.authentication); 0 disables.
+AUTH_INTROSPECTION_CACHE_SECONDS = int(os.getenv("AUTH_INTROSPECTION_CACHE_SECONDS", "30"))
 DOCUMENT_MAX_UPLOAD_BYTES = int(os.getenv("DOCUMENT_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
 
 DOCUMENTS_RABBITMQ_HOST = os.getenv("DOCUMENTS_RABBITMQ_HOST", "rabbitmq")

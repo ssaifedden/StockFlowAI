@@ -11,7 +11,7 @@ from rest_framework import generics, filters, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from .permissions import RolePermissionRequiredMixin
+from stockflow_common.permissions import RolePermissionRequiredMixin
 from eventing.models import enqueue_event, SagaExecution
 from .sagas import start_sales_order_saga, execute_sales_order_saga
 from .integrations import catalog_product, crm_customer, inventory_stock_operation

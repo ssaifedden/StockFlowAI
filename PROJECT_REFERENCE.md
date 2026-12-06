@@ -271,7 +271,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 - ⬜ Run `import_legacy_*` / `audit_legacy_*` against real monolith data if that data must be kept (operational step, see `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`).
 
 ### 7.2 Engineering quality
-- 🔄 Shared `services/common/stockflow_common` package exists (health, OpenAPI); moving the duplicated `authentication.py` / `permissions.py` into it is still to do.
+- ✅ Shared `services/common/stockflow_common` package: health, OpenAPI, token authentication with a 30 s introspection cache, permission checks (2026-12-06; the nine copies of `authentication.py` and seven of `permissions.py` were removed).
 - ⬜ Signed JWT (RS256 + JWKS) or cached introspection to remove the per-request Auth Service call.
 - ⬜ Rate limiting at the gateway.
 - ✅ Frontend unit tests (Vitest) and formatting gate (Prettier) in CI.
@@ -429,6 +429,15 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 5 (part 1): shared authentication with introspection cache
+- **`stockflow_common.authentication`** replaces nine copies of `authentication.py` (written in four different styles, with two different error messages). Every service except Auth now points `DEFAULT_AUTHENTICATION_CLASSES` to it.
+- **Introspection cache:** before, each API request made one extra HTTP call to Auth, so a page firing ten requests cost ten calls. Active answers are now reused for `AUTH_INTROSPECTION_CACHE_SECONDS` (default 30, 0 = off). Tokens are kept only as SHA-256 hashes, at most 5,000 per process; rejected tokens are never cached. Trade-off, documented in `services/common/README.md`: after a logout, a new sign-in or a role change, another service may accept the old answer for up to 30 s.
+- **401 instead of 403 for a missing, expired or replaced token.** The services did not send `WWW-Authenticate`, so DRF answered 403 and the frontend never signed the user out. Now it gets 401 and returns to the login page. The message is the same everywhere ("Invalid or inactive token."), the one the demo seeder relies on.
+- **`stockflow_common.permissions`** (`HasRequiredPermission`, `RolePermissionRequiredMixin`) replaces seven copies of `permissions.py`; views import it directly. Auth keeps its own database-backed check.
+- **Fix found on the way:** four document-service tests failed in Compose since phase 4 made Tesseract the default. They test the workflow, not OCR, and now pin the mock provider.
+
+**Verified** — 11 new tests in `stockflow_common` (cache hit, expiry, disabled, rejected token not cached, Auth down → 503, bounded hashed cache, permission rules), which run inside every service: ai 34, audit 27, auth 37, catalog 16, crm 16, documents 42, inventory 17, purchases 33, reporting 40, sales 26, all OK. Through the gateway: 200 with a valid token on every service, 401 with an invalid one.
 
 ### 2026-12-06 — Phase 4: invoice OCR end to end
 - **Extraction (`documents/extraction_providers.py`):** besides supplier ICE, number, date and total, Tesseract now reads the purchase-order reference, total HT, VAT, currency and every invoice line (`line_items`: SKU, description, quantity, unit price, line total). Amounts in `1 234,50`, `1.234,50` and `1234.50` are normalised; common OCR spacing errors (`BC- 2026`, `1450. 00`, `Totai`) are repaired first. Scans and photos are converted to greyscale, upscaled and de-speckled. The buyer's own ICE (read from Auth) is excluded, so the supplier's ICE is chosen even when both are printed. Values remain suggestions that a person reviews.

@@ -10,7 +10,7 @@ from eventing.audit import AuditOutboxMiddleware, audit_event_type, build_audit_
 from eventing.consumer import process_delivery
 from eventing.models import OutboxEvent
 
-from .authentication import Principal
+from stockflow_common.authentication import Principal
 from .handlers import handle_event
 from .models import AuditEvent
 from .views import AuditEventListView

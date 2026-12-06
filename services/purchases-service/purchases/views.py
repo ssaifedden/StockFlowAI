@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .permissions import RolePermissionRequiredMixin, HasRolePermission
+from stockflow_common.permissions import RolePermissionRequiredMixin, HasRequiredPermission
 from .sagas import create_purchase_saga, execute_purchase_saga
 from eventing.models import enqueue_event
 from .models import GoodsReceipt, GoodsReceiptItem, PurchaseOrder, PurchaseOrderItem, SupplierReturn, SupplierReturnItem, SupplierInvoiceDraft, SupplierInvoiceDraftLine
@@ -661,7 +661,7 @@ class SupplierInvoiceDraftCreateAPIView(APIView):
     order, and optional ``lines`` (SKU, quantity, unit price) become invoice lines
     matched to that order by SKU, ready for the three-way match. Nothing is posted.
     """
-    permission_classes = [HasRolePermission]
+    permission_classes = [HasRequiredPermission]
     required_permission = "MANAGE_PURCHASES"
 
     def get_permissions(self):

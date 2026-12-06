@@ -120,7 +120,11 @@ class DocumentApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
-@override_settings(MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-extraction-tests")
+# These tests check the extraction workflow, not OCR, so they pin the deterministic mock
+# provider whatever DOCUMENT_EXTRACTION_PROVIDER the container sets (Compose uses tesseract).
+@override_settings(
+    MEDIA_ROOT=tempfile.gettempdir() + "/stockflow-extraction-tests", DOCUMENT_EXTRACTION_PROVIDER="mock"
+)
 class DocumentExtractionFoundationTests(TestCase):
     def setUp(self):
         self.factory = APIRequestFactory()

@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Document, DocumentExtraction, ExtractedField
-from .permissions import HasDocumentPermission
+from stockflow_common.permissions import HasRequiredPermission
 from .serializers import DocumentSerializer
 from .review_serializers import (
     ExtractedFieldOutputSerializer,
@@ -25,7 +25,7 @@ class HealthView(APIView):
 
 class DocumentListCreateView(generics.ListCreateAPIView):
     serializer_class = DocumentSerializer
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
 
     def get_permissions(self):
         self.required_permission = (
@@ -44,7 +44,7 @@ class DocumentListCreateView(generics.ListCreateAPIView):
 
 class DocumentDetailView(generics.RetrieveAPIView):
     serializer_class = DocumentSerializer
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "VIEW_DOCUMENTS"
 
     def get_queryset(self):
@@ -52,7 +52,7 @@ class DocumentDetailView(generics.RetrieveAPIView):
 
 
 class DocumentDownloadView(APIView):
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "VIEW_DOCUMENTS"
 
     def get(self, request, document_id):
@@ -72,7 +72,7 @@ class DocumentDownloadView(APIView):
 
 
 class DocumentArchiveView(APIView):
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "MANAGE_DOCUMENTS"
 
     def post(self, request, document_id):
@@ -91,7 +91,7 @@ class DocumentArchiveView(APIView):
 class DocumentProcessView(APIView):
     """Queue an extraction proposal; this endpoint never creates business records."""
 
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "MANAGE_DOCUMENTS"
 
     def post(self, request, document_id):
@@ -122,7 +122,7 @@ class DocumentProcessView(APIView):
 
 
 class LatestDocumentExtractionView(APIView):
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "VIEW_DOCUMENTS"
 
     def get(self, request, document_id):
@@ -155,7 +155,7 @@ class LatestDocumentExtractionView(APIView):
 
 
 class ExtractedFieldReviewView(APIView):
-    permission_classes = [IsAuthenticated, HasDocumentPermission]
+    permission_classes = [IsAuthenticated, HasRequiredPermission]
     required_permission = "MANAGE_DOCUMENTS"
 
     def post(self, request, document_id, extraction_id, field_id):

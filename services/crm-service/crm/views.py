@@ -3,7 +3,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Customer, Supplier
-from .permissions import HasCRMAccess
+from stockflow_common.permissions import HasRequiredPermission
 from .serializers import CustomerSerializer, SupplierSerializer
 class HealthView(APIView):
     authentication_classes=[]
@@ -13,7 +13,7 @@ class CRMAccessMixin:
     def get_permissions(self):
         read=self.request.method in ("GET","HEAD","OPTIONS")
         self.required_permission=("VIEW_CUSTOMERS" if read else "MANAGE_CUSTOMERS") if self.resource=="customer" else ("VIEW_SUPPLIERS" if read else "MANAGE_SUPPLIERS")
-        return [HasCRMAccess()]
+        return [HasRequiredPermission()]
 class CustomerListCreateAPIView(CRMAccessMixin,generics.ListCreateAPIView):
     resource="customer"
     serializer_class=CustomerSerializer

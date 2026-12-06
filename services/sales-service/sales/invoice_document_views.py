@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.views import APIView
 
-from .permissions import RolePermissionRequiredMixin
+from stockflow_common.permissions import RolePermissionRequiredMixin
 from .documents import render_invoice_pdf
 from .integrations import auth_company
 from .models import SalesInvoice
