@@ -175,6 +175,19 @@ class AuthApiSecurityTests(TestCase):
         self.assertEqual(response.data["user"]["company_id"], self.company_a.id)
         self.assertIn("MANAGE_USERS", response.data["user"]["permissions"])
 
+    @override_settings(SERVICE_SHARED_SECRET="test-internal-secret")
+    def test_introspection_is_not_rate_limited(self):
+        # Regression: the anonymous 30/hour throttle applied here and made
+        # every service answer 503 after a few dozen requests.
+        for _ in range(40):
+            response = self.client.post(
+                "/api/auth/internal/introspect/",
+                {"token": self.token.key},
+                format="json",
+                HTTP_X_SERVICE_TOKEN="test-internal-secret",
+            )
+            self.assertEqual(response.status_code, 200)
+
     def test_me_returns_roles_and_permission_codes(self):
         response = self.client.get("/api/auth/me/")
 

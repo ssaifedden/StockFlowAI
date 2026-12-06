@@ -10,4 +10,4 @@ COPY services/auth-service/ /app/
 COPY services/common/stockflow_common/ /app/stockflow_common/
 COPY services/eventing/ /app/eventing/
 EXPOSE 8000
-CMD ["gunicorn", "auth_service.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]
+CMD ["gunicorn", "auth_service.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--threads", "4", "--timeout", "60"]

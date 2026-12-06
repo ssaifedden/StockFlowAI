@@ -103,7 +103,8 @@ docker compose --env-file .env -f infra/docker-compose.microservices.yml up -d -
 - Gateway: `http://localhost:8080` (`GATEWAY_PORT`), API reference (Swagger): `http://localhost:8080/api/docs/`, RabbitMQ UI: `http://127.0.0.1:15672`.
 - Frontend: `cd frontend; npm install; npm run dev` (Vite proxies `/api`).
 - Tests for one service: `docker compose --env-file .env -f infra/docker-compose.microservices.yml exec <name>-service python manage.py test`.
-- Local test accounts are listed in the untracked `test-users-credentials.txt`. `python manage.py seed_test_users` in `auth-service` re-grants every permission to the test ADMIN without changing passwords (run it after new permission codes are added).
+- Demo data: fictional company **Zellige Tech Distribution SARL** with 90 days of activity. Full reset and reseed in `scripts/demo/README.md` (`down -v`, `up`, `seed_demo_company` in auth-service → `test-users-credentials.txt`, then `python scripts/demo/seed_demo.py`).
+- Demo accounts (passwords only in the untracked `test-users-credentials.txt`): `yassine.amrani@zellige-tech.test` (ADMIN), `salma.bennani@zellige-tech.test` (MANAGER), `omar.idrissi@zellige-tech.test` (EMPLOYEE). Re-running `seed_demo_company` re-syncs role permissions without changing passwords.
 
 ## 4. Business rules by domain
 
@@ -425,6 +426,21 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Fresh demo data and four bugs found by it (branch `feat/retire-monolith`)
+**What**
+- All old data deleted (`docker compose down -v`: every service database, documents and archives). The duplicated test companies/accounts are gone.
+- New `seed_demo_company` (auth-service) replaces `seed_test_users`: one fictional company and 3 accounts with least-privilege roles (ADMIN all; MANAGER all except users, invoice voiding and audit; EMPLOYEE warehouse and sales desk). Re-runs create no duplicates; `--reset-passwords` rotates. 4 tests.
+- New `scripts/demo/seed_demo.py` (+ README): creates 3 warehouses, 7 categories, 25 products, 10 customers, 4 suppliers and replays 90 days through the real APIs as the three users (purchase orders, approvals, receipts, a supplier return, sales orders confirmed by the saga, invoices, payments with deposits and late payers, a voided invoice, transfers, a cycle count, supplier-invoice/delivery-note/bank-statement PDFs). A generic step then re-dates the rows each action wrote to its simulated business date in all 9 services.
+- Removed the old Atlas Tech tooling: `seed-atlas-tech.ps1`, its JSON fixture, the six `seed_demo_data` commands (they wrote rows directly, skipping events and sagas) and the `/app/demo` mounts.
+- **Bug fixes found by the seeding:**
+  - Inventory `stock_out_many` still used the monolith database alias `using("inventory")` → every sales-order confirmation failed with HTTP 500. Removed; regression test added.
+  - Sales and Purchases sent `Decimal` quantities to Inventory with plain `json.dumps` → saga error "Decimal is not JSON serializable". Internal calls now use `DjangoJSONEncoder`; regression test added.
+  - Goods-receipt responses lacked `goods_receipt_item_id`, which the Supplier returns page needs to build a return. Added.
+  - **Platform-wide:** the Auth service's internal token introspection endpoint inherited the anonymous throttle (30 requests/hour). Every API request of every service is introspected, so after a few dozen requests services answered 503 "Authentication service is unavailable". The endpoint (protected by the shared service secret) is no longer throttled; regression test added.
+- Auth service runs gunicorn with `--threads 4`, since every request of every service goes through it. Known gap: introspection results are not cached.
+
+**Verified** — tests: auth 22, inventory 6, sales 12, purchases 20 OK. Full reseed on an empty stack (≈12 min): 25 products, 3 warehouses / 51 stock balances (3 below minimum), 10 customers, 4 suppliers, 26 purchase orders, 21 goods receipts, 1 supplier return, 113 sales orders, 108 invoices (74 paid, 9 partially paid, 24 open, 1 void) issued 2026-09-08 → 2026-12-04, 93 payments, 6 transfers, 1 cycle count, 37 documents. Dashboard (last 30 days): 37 invoices, 857 727 MAD invoiced, 395 597 MAD collected, revenue on 22 days; every service re-dated (audit 1 286 rows, reporting 1 312).
 
 ### 2026-12-05 — Monolith retired: 100% microservices (branch `feat/retire-monolith`)
 **What**

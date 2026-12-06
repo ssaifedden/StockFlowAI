@@ -163,3 +163,36 @@ class SalesOrderSagaTests(TestCase):
         self.assertEqual(saga.attempts, 12)
         self.assertEqual(saga.last_error, "retry budget exhausted")
         execute_saga.assert_not_called()
+
+
+class InternalCallEncodingTests(SimpleTestCase):
+    """Sagas send DecimalField quantities straight from .values(): they must encode."""
+
+    def test_decimal_quantities_are_sent_as_json_strings(self):
+        import json
+        from decimal import Decimal
+        from sales import integrations
+
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        def fake_urlopen(request, timeout=None):
+            captured["body"] = json.loads(request.data.decode())
+            return FakeResponse()
+
+        with patch("sales.integrations.urllib.request.urlopen", fake_urlopen):
+            integrations.inventory_stock_many(
+                direction="OUT", company_id=1, warehouse_id=2,
+                items=[{"product_id": 3, "quantity": Decimal("4.000")}],
+                idempotency_key="k", created_by=None, reference="r", notes="",
+            )
+        self.assertEqual(captured["body"]["items"], [{"product_id": 3, "quantity": "4.000"}])

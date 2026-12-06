@@ -91,6 +91,10 @@ class MeView(APIView):
 class IntrospectView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    # Service-to-service only (shared secret below). Every API request of every
+    # service is introspected here, so the anonymous 30/hour throttle would make
+    # the whole platform answer 503 after a few dozen requests.
+    throttle_classes = []
 
     def post(self, request):
         expected = settings.SERVICE_SHARED_SECRET

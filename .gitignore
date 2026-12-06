@@ -38,3 +38,4 @@ coverage/
 
 # Local-only generated test credentials (never commit)
 test-users-credentials.txt
+scripts/demo/.last-seed-plan.json

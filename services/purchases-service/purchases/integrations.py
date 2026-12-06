@@ -1,3 +1,4 @@
+from django.core.serializers.json import DjangoJSONEncoder
 import json,urllib.error,urllib.request
 from django.conf import settings
 from rest_framework.exceptions import ValidationError,APIException
@@ -10,7 +11,7 @@ def call(base,path,*,method="GET",payload=None,internal=False):
  if internal:
   if not settings.SERVICE_SHARED_SECRET: raise RemoteUnavailable("Internal service credential is missing.")
   headers["X-Service-Token"]=settings.SERVICE_SHARED_SECRET
- req=urllib.request.Request(base+path,data=json.dumps(payload).encode() if payload is not None else None,headers=headers,method=method)
+ req=urllib.request.Request(base+path,data=json.dumps(payload,cls=DjangoJSONEncoder).encode() if payload is not None else None,headers=headers,method=method)
  try:
   with urllib.request.urlopen(req,timeout=5) as response:
    raw=response.read(); return json.loads(raw.decode()) if raw else {}

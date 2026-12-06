@@ -372,6 +372,8 @@ class PurchaseOrderReceiveAPIView(RolePermissionRequiredMixin, APIView):
             "received_at": receipt.received_at,
             "items": [
                 {
+                    # Needed by supplier returns, which reference receipt lines.
+                    "goods_receipt_item_id": item.pk,
                     "purchase_order_item_id": item.purchase_order_item_id,
                     "product_id": item.product_id,
                     "product_name": item.product_name,

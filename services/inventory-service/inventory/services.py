@@ -652,9 +652,7 @@ def stock_out_many(
             )
 
             # Create movement history
-            movement = StockMovement.objects.using(
-                "inventory"
-            ).create(
+            movement = StockMovement.objects.create(
                 company_id=company_id,
                 operation=operation,
                 warehouse=warehouse,

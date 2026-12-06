@@ -49,7 +49,7 @@ services:
     ports: ["127.0.0.1:8001:8000"]
     depends_on:
       auth-db: {condition: service_healthy}
-    command: sh -c "python manage.py migrate && gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    command: sh -c "python manage.py migrate && gunicorn auth_service.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 4 --timeout 60"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
       interval: 10s
@@ -91,7 +91,6 @@ services:
       LEGACY_CATALOG_DB_PASSWORD: ${LEGACY_CATALOG_DB_PASSWORD:-}
       LEGACY_CATALOG_DB_HOST: ${LEGACY_CATALOG_DB_HOST:-host.docker.internal}
       LEGACY_CATALOG_DB_PORT: ${LEGACY_CATALOG_DB_PORT:-5432}
-    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       catalog-db: {condition: service_healthy}
@@ -139,7 +138,6 @@ services:
       LEGACY_CRM_DB_PASSWORD: ${LEGACY_CRM_DB_PASSWORD:-}
       LEGACY_CRM_DB_HOST: ${LEGACY_CRM_DB_HOST:-host.docker.internal}
       LEGACY_CRM_DB_PORT: ${LEGACY_CRM_DB_PORT:-5432}
-    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       crm-db: {condition: service_healthy}
@@ -189,7 +187,6 @@ services:
       LEGACY_INVENTORY_DB_PASSWORD: ${LEGACY_INVENTORY_DB_PASSWORD:-}
       LEGACY_INVENTORY_DB_HOST: ${LEGACY_INVENTORY_DB_HOST:-host.docker.internal}
       LEGACY_INVENTORY_DB_PORT: ${LEGACY_INVENTORY_DB_PORT:-5432}
-    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       inventory-db: {condition: service_healthy}
@@ -243,7 +240,6 @@ services:
       LEGACY_SALES_DB_PASSWORD: ${LEGACY_SALES_DB_PASSWORD:-}
       LEGACY_SALES_DB_HOST: ${LEGACY_SALES_DB_HOST:-host.docker.internal}
       LEGACY_SALES_DB_PORT: ${LEGACY_SALES_DB_PORT:-5432}
-    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       sales-db: {condition: service_healthy}
@@ -299,7 +295,6 @@ services:
       LEGACY_PURCHASES_DB_PASSWORD: ${LEGACY_PURCHASES_DB_PASSWORD:-}
       LEGACY_PURCHASES_DB_HOST: ${LEGACY_PURCHASES_DB_HOST:-host.docker.internal}
       LEGACY_PURCHASES_DB_PORT: ${LEGACY_PURCHASES_DB_PORT:-5432}
-    volumes: ["../scripts/demo:/app/demo:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       purchases-db: {condition: service_healthy}
@@ -347,7 +342,6 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8000
       AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
       SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
-    volumes: ["../scripts/demo:/app/demo:ro"]
     depends_on:
       reporting-db: {condition: service_healthy}
       auth-service: {condition: service_healthy}
