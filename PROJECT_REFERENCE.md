@@ -438,7 +438,7 @@ Newest first. Each entry: what changed, why, how it was verified.
 - Local `main` fast-forwarded to the finished work (`6a074f7`); local `feat/retire-monolith` deleted. The repository now has a single branch.
 - Before any deletion, every branch and tag was saved to `C:/Users/user/StockFlowAI-backup/all-branches-2026-12-06.bundle` (31 refs; restore one with `git fetch <bundle> <branch>:<branch>`).
 - `frontend/.vite/` (Vite cache) added to `.gitignore`.
-- Pending, needs a push from the owner: update GitHub `main` and delete the 24 old remote branches (`git push origin main`, then `git push origin --delete <branch>` for each old branch).
+- GitHub: `main` fast-forwarded to `95f75f0` and the 24 old remote branches deleted, with the owner's approval. GitHub now has only `main`.
 
 **Verified** — `git merge-base --is-ancestor origin/main HEAD` true (fast-forward, no history rewritten); no `.env` or credential file in the history being pushed; `git bundle verify` OK.
 
