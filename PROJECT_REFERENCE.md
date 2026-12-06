@@ -254,6 +254,8 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — phase 1 business correctness (VAT on sales invoices, users page, company settings) → phase 2 translate the 11 remaining pages and shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
 - ✅ Extract the audit trail into the Audit Service (2026-12-05).
@@ -301,7 +303,7 @@ Candidate technologies (FastAPI, Pandas, scikit-learn, Statsmodels, Ollama and a
 
 ## 9. Production deployment reference
 
-See `docs/DEPLOYMENT_SECURITY.md` and `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`. Production infrastructure (TLS, PostgreSQL grants, backups, restore drill) has not been configured or tested yet.
+Not in scope yet. The monolith-era runbook was removed on 2026-12-06 (it is in git history); a microservices deployment guide is optional phase 6 of `docs/PFA_PLAN.md`. Production infrastructure (TLS, PostgreSQL grants, backups, restore drill) has not been configured or tested. `docs/MICROSERVICES_MIGRATION_RUNBOOK.md` covers importing data from the legacy database.
 
 ## 10. Other documentation
 
@@ -311,9 +313,11 @@ See `docs/DEPLOYMENT_SECURITY.md` and `docs/MICROSERVICES_MIGRATION_RUNBOOK.md`.
 | `services/*/README.md` | Per-service contracts |
 | `services/eventing/README.md` | Outbox/Inbox/Saga contract |
 | `docs/AI_ROADMAP.md`, `docs/AI_ARCHITECTURE.md` | AI scope |
-| `docs/PRODUCT_VISION_AND_ROADMAP.md`, `docs/EXECUTION_BACKLOG.md` | Product direction and backlog |
+| `docs/PFA_PLAN.md` | Decisions (keep / remove / out of scope) and the phased plan to finish the PFA |
+| `README.md` | Repository landing page: what it is, architecture, how to run it |
+| `scripts/demo/README.md` | Demo data reset and reseed |
 | `frontend/README.md` | Frontend structure, permissions, pages, quality checks |
-| `docs/FRONTEND_API_MAP.md` | Frontend ↔ API map |
+| `http://localhost:8080/api/docs/` | Generated API reference of all services (replaces the old hand-written API map) |
 
 ## 11. Development rules
 
@@ -360,7 +364,7 @@ Reviewed the current branch's account/permission layer and the request paths for
 - Tenant isolation is enforced in application querysets and service validation; PostgreSQL row-level security is not configured. Direct database access, future unscoped ORM queries, and background jobs must preserve the same tenant boundary.
 - Two-company regression tests now cover the committed Inventory transfer/count/list actions, all three Excel exports, Sales invoice PDF/payment isolation, and nested Purchases receipt/return actions. These passed in the owner's 230-test full-suite run before the newest permission/settings changes; rerun after those changes.
 - Role and permission definitions are global catalogue records; effective authorization is based on the roles assigned to the authenticated user. Any future role-management API must not permit self-escalation or cross-company assignment.
-- Production startup now requires HTTPS redirect, secure cookies, HSTS, explicit non-wildcard allowed hosts, a strong secret, six distinct database names, and alias-specific database credentials. Local development retains safe HTTP-friendly defaults. Follow `docs/DEPLOYMENT_SECURITY.md`; live TLS/proxy behavior, PostgreSQL role grants, and backup/restore still require infrastructure verification.
+- Production startup now requires HTTPS redirect, secure cookies, HSTS, explicit non-wildcard allowed hosts, a strong secret, six distinct database names, and alias-specific database credentials. Local development retains safe HTTP-friendly defaults. Follow `docs/DEPLOYMENT_SECURITY.md` (removed 2026-12-06, in git history); live TLS/proxy behavior, PostgreSQL role grants, and backup/restore still require infrastructure verification.
 
 **Review result:** no confirmed tenant-isolation vulnerability was found in the inspected endpoints. Treat the controls above as static code-review findings, not a penetration test. The production infrastructure checks and restore drill remain release gates.
 
@@ -426,6 +430,15 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Project review, decisions and plan; documentation cleanup
+**What**
+- Reviewed the whole repository and compared with Odoo, ERPNext, InvenTree and small-business replenishment tools. Decisions and the phased plan are in the new `docs/PFA_PLAN.md`.
+- Findings worth fixing first: sales invoices carry no VAT (`tax_total` is always 0 although products have 20 %); no users page although the API exists; 11 of 16 pages English-only; OCR is coded (Tesseract) but `mock` by default; catalog, crm and inventory have 1–2 tests each.
+- Added a root `README.md` (the repository had none).
+- Removed 7 outdated or overlapping documents (product vision, project study, execution backlog, frontend API map, frontend integration test plan, document intelligence evaluation, monolith deployment runbook) and the empty Postman workspace stubs. Links updated.
+
+**Verified** — no remaining links to removed files (grep); documentation only, no code change.
 
 ### 2026-12-06 — Fresh demo data and four bugs found by it (branch `feat/retire-monolith`)
 **What**

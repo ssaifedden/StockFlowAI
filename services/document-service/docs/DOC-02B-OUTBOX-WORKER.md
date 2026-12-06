@@ -19,7 +19,7 @@
 
 ## Current processing behavior
 
-The worker is wired to `MockExtractionProvider`. It proves the end-to-end event lifecycle and transitions a completed attempt to `NEEDS_REVIEW`, but it does not perform OCR and therefore returns no extracted fields. Replace the mock adapter only after the provider evaluation and privacy gates in `DOCUMENT_INTELLIGENCE_EVALUATION.md`.
+The worker is wired to `MockExtractionProvider`. It proves the end-to-end event lifecycle and transitions a completed attempt to `NEEDS_REVIEW`, but it does not perform OCR and therefore returns no extracted fields. A local Tesseract provider (`DOCUMENT_EXTRACTION_PROVIDER=tesseract`) is also available; see `docs/PFA_PLAN.md`, phase 4.
 
 ## Deployment
 
