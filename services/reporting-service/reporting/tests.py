@@ -477,3 +477,32 @@ class ReportingArchiveWorkerTests(TestCase):
             record = json.loads(invalid_archive.read_text(encoding="utf-8").splitlines()[0])
             self.assertEqual(record["message_id"], "malformed")
             self.assertEqual(record["raw_base64"], "bm90LWpzb24=")
+
+
+@override_settings(AUTH_SERVICE_SHARED_SECRET="svc-secret")
+class InternalEventFactsTests(TestCase):
+    def setUp(self):
+        for index, event_type in enumerate(["sales.invoice.issued", "inventory.stock_out.completed", "sales.invoice.issued"]):
+            EventFact.objects.create(
+                event_id=uuid4(),
+                event_type=event_type,
+                company_id=1,
+                occurred_at=timezone.now(),
+                payload={"company_id": 1, "n": index},
+            )
+
+    def test_requires_the_service_secret(self):
+        self.assertEqual(self.client.get("/api/reports/internal/facts/").status_code, 403)
+        response = self.client.get("/api/reports/internal/facts/", HTTP_X_SERVICE_TOKEN="wrong")
+        self.assertEqual(response.status_code, 403)
+
+    def test_pages_by_id_and_filters_by_type(self):
+        url = "/api/reports/internal/facts/?types=sales.invoice.issued&limit=1"
+        first = self.client.get(url, HTTP_X_SERVICE_TOKEN="svc-secret").json()
+        self.assertEqual(len(first["results"]), 1)
+        self.assertIsNotNone(first["next_after_id"])
+        second = self.client.get(
+            f"{url}&after_id={first['next_after_id']}", HTTP_X_SERVICE_TOKEN="svc-secret"
+        ).json()
+        self.assertEqual(second["results"][0]["payload"]["n"], 2)
+        self.assertEqual(second["results"][0]["event_type"], "sales.invoice.issued")

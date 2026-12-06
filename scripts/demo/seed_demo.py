@@ -558,6 +558,11 @@ class Seeder:
                 if day.weekday() in (0, 3):
                     supplier = supplier_cycle[po_turn % len(supplier_cycle)]
                     po_turn += 1
+                    # Story for the AI page: the last EuroTech order (10-day lead time) was
+                    # skipped three weeks ago, so imported screens are now running low.
+                    if supplier == "ETI" and day >= TODAY - timedelta(days=24):
+                        supplier = None
+                if day.weekday() in (0, 3) and supplier:
                     when = datetime.combine(day, datetime.min.time(), MOROCCO).replace(hour=10, minute=15)
                     po = self.at(when, self.create_po, day, supplier)
                     if po:
@@ -698,7 +703,7 @@ AUTH_EXTRA = r'''
 SERVICES = {
     "auth-service": AUTH_EXTRA, "catalog-service": "", "crm-service": "", "inventory-service": INVENTORY_EXTRA,
     "sales-service": SALES_EXTRA, "purchases-service": "", "reporting-service": "",
-    "documents-service": "", "audit-service": "",
+    "documents-service": "", "audit-service": "", "ai-service": "",
 }
 
 

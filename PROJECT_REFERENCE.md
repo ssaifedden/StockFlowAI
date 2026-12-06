@@ -7,13 +7,13 @@
 
 | Area | Status |
 |---|---|
-| Microservices migration | ✅ **100% microservices** (2026-12-05): 9 services (auth, catalog, crm, inventory, sales, purchases, reporting, documents, audit) behind one gateway. The monolith code is retired (git tag `legacy-monolith-final`); the gateway has no fallback. |
+| Microservices migration | ✅ **100% microservices** (2026-12-05): 10 services (auth, catalog, crm, inventory, sales, purchases, reporting, documents, audit, ai) behind one gateway. The monolith code is retired (git tag `legacy-monolith-final`); the gateway has no fallback. |
 | Messaging | RabbitMQ topic exchange `stockflow.events`, transactional Outbox + idempotent Inbox, Sagas for Sales/Purchases ↔ Inventory |
 | Audit trail | ✅ Audit Service (2026-12-05) — every service publishes `audit.<service>.api_mutation` events |
 | API documentation | ✅ OpenAPI per service, aggregated Swagger UI at `http://localhost:8080/api/docs/` |
-| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind + Recharts; all domain pages + audit trail; permission-aware menu; EN/FR/AR (RTL) — business pages still partly English; Prettier + Vitest (17 tests) in CI |
+| Frontend | React 19 + TypeScript + Vite + React Query + Tailwind + Recharts; all domain pages + audit trail; permission-aware menu; every page in EN/FR/AR (RTL); shared confirm dialog, status badges, empty states; Prettier + Vitest in CI |
 | Document intelligence | Document Service with mock / Tesseract OCR (FR/EN/AR), human review, supplier-invoice drafts |
-| AI (forecasting, replenishment, assistant) | ❌ Planned only (section 8) |
+| AI | ✅ AI Service (2026-12-06): demand forecast (3 models, backtested), measured supplier lead times, reorder points, draft purchase orders approved by a person; AI insights page. Assistant not planned (section 8) |
 | Observability (metrics, tracing, central logs) | ❌ Not started |
 | CI | GitHub Actions: Django tests, frontend build, full microservices Compose validation |
 
@@ -67,6 +67,7 @@ StockFlowAI is a multi-company (multi-tenant) ERP for small and medium-sized bus
 | Reporting | `services/reporting-service` | `stockflow_reporting` | Event-fed read models, Excel exports | `/api/reports/` | `reporting-event-consumer`, `reporting-archive-worker` |
 | Documents | `services/document-service` | `stockflow_documents` | Files, OCR extraction, field review | `/api/documents/` | `documents-worker`, `documents-outbox`, `documents-audit-outbox-worker` |
 | Audit | `services/audit-service` | `stockflow_audit` | Append-only audit trail | `/api/audit/` | `audit-event-consumer` |
+| AI | `services/ai-service` | `stockflow_ai` | Event-fed demand, purchase and lead-time projections; forecasts and replenishment proposals | `/api/ai/` | `ai-event-consumer` (backfill from Reporting, then live) |
 | Gateway | `infra/gateway` | — | Routing only | — | — |
 
 Shared code, copied into each image:
@@ -83,6 +84,7 @@ The gateway resolves service names through Docker DNS at request time (`resolver
 | `purchases.#` | Purchases | Reporting |
 | `inventory.#` | Inventory | Reporting |
 | `audit.<service>.api_mutation` | Every service except Reporting | Audit |
+| `inventory.stock_out/stock_in.completed`, `purchases.order.approved/cancelled`, `purchases.goods_receipt.completed` | Inventory, Purchases | AI (queue `stockflow.ai`) |
 | `#` (all) | — | Reporting archive worker (JSONL archive) |
 
 Envelope: `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `occurred_at`, `payload`.
@@ -242,6 +244,7 @@ Every route is reached through the gateway under the service prefix in section 2
 | Reports | `/api/reports/dashboard/`, `/sales/overview/`, `/sales/trends/`, `/sales/top-products/`, `/inventory/summary/`, `/purchases/summary/`, exports |
 | Documents | `/api/documents/` (upload, list, download, archive, extraction, review) |
 | Audit | `GET /api/audit/events/` |
+| AI | `GET /api/ai/replenishment/`, `GET /api/ai/forecast/<product_id>/` |
 | Health | `GET /api/<prefix>/health/` readiness per service (database check, 200/503); `GET /health/` liveness inside each container and on the gateway |
 | Docs | `GET /api/docs/` (Swagger UI), `GET /api/<prefix>/schema/` (OpenAPI 3) |
 
@@ -257,7 +260,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → ✅ phase 2 every page translated (EN/FR/AR, RTL) and shared UI pieces → ✅ phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -283,26 +286,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 - ⬜ Optional: Kubernetes (Helm) deployment and image publishing in CI.
 - ⬜ Report material: C4 diagrams, saga sequence diagrams, monolith vs microservices comparison.
 
-## 8. AI scope and roadmap (planned)
+## 8. AI
 
-The AI scope is documented separately and is **planned, not implemented**:
+**Implemented (2026-12-06): explainable replenishment** in `services/ai-service` (method, formulas and endpoints in its README) and the frontend page `/ai` (AI insights) with a stock-risk card on the dashboard.
 
-- `docs/AI_ROADMAP.md` defines the agreed AI feature priorities, staged delivery plan, data readiness, evaluation, cost approach, security requirements, and PFA MVP.
-- `docs/AI_ARCHITECTURE.md` describes the proposed Django-to-FastAPI boundary, tenant-safe data flow, structured response shape, operational requirements, and open design decisions.
+- Demand per product comes from sales stock movements (event-fed projection, backfilled from Reporting when the service starts late).
+- Three models (28-day moving average, weekly exponential smoothing with a weekday profile, Croston-SBA) are backtested on the last 28 days with WAPE on weekly totals; the best one is used and every score is shown.
+- Lead time is measured from approval→receipt events per supplier (fallback: CRM setting, then 7 days, flagged).
+- Reorder point and quantity at a 95 % service level, with every number shown; the user edits, selects and confirms; the frontend creates **draft** purchase orders through the Purchases API, which keeps approval rules and the audit trail.
+- The AI Service never writes to another service and reads Catalog/Inventory/CRM with the caller's token.
 
-Recommended initial AI MVP:
-1. Stock demand/depletion forecasting for products with sufficient history.
-2. Explainable replenishment recommendations that require user approval.
-3. Sales forecasting with actual-versus-predicted comparison.
-4. A read-only, company-aware Business Assistant using approved permission-filtered data tools.
+**Not built, by decision (`docs/PFA_PLAN.md`):** a chat assistant, anomaly detection, churn. `docs/AI_ROADMAP.md` and `docs/AI_ARCHITECTURE.md` are the earlier design notes (they proposed FastAPI; the service was built with Django like the other nine, so it reuses authentication, eventing and OpenAPI).
 
-Advanced candidates include anomaly detection, customer churn risk, supplier intelligence, product profitability, document intelligence, financial insights, and natural-language reporting. These remain stretch goals until data readiness, evaluation results, delivery time, and supervisor scope are confirmed.
-
-Django remains the source of truth for identity, company isolation, permissions, and business writes. AI must not have unrestricted database/SQL access or execute consequential business actions without a separate authorized and explicitly confirmed Django request.
-
-Candidate technologies (FastAPI, Pandas, scikit-learn, Statsmodels, Ollama and a suitable local LLM) are proposals only. Model/runtime selection is not finalized; verify real data suitability, performance, and licenses before implementation.
-
-**Current AI status:** roadmap and design proposal documented; AI service, models, endpoints, and AI frontend are not implemented. Do not report AI features as completed until implementation, tests, model evaluation, security review, and documentation are available.
+Document OCR (Tesseract) is the second AI feature; its end-to-end flow is phase 4.
 
 ## 9. Production deployment reference
 
@@ -433,6 +429,20 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 3: AI Service (explainable replenishment)
+- **New `services/ai-service`** (Django, own database `stockflow_ai`, gateway `/api/ai/`, worker `ai-event-consumer`). Event-fed projections: customer demand from sales stock movements, purchase lines still on order with last supplier and cost, approval→receipt samples (measured lead times). Catalog, Inventory and CRM are read with the caller's token. Method, formulas and endpoints: `services/ai-service/README.md`; summary in section 8.
+- `GET /api/ai/replenishment/` (per product: stock, demand, days of stock, lead time and its source, safety stock, reorder point, suggested quantity and value, supplier, model, WAPE, reasons) and `GET /api/ai/forecast/<id>/` (history, forecast with 80 % band, every model's score). Permission `VIEW_STOCK`.
+- Three models (moving average, weekly exponential smoothing with weekday profile, Croston-SBA), backtested on the last 28 days with WAPE on weekly totals; reorder point and order-up-to level at 95 % service level.
+- **Reporting:** `GET /api/reports/internal/facts/` (service secret) so a service that starts late can replay the history; `backfill_ai_from_reporting` uses it through the shared Inbox (idempotent). It runs before the AI consumer starts.
+- **Frontend:** page `/ai` "AI insights" (KPIs, filters, table with risk badges and lead-time source, forecast panel with chart and model scores, plain-language explanation). Users with `MANAGE_PURCHASES` edit quantities and create **draft** purchase orders, one per supplier (`BC-IA-…`), through the Purchases API. Stock-risk card on the dashboard. Strings in `locales/pages/ai.ts` (EN/FR/AR).
+- **Gateway:** every `/internal/` prefix now returns 404 (`auth`, `documents`, `reports`, `ai` were added; before, only `/api/auth/internal/introspect/` was blocked for Auth, and Documents' internal snapshot was reachable, though protected by the service secret).
+- **CI:** the AI service is built, checked and tested with the others; the gateway check had a literal `
+` that skipped `/api/audit/events/`, fixed; new checks for `/api/ai/replenishment/` and the hidden internal routes.
+- **Demo seed:** the last EuroTech orders are skipped so the AI page has something to flag; AI projections are re-dated with the other services.
+- Compose v5 asks for extra rights to build with bake; images were built with `docker build -f services/<svc>/Dockerfile -t infra-<svc> .` and started with `up --no-build`.
+
+**Verified** — ai-service 19 tests (synthetic series with known answers, reorder formulas, handlers, Inbox de-duplication, tenant isolation, permissions), reporting tests, `makemigrations --check` clean; frontend `tsc`, 30 tests, Prettier, build. After a full reseed through the gateway: 25 products planned, every lead time measured from receipts (2–10 days), models chosen: 10 moving average, 8 Croston-SBA, 7 weekly smoothing; one product flagged MEDIUM (EuroTech, 9 units proposed, 8,010 MAD). Median weekly WAPE is about 100 %: 90 days of sparse demand per product is little history, and the page shows this score next to every forecast. Pages checked by the owner in the browser.
 
 ### 2026-12-06 — Phase 2 (part 2): shared UI pieces
 - `components/ConfirmDialog.tsx`: `ConfirmProvider` (mounted in `main.tsx`) and `useConfirm()`. An in-app, translated, RTL-aware confirmation dialog (focus on the confirm button, Escape cancels, red button for destructive actions) replaces all 8 `window.confirm` calls (archive product/customer/supplier/warehouse, confirm/cancel sales order, cancel purchase order, cancel supplier return).

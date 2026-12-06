@@ -48,6 +48,11 @@ export const queryKeys = {
     detail: (id: string) => ["documents", id] as const,
     extraction: (id: string) => ["documents", id, "latest-extraction"] as const,
   },
+  ai: {
+    all: ["ai"] as const,
+    replenishment: ["ai", "replenishment"] as const,
+    forecast: (productId: number, horizonDays: number) => ["ai", "forecast", productId, horizonDays] as const,
+  },
   audit: {
     events: (filters?: Record<string, unknown>) => ["audit", "events", filters ?? {}] as const,
   },

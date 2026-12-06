@@ -5,6 +5,7 @@ from reporting.exports import (
     PurchasesExcelExportView,
     SalesExcelExportView,
 )
+from reporting.internal import InternalEventFactsView
 from reporting.views import (
     DashboardView,
     HealthView,
@@ -17,6 +18,7 @@ from reporting.views import (
 
 urlpatterns = [
     path("health/", HealthView.as_view()),
+    path("api/reports/internal/facts/", InternalEventFactsView.as_view()),
     path("api/reports/dashboard/", DashboardView.as_view()),
     path("api/reports/sales/overview/", SalesOverviewView.as_view()),
     path("api/reports/sales/trends/", SalesTrendView.as_view()),

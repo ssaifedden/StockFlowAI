@@ -9,6 +9,7 @@ import { purchasesAr } from "./pages/purchases";
 import { supplierReturnsAr } from "./pages/supplierReturns";
 import { documentsAr } from "./pages/documents";
 import { reportsAr } from "./pages/reports";
+import { aiAr } from "./pages/ai";
 
 export const ar: Messages = {
   "nav.overview": "نظرة عامة",
@@ -24,6 +25,7 @@ export const ar: Messages = {
   "nav.supplierReturns": "مرتجعات الموردين",
   "nav.documents": "المستندات",
   "nav.reports": "التقارير",
+  "nav.ai": "توقعات الذكاء الاصطناعي",
   "nav.audit": "سجل التدقيق",
   "nav.settings": "الإعدادات",
   "nav.help": "مركز المساعدة",
@@ -277,4 +279,5 @@ export const ar: Messages = {
   ...supplierReturnsAr,
   ...documentsAr,
   ...reportsAr,
+  ...aiAr,
 };

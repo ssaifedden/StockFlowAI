@@ -651,6 +651,65 @@ services:
     command: python manage.py consume_events
     restart: unless-stopped
 
+  ai-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${AI_DB_NAME:-stockflow_ai}
+      POSTGRES_USER: ${AI_DB_USER:-stockflow_ai}
+      POSTGRES_PASSWORD: ${AI_DB_PASSWORD:?Set AI_DB_PASSWORD}
+    volumes: [ai-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${AI_DB_USER:-stockflow_ai} -d ${AI_DB_NAME:-stockflow_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  ai-service:
+    build:
+      context: ..
+      dockerfile: services/ai-service/Dockerfile
+    environment: &ai-env
+      DJANGO_SECRET_KEY: ${AI_DJANGO_SECRET_KEY:?Set AI_DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "ai-service,localhost,127.0.0.1"
+      AI_DB_NAME: ${AI_DB_NAME:-stockflow_ai}
+      AI_DB_USER: ${AI_DB_USER:-stockflow_ai}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?Set AI_DB_PASSWORD}
+      AI_DB_HOST: ai-db
+      AI_DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      AUTH_SERVICE_SHARED_SECRET: ${AUTH_SERVICE_SHARED_SECRET:?Set AUTH_SERVICE_SHARED_SECRET}
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      INVENTORY_SERVICE_URL: http://inventory-service:8000
+      CRM_SERVICE_URL: http://crm-service:8000
+      REPORTING_SERVICE_URL: http://reporting-service:8000
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-stockflow}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      EVENT_EXCHANGE: stockflow.events
+      EVENT_QUEUE: stockflow.ai
+      EVENT_CONSUMER_NAME: ai-replenishment-v1
+    depends_on:
+      ai-db: {condition: service_healthy}
+      auth-service: {condition: service_healthy}
+    command: sh -c "python manage.py migrate && gunicorn ai_service.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 4 --timeout 60"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Loads the history already kept by Reporting once, then follows live events.
+  ai-event-consumer:
+    build: {context: .., dockerfile: services/ai-service/Dockerfile}
+    environment: *ai-env
+    depends_on:
+      ai-service: {condition: service_healthy}
+      reporting-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: sh -c "python manage.py backfill_ai_from_reporting && python manage.py consume_events"
+    restart: unless-stopped
+
   auth-audit-outbox-worker:
     build: {context: .., dockerfile: services/auth-service/Dockerfile}
     environment:
@@ -734,6 +793,7 @@ services:
       reporting-service: {condition: service_healthy}
       documents-service: {condition: service_healthy}
       audit-service: {condition: service_healthy}
+      ai-service: {condition: service_healthy}
     restart: unless-stopped
 
 volumes:
@@ -748,3 +808,4 @@ volumes:
   documents-db-data:
   documents-private-data:
   audit-db-data:
+  ai-db-data:

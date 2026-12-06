@@ -10,6 +10,7 @@ window.ui = SwaggerUIBundle({
     { name: "Reporting", url: "/api/reports/schema/" },
     { name: "Documents", url: "/api/documents/schema/" },
     { name: "Audit", url: "/api/audit/schema/" },
+    { name: "AI", url: "/api/ai/schema/" },
   ],
   "urls.primaryName": "Auth",
   dom_id: "#swagger-ui",

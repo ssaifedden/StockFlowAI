@@ -8,10 +8,17 @@ full audit trail. Interface in English, French and Arabic (right-to-left).
 > Final-year project (PFA). Status and roadmap: [`PROJECT_REFERENCE.md`](PROJECT_REFERENCE.md) ·
 > plan to finish: [`docs/PFA_PLAN.md`](docs/PFA_PLAN.md).
 
+| | |
+|---|---|
+| Student | *(to fill in)* |
+| School / programme | *(to fill in)* |
+| Supervisor | *(to fill in)* |
+| Year | 2026–2027 |
+
 ## Architecture
 
 ```
-React SPA (Vite) ──► nginx API gateway :8080 ──► 9 Django REST services, one PostgreSQL each
+React SPA (Vite) ──► nginx API gateway :8080 ──► 10 Django REST services, one PostgreSQL each
                                                      │
                                        RabbitMQ (stockflow.events): outbox → inbox, sagas
 ```
@@ -27,6 +34,7 @@ React SPA (Vite) ──► nginx API gateway :8080 ──► 9 Django REST servi
 | documents | uploads, OCR extraction, human review |
 | reporting | dashboard and Excel exports, built from events |
 | audit | append-only trail of every change in every service |
+| ai | demand forecasts, measured supplier lead times, reorder points and draft purchase orders a person approves |
 
 Reliability patterns: transactional **outbox**, idempotent **inbox**, **sagas** for stock-changing
 operations (sales confirmation, goods receipts, returns), idempotency keys on every mutation.
@@ -63,7 +71,7 @@ cd frontend; npm ci; npm run dev                                  # http://local
 
 ```
 frontend/        React + TypeScript app
-services/        the 9 services, plus eventing/ (outbox, inbox, sagas) and common/ (health, OpenAPI)
+services/        the 10 services, plus eventing/ (outbox, inbox, sagas) and common/ (health, OpenAPI)
 infra/           Docker Compose stack and the nginx gateway
 scripts/         environment preparation and demo data
 docs/            architecture, AI roadmap, PFA plan

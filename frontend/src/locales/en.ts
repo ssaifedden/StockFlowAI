@@ -8,6 +8,7 @@ import { purchasesEn } from "./pages/purchases";
 import { supplierReturnsEn } from "./pages/supplierReturns";
 import { documentsEn } from "./pages/documents";
 import { reportsEn } from "./pages/reports";
+import { aiEn } from "./pages/ai";
 
 /**
  * English source strings. Every other language must provide the same keys
@@ -29,6 +30,7 @@ export const en = {
   "nav.supplierReturns": "Supplier returns",
   "nav.documents": "Documents",
   "nav.reports": "Reports",
+  "nav.ai": "AI insights",
   "nav.audit": "Audit trail",
   "nav.settings": "Settings",
   "nav.help": "Help center",
@@ -294,6 +296,7 @@ export const en = {
   ...supplierReturnsEn,
   ...documentsEn,
   ...reportsEn,
+  ...aiEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

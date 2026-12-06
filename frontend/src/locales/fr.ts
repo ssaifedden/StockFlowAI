@@ -9,6 +9,7 @@ import { purchasesFr } from "./pages/purchases";
 import { supplierReturnsFr } from "./pages/supplierReturns";
 import { documentsFr } from "./pages/documents";
 import { reportsFr } from "./pages/reports";
+import { aiFr } from "./pages/ai";
 
 export const fr: Messages = {
   "nav.overview": "Vue d’ensemble",
@@ -24,6 +25,7 @@ export const fr: Messages = {
   "nav.supplierReturns": "Retours fournisseurs",
   "nav.documents": "Documents",
   "nav.reports": "Rapports",
+  "nav.ai": "Prévisions IA",
   "nav.audit": "Journal d’audit",
   "nav.settings": "Paramètres",
   "nav.help": "Centre d’aide",
@@ -281,4 +283,5 @@ export const fr: Messages = {
   ...supplierReturnsFr,
   ...documentsFr,
   ...reportsFr,
+  ...aiFr,
 };

@@ -15,6 +15,7 @@ import {
   Settings2,
   UserCog,
   ShoppingBag,
+  Sparkles,
   ShoppingCart,
   Truck,
   Users,
@@ -43,6 +44,7 @@ const PurchasesPage = lazy(() => import("./features/purchases/PurchasesPage"));
 const SupplierReturnsPage = lazy(() => import("./features/purchases/SupplierReturnsPage"));
 const DocumentsPage = lazy(() => import("./features/documents/DocumentsPage"));
 const ReportsPage = lazy(() => import("./features/reports/ReportsPage"));
+const AiInsightsPage = lazy(() => import("./features/ai/AiInsightsPage"));
 const AuditPage = lazy(() => import("./features/audit/AuditPage"));
 const UsersPage = lazy(() => import("./features/users/UsersPage"));
 
@@ -144,6 +146,7 @@ const navigation: NavItem[] = [
   },
   { key: "nav.documents", to: "/documents", icon: FileText, permission: "VIEW_DOCUMENTS", element: <DocumentsPage /> },
   { key: "nav.reports", to: "/reports", icon: FileBarChart, permission: "VIEW_REPORTS", element: <ReportsPage /> },
+  { key: "nav.ai", to: "/ai", icon: Sparkles, permission: "VIEW_STOCK", element: <AiInsightsPage /> },
   { key: "nav.audit", to: "/audit", icon: ScrollText, permission: "VIEW_AUDIT_LOGS", element: <AuditPage /> },
   { key: "nav.users", to: "/users", icon: UserCog, permission: "MANAGE_USERS", element: <UsersPage /> },
 ];

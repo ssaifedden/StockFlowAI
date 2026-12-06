@@ -173,6 +173,13 @@ export const erpApi = {
         .then((r) => r.data),
   },
 
+  ai: {
+    replenishment: <T>(params?: QueryParams) =>
+      api.get<T>("/ai/replenishment/", { params: query(params) }).then((r) => r.data),
+    forecast: <T>(productId: number, params?: QueryParams) =>
+      api.get<T>(`/ai/forecast/${productId}/`, { params: query(params) }).then((r) => r.data),
+  },
+
   audit: {
     events: <T>(params?: QueryParams) => api.get<T>("/audit/events/", { params: query(params) }).then((r) => r.data),
   },

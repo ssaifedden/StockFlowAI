@@ -10,6 +10,7 @@ import { useLanguage } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 import { queryKeys } from "../../lib/queryKeys";
 import RevenueChart, { fillDays } from "./RevenueChart";
+import StockRiskCard from "../ai/StockRiskCard";
 import type { TrendRow } from "./RevenueChart";
 
 interface DashboardData {
@@ -238,6 +239,8 @@ export default function DashboardPage() {
           </section>
         </>
       )}
+
+      {can("VIEW_STOCK") && <StockRiskCard />}
 
       <section className="card p-5 sm:p-6">
         <div className="flex items-center justify-between">

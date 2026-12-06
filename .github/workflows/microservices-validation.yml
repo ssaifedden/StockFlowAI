@@ -43,6 +43,8 @@ jobs:
       DOCUMENTS_DJANGO_SECRET_KEY: ci-documents-django-secret-key
       AUDIT_DB_PASSWORD: ci-audit-db-password
       AUDIT_DJANGO_SECRET_KEY: ci-audit-django-secret-key
+      AI_DB_PASSWORD: ci-ai-db-password
+      AI_DJANGO_SECRET_KEY: ci-ai-django-secret-key
       RABBITMQ_USER: stockflow
       RABBITMQ_PASSWORD: ci-rabbitmq-password
       GATEWAY_PORT: "8080"
@@ -62,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting documents audit; do
+          for service in auth catalog crm inventory sales purchases reporting documents audit ai; do
             echo "=== $service: Python compilation ==="
             "${compose[@]}" run --rm --no-deps "${service}-service" python -m compileall -q /app
           done
@@ -75,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting documents audit; do
+          for service in auth catalog crm inventory sales purchases reporting documents audit ai; do
             echo "=== $service: system check ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py check
             echo "=== $service: migration drift ==="
@@ -89,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           compose=(docker compose -f infra/docker-compose.microservices.yml)
-          for service in auth catalog crm inventory sales purchases reporting documents audit; do
+          for service in auth catalog crm inventory sales purchases reporting documents audit ai; do
             echo "=== $service: tests ==="
             "${compose[@]}" exec -T "${service}-service" python manage.py test --verbosity 2
           done
@@ -101,7 +103,7 @@ jobs:
           compose=(docker compose -f infra/docker-compose.microservices.yml)
           # Check every service from inside the gateway's Docker network.
           "${compose[@]}" exec -T api-gateway sh -ec '
-            for service in auth catalog crm inventory sales purchases reporting documents audit; do
+            for service in auth catalog crm inventory sales purchases reporting documents audit ai; do
               wget -qO- "http://${service}-service:8000/health/" >/dev/null
               echo "${service}-service health: ok"
             done
@@ -118,7 +120,9 @@ jobs:
             /api/sales/orders/ \
             /api/purchases/orders/ \
             /api/reports/sales/overview/ \
-            /api/documents/ \n            /api/audit/events/; do
+            /api/documents/ \
+            /api/audit/events/ \
+            /api/ai/replenishment/; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
             if [[ "${code}" != "401" && "${code}" != "403" ]]; then
               echo "Expected unauthenticated 401/403 for ${path}, got ${code}" >&2
@@ -131,7 +135,9 @@ jobs:
             /api/auth/internal/introspect/ \
             /api/catalog/internal/product/1/ \
             /api/crm/internal/customer/1/ \
-            /api/inventory/internal/stock-out/; do
+            /api/inventory/internal/stock-out/ \
+            /api/reports/internal/facts/ \
+            /api/documents/internal/00000000-0000-0000-0000-000000000000/snapshot/; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' "${base}${path}")"
             if [[ "${code}" != "404" ]]; then
               echo "Expected internal route ${path} to be hidden (404), got ${code}" >&2
@@ -140,7 +146,7 @@ jobs:
             echo "Internal route ${path}: hidden (404)"
           done
           # Every service: public readiness probe and OpenAPI schema without internal routes.
-          for prefix in auth catalog crm inventory sales purchases reports documents audit; do
+          for prefix in auth catalog crm inventory sales purchases reports documents audit ai; do
             test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/api/${prefix}/health/")" = "200"
             curl -sSf "${base}/api/${prefix}/schema/?format=json" -o "/tmp/${prefix}.json"
             python3 -c "import json,sys; p=json.load(open(sys.argv[1]))['paths']; assert p and not [k for k in p if '/internal/' in k], sys.argv[1]" "/tmp/${prefix}.json"

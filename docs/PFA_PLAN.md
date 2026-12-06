@@ -82,11 +82,12 @@ Each phase ends with tests, an updated `PROJECT_REFERENCE.md` and a commit.
 2. ✅ Shared UI pieces (status badges, empty states, confirmation dialog, table pagination) so every page
    looks and behaves the same.
 
-### Phase 3 — AI Service *(large, the core of the PFA)*
+### Phase 3 — AI Service *(large, the core of the PFA)* — ✅ done 2026-12-06
 New `ai-service` (Django, own database), fed by the existing business events (sales lines, stock movements,
 receipts with real lead times). Read-only towards other services; it never changes stock or orders itself.
-1. **Demand forecast** per product and warehouse: exponential smoothing with weekly seasonality, compared with
-   a moving-average baseline; accuracy (MAPE) measured on the last weeks and shown.
+1. **Demand forecast** per product (company level): weekly exponential smoothing with a weekday profile and
+   Croston-SBA, compared with a moving-average baseline; accuracy (WAPE on weekly totals; MAPE fails on days
+   without sales) measured on the last 4 weeks and shown.
 2. **Days of stock left** and **stock-out risk** per product.
 3. **Reorder point and quantity** from demand, measured supplier lead time and a 95 % service level,
    with the numbers used shown ("based on 41 units/week, lead time 4 days measured on 6 receipts").
