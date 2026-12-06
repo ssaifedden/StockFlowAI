@@ -1,5 +1,6 @@
 import { Globe2, Languages } from "lucide-react";
 import { LanguageSwitcher, useLanguage } from "../../lib/i18n";
+import CompanyProfileCard from "./CompanyProfileCard";
 
 export default function SettingsPage() {
   const { t } = useLanguage();
@@ -33,6 +34,7 @@ export default function SettingsPage() {
           </div>
         </div>
       </section>
+      <CompanyProfileCard />
     </div>
   );
 }

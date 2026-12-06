@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import User
+from .models import Company, User
 
 
 class LoginSerializer(serializers.Serializer):
@@ -64,3 +64,25 @@ class UpdateUserSerializer(serializers.Serializer):
         if not attrs:
             raise serializers.ValidationError("At least one field must be provided.")
         return attrs
+
+
+class CompanySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Company
+        fields = [
+            "id", "name", "email", "phone", "address", "ice",
+            "if_number", "rc_number", "tp_number", "bank_details", "payment_terms",
+        ]
+        read_only_fields = ["id"]
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Company name cannot be empty.")
+        return value
+
+    def validate_ice(self, value):
+        value = (value or "").strip()
+        if value and (len(value) != 15 or not value.isdigit()):
+            raise serializers.ValidationError("The ICE has exactly 15 digits.")
+        return value

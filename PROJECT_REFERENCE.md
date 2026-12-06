@@ -124,6 +124,8 @@ Permission codes referenced by implemented features include:
 - Procurement: `VIEW_PURCHASES`, `MANAGE_PURCHASES`, `APPROVE_PURCHASES`, `RECEIVE_PURCHASES`, `RETURN_PURCHASES`, `APPROVE_PURCHASE_RETURNS`.
 - Invoicing: `VIEW_INVOICES`, `MANAGE_INVOICES`, `RECORD_INVOICE_PAYMENTS`.
 - Audit: `VIEW_AUDIT_LOGS`.
+- Company profile: `MANAGE_COMPANY` (edit name, address, ICE, IF, RC, TP, bank details, payment terms printed on invoices). Every member can read it through `GET /api/auth/company/`; other services read it through `GET /api/auth/internal/company/{id}/` (service secret).
+- User administration: `MANAGE_USERS` (frontend page `/users`): list, create, change role, deactivate. Users cannot deactivate themselves or change their own role; only an ADMIN may grant or change ADMIN/MANAGER accounts.
 
 Never silently grant sensitive permissions to roles.
 
@@ -177,10 +179,11 @@ Sales order totals use decimal arithmetic and two-decimal monetary precision. Or
 Invoice behavior:
 - An invoice is created as an issued immutable snapshot from a confirmed order.
 - Invoice numbering uses a per-company sequence protected by a row lock.
-- Invoice line snapshots preserve product name, SKU, quantity, and price at issue time.
+- Invoice line snapshots preserve product name, SKU, quantity, price **and VAT rate** at issue time.
+- **VAT (TVA):** each line takes the product's catalogue rate (20 % by default). The order discount is spread over the lines in proportion to their amount (last line takes the rounding remainder) and VAT is charged on the net amount; the same rule as Purchases. Invoice `subtotal` and `discount` are excl. VAT, `tax_total` is the VAT, `total` is incl. VAT (TTC) and is what payments settle. Responses include `tax_rate`/`tax_amount` per line and a `tax_breakdown` per rate. Sales **orders** stay excl. VAT.
 - Payment recording is company-scoped, idempotent, and rejects overpayment; invoice status advances through issued, partially paid, and paid.
 - Eligible unpaid `ISSUED` invoices can be voided through `POST /api/sales/invoices/{id}/void/`, protected by `VOID_INVOICES` and requiring a documented reason. Paid or partially paid invoices are rejected until a refund/credit-note workflow exists.
-- Invoice PDF generation and invoice listing are implemented.
+- Invoice PDF (French): seller identity (name, address, ICE, IF, RC, TP, bank details, payment terms) read from the Auth company profile, VAT column per line, VAT per rate, Total HT / Total TVA / Total TTC.
 
 ### 4.6 Procurement
 
@@ -254,7 +257,7 @@ Every route is reached through the gateway under the service prefix in section 2
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do
 
-**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — phase 1 business correctness (VAT on sales invoices, users page, company settings) → phase 2 translate the 11 remaining pages and shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
+**Current plan (2026-12-06): `docs/PFA_PLAN.md`** — ✅ phase 1 business correctness (VAT on sales invoices, users page, company settings) → phase 2 translate the 11 remaining pages and shared UI pieces → phase 3 AI Service (forecast, days of stock, reorder points, draft purchase orders) → phase 4 OCR flow end to end → phase 5 robustness and tests → phase 6 optional alerts and monitoring. Sections 7.1–7.3 below are the earlier checklist.
 
 ### 7.1 Finish the migration (retire the monolith)
 - ✅ Extract auth, catalog, crm, inventory, sales, purchases, reporting, documents.
@@ -430,6 +433,16 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 1: VAT on sales invoices, company profile, users page; local cleanup
+**What**
+- **Sales VAT:** invoice lines store `tax_rate`/`tax_amount` (migration `sales.0004`), computed from the catalogue rate after spreading the order discount; invoice totals are now HT / TVA / TTC and payments settle the TTC. `sales.invoice.issued` events carry the VAT per line. 3 tests.
+- **Invoice PDF:** shows the real company (it printed "Votre entreprise" before because no company was passed), its legal identifiers, a VAT column and VAT per rate; the "VAT not computed" disclaimer is gone.
+- **Company profile:** new fields IF, RC, TP, bank details, payment terms (migration `accounts.0002`); `GET/PATCH /api/auth/company/` (`MANAGE_COMPANY`, new permission; ADMIN only in the demo roles) and an internal read route for services. ICE validated as 15 digits. 4 tests. The demo company is filled in.
+- **Frontend:** new Users page (`/users`, `MANAGE_USERS`): role cards, list, role change, deactivate/reactivate, create with temporary password. Company profile card on Settings (read-only without `MANAGE_COMPANY`). Invoices page rewritten: VAT column, VAT per rate, HT/TTC labels, and fully translated (EN/FR/AR) — the first of the 11 pages of phase 2. 114 new translation keys.
+- **Local cleanup:** removed 3 old git worktrees (monolith-era test copies), 12 local branches already contained in this branch, the monolith `.venv` (105 MB) and build leftovers. Remote branches on GitHub were not touched.
+
+**Verified** — auth 26 tests, sales 15 tests OK; `makemigrations --check` clean; frontend typecheck, 17 tests, Prettier and build OK. Demo data reseeded (121 invoiced sales orders, 1 void invoice, 96 payments, 24 approved purchase orders, 22 receipts, 36 documents). Through the gateway: all 121 invoices satisfy TTC = HT − discount + VAT and VAT = sum of the per-rate breakdown (10 carry a discount); `/api/auth/company/` returns the legal details; the invoice PDF shows the company name, ICE, IF, the VAT rows and TOTAL TTC; the 30-day dashboard reports 972,621.61 MAD invoiced = 817,317 HT − 6,799 discount + 162,103.61 VAT.
 
 ### 2026-12-06 — Project review, decisions and plan; documentation cleanup
 **What**

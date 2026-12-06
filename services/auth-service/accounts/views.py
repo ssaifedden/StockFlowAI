@@ -9,9 +9,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .models import Role, User, UserRole
+from .models import Company, Role, User, UserRole
 from .permissions import HasPermissionCode, user_role_names
-from .serializers import CreateUserSerializer, LoginSerializer, UpdateUserSerializer
+from .serializers import CompanySerializer, CreateUserSerializer, LoginSerializer, UpdateUserSerializer
 
 
 class HealthView(APIView):
@@ -253,3 +253,47 @@ class UpdateUserView(APIView):
                 "roles": user_role_names(target),
             },
         })
+
+
+
+def _service_secret_ok(request):
+    expected = settings.SERVICE_SHARED_SECRET
+    supplied = request.headers.get("X-Service-Token", "")
+    return bool(expected) and hmac.compare_digest(expected, supplied)
+
+
+class CompanyView(APIView):
+    """The signed-in user's company profile. Every member can read it (it is
+    printed on documents); only MANAGE_COMPANY may change it."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(CompanySerializer(request.user.company).data)
+
+    def patch(self, request):
+        checker = HasPermissionCode()
+        self.required_permission = "MANAGE_COMPANY"
+        if not checker.has_permission(request, self):
+            return Response({"detail": "You do not have permission to edit the company profile."},
+                            status=status.HTTP_403_FORBIDDEN)
+        serializer = CompanySerializer(request.user.company, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class InternalCompanyView(APIView):
+    """Company identity for other services (e.g. Sales prints it on invoices)."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = []
+
+    def get(self, request, company_id):
+        if not _service_secret_ok(request):
+            return Response({"detail": "Forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        company = Company.objects.filter(pk=company_id).first()
+        if company is None:
+            return Response({"detail": "Company not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(CompanySerializer(company).data)

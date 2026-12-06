@@ -19,15 +19,20 @@ COMPANY = {
     "phone": "+212522480100",
     "address": "Lot 47, Zone industrielle Ouled Saleh, Bouskoura, Casablanca",
     "ice": "002847193000061",
+    "if_number": "53184726",
+    "rc_number": "RC Casablanca 548213",
+    "tp_number": "34521987",
+    "bank_details": "RIB 230 780 4512369874521036 58 – Banque Atlantique du Commerce (fictive)",
+    "payment_terms": "Paiement à 30 jours fin de mois par virement ou chèque.",
 }
 
 ROLE_DESCRIPTIONS = {
     "ADMIN": "Full access, including users and the audit trail.",
-    "MANAGER": "Runs sales, purchasing, stock and reports; cannot manage users or void invoices.",
+    "MANAGER": "Runs sales, purchasing, stock and reports; cannot manage users or the company profile, or void invoices.",
     "EMPLOYEE": "Day-to-day warehouse and sales desk work.",
 }
 
-MANAGER_EXCLUDED = {"MANAGE_USERS", "VOID_INVOICES", "VIEW_AUDIT_LOGS"}
+MANAGER_EXCLUDED = {"MANAGE_USERS", "MANAGE_COMPANY", "VOID_INVOICES", "VIEW_AUDIT_LOGS"}
 EMPLOYEE_PERMISSIONS = {
     "VIEW_PRODUCTS", "VIEW_STOCK", "MANAGE_STOCK", "VIEW_CUSTOMERS", "VIEW_SUPPLIERS",
     "VIEW_SALES", "MANAGE_SALES", "VIEW_INVOICES", "VIEW_PURCHASES", "RECEIVE_PURCHASES",

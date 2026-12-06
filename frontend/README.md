@@ -27,7 +27,7 @@ src/
   components/             shared UI (RequirePermission)
   features/<domain>/      one folder per business area: pages + domain types
     audit/  auth/  catalog/  crm/  dashboard/  documents/  help/
-    inventory/  purchases/  reports/  sales/  settings/
+    inventory/  purchases/  reports/  sales/  settings/  users/
   lib/
     api.ts                Axios instance: token header, 401 → sign-out event
     erpApi.ts             typed wrappers for every gateway endpoint
@@ -59,6 +59,8 @@ src/
 | `/documents` | Document inbox, OCR review | `VIEW_DOCUMENTS` |
 | `/reports` | Reports and Excel exports | `VIEW_REPORTS` |
 | `/audit` | Audit trail (Audit service) | `VIEW_AUDIT_LOGS` |
+| `/users` | Users and roles (Auth service) | `MANAGE_USERS` |
+| `/settings` | Language, company profile (editable with `MANAGE_COMPANY`) | — |
 
 ## Quality checks
 

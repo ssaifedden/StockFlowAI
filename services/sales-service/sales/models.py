@@ -191,6 +191,9 @@ class SalesInvoiceItem(models.Model):
     quantity = models.DecimalField(max_digits=14, decimal_places=3)
     unit_price = models.DecimalField(max_digits=14, decimal_places=2)
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
+    # VAT snapshot taken from the catalogue when the invoice is issued.
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 
     class Meta:
         db_table = "sales_invoice_items"

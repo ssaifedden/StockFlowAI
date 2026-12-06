@@ -11,6 +11,8 @@ import re
 
 from django.conf import settings
 from django.http import HttpResponse
+
+from .services import tax_breakdown
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -41,6 +43,11 @@ def _money(value, currency="MAD"):
     whole = whole.replace(",", " ")
     sign = "-" if amount < 0 else ""
     return f"{sign}{whole},{fraction} {currency}"
+
+
+def _rate(value):
+    rate = Decimal(str(value or 0)).quantize(Decimal("0.01"))
+    return f"{rate.normalize():f} %".replace(".", ",")
 
 
 def _date(value):
@@ -147,11 +154,11 @@ def render_invoice_pdf(invoice, company=None):
     seller_email = getattr(company, "email", None)
     seller_phone = getattr(company, "phone", None)
     seller_ice = getattr(company, "ice", None)
-    seller_if = getattr(settings, "INVOICE_ISSUER_IF", "")
-    seller_rc = getattr(settings, "INVOICE_ISSUER_RC", "")
-    seller_tp = getattr(settings, "INVOICE_ISSUER_TP", "")
-    bank_details = getattr(settings, "INVOICE_BANK_DETAILS", "")
-    payment_terms = getattr(settings, "INVOICE_PAYMENT_TERMS", "")
+    seller_if = getattr(company, "if_number", "") or getattr(settings, "INVOICE_ISSUER_IF", "")
+    seller_rc = getattr(company, "rc_number", "") or getattr(settings, "INVOICE_ISSUER_RC", "")
+    seller_tp = getattr(company, "tp_number", "") or getattr(settings, "INVOICE_ISSUER_TP", "")
+    bank_details = getattr(company, "bank_details", "") or getattr(settings, "INVOICE_BANK_DETAILS", "")
+    payment_terms = getattr(company, "payment_terms", "") or getattr(settings, "INVOICE_PAYMENT_TERMS", "")
 
     story = []
     masthead = Table(
@@ -230,6 +237,7 @@ def render_invoice_pdf(invoice, company=None):
         Paragraph("<b>RÉF.</b>", styles["small"]),
         Paragraph("<b>QTÉ</b>", styles["small"]),
         Paragraph("<b>PU HT</b>", styles["small"]),
+        Paragraph("<b>TVA</b>", styles["small"]),
         Paragraph("<b>TOTAL HT</b>", styles["small"]),
     ]]
     for item in invoice.items.all():
@@ -240,13 +248,14 @@ def render_invoice_pdf(invoice, company=None):
             Paragraph(_text(item.sku), styles["small"]),
             Paragraph(quantity_text, styles["right"]),
             Paragraph(_money(item.unit_price, invoice.currency), styles["right"]),
+            Paragraph(_rate(item.tax_rate), styles["right"]),
             Paragraph(_money(item.subtotal, invoice.currency), styles["right_bold"]),
         ])
 
     items_table = Table(
         item_rows,
         repeatRows=1,
-        colWidths=[65 * mm, 26 * mm, 18 * mm, 32 * mm, 33 * mm],
+        colWidths=[58 * mm, 24 * mm, 16 * mm, 29 * mm, 16 * mm, 31 * mm],
         hAlign="LEFT",
     )
     items_table.setStyle(TableStyle([
@@ -270,8 +279,16 @@ def render_invoice_pdf(invoice, company=None):
         [Paragraph("Total HT", styles["body"]), Paragraph(_money(invoice.subtotal, invoice.currency), styles["right"])],
         [Paragraph("Remise", styles["body"]), Paragraph(f"- {_money(invoice.discount, invoice.currency)}", styles["right"])],
         [Paragraph("Net HT", styles["body"]), Paragraph(_money(net_before_tax, invoice.currency), styles["right"])],
-        [Paragraph("TVA (montant enregistré)", styles["body"]), Paragraph(_money(invoice.tax_total, invoice.currency), styles["right"])],
     ]
+    for group in tax_breakdown(invoice.items.all()):
+        totals_rows.append([
+            Paragraph(f"TVA {_rate(group['rate'])} sur {_money(group['base'], invoice.currency)}", styles["body"]),
+            Paragraph(_money(group["tax"], invoice.currency), styles["right"]),
+        ])
+    totals_rows.append([
+        Paragraph("<b>Total TVA</b>", styles["body"]),
+        Paragraph(f"<b>{_money(invoice.tax_total, invoice.currency)}</b>", styles["right"]),
+    ])
     totals_table = Table(totals_rows, colWidths=[54 * mm, 40 * mm], hAlign="RIGHT")
     totals_table.setStyle(TableStyle([
         ("ALIGN", (1, 0), (1, -1), "RIGHT"),
@@ -284,7 +301,7 @@ def render_invoice_pdf(invoice, company=None):
     ]))
     total_banner = Table(
         [[
-            Paragraph("TOTAL À PAYER", styles["total_label"]),
+            Paragraph("TOTAL TTC", styles["total_label"]),
             Paragraph(_money(invoice.total, invoice.currency), styles["total_value"]),
         ]],
         colWidths=[54 * mm, 40 * mm],
@@ -332,11 +349,8 @@ def render_invoice_pdf(invoice, company=None):
     story.extend([
         Spacer(1, 7 * mm),
         Paragraph(
-            "Merci pour votre confiance. Ce document est généré à partir des données "
-            "de la facture enregistrée dans StockFlowAI. La TVA affichée correspond uniquement "
-            "au montant enregistré ; son calcul automatique et la validation des mentions "
-            "fiscales restent à configurer. Les mentions commerciales doivent être "
-            "complétées dans le profil de votre entreprise.",
+            "Merci pour votre confiance. TVA calculée ligne par ligne sur le montant net "
+            "après remise, au taux de chaque article. Facture arrêtée à la somme TTC indiquée ci-dessus.",
             styles["small"],
         ),
     ])

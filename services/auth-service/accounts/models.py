@@ -9,6 +9,12 @@ class Company(models.Model):
     phone = models.CharField(max_length=20, null=True, blank=True)
     address = models.TextField(null=True, blank=True)
     ice = models.CharField(max_length=20, null=True, blank=True)
+    # Moroccan legal identifiers and invoice details printed on invoices.
+    if_number = models.CharField("Identifiant fiscal (IF)", max_length=20, blank=True, default="")
+    rc_number = models.CharField("Registre de commerce (RC)", max_length=40, blank=True, default="")
+    tp_number = models.CharField("Taxe professionnelle (TP)", max_length=20, blank=True, default="")
+    bank_details = models.CharField(max_length=200, blank=True, default="")
+    payment_terms = models.CharField(max_length=200, blank=True, default="")
     created_at = models.DateTimeField()
 
     class Meta:

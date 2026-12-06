@@ -13,6 +13,7 @@ import {
   RotateCcw,
   ScrollText,
   Settings2,
+  UserCog,
   ShoppingBag,
   ShoppingCart,
   Truck,
@@ -43,6 +44,7 @@ const SupplierReturnsPage = lazy(() => import("./features/purchases/SupplierRetu
 const DocumentsPage = lazy(() => import("./features/documents/DocumentsPage"));
 const ReportsPage = lazy(() => import("./features/reports/ReportsPage"));
 const AuditPage = lazy(() => import("./features/audit/AuditPage"));
+const UsersPage = lazy(() => import("./features/users/UsersPage"));
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -143,6 +145,7 @@ const navigation: NavItem[] = [
   { key: "nav.documents", to: "/documents", icon: FileText, permission: "VIEW_DOCUMENTS", element: <DocumentsPage /> },
   { key: "nav.reports", to: "/reports", icon: FileBarChart, permission: "VIEW_REPORTS", element: <ReportsPage /> },
   { key: "nav.audit", to: "/audit", icon: ScrollText, permission: "VIEW_AUDIT_LOGS", element: <AuditPage /> },
+  { key: "nav.users", to: "/users", icon: UserCog, permission: "MANAGE_USERS", element: <UsersPage /> },
 ];
 
 function initialsOf(name: string) {

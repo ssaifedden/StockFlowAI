@@ -5,6 +5,8 @@ Standalone Django bounded context owning orders, invoice snapshots, invoice numb
 ## API
 The existing routes are preserved under `/api/sales/`: orders, order confirmation/cancellation, invoices, invoice voiding, payments and invoice PDF.
 
+**VAT.** Invoice lines snapshot the catalogue VAT rate; the order discount is spread over the lines and VAT is charged on the net amount. Invoices carry `subtotal` and `discount` (excl. VAT), `tax_total`, `total` (incl. VAT, settled by payments) and a `tax_breakdown` per rate. The PDF reads the seller identity from the Auth company profile.
+
 Catalog and CRM references are resolved through their HTTP APIs. Inventory mutations use private machine-to-machine endpoints protected by the internal shared credential. Confirmation and cancellation are durable local Sagas. Each workflow writes a SagaExecution and SagaStep in the Sales database before calling Inventory, records attempts and lease expiry, and uses stable Inventory idempotency keys. A background worker resumes due or lease-expired Sagas after process crashes or ambiguous remote timeouts. A completed Saga and the Sales status/outbox event are committed locally.
 
 Configure `LEGACY_SALES_DB_*` with a read-only database account, then preview and explicitly import:

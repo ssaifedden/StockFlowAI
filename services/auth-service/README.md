@@ -30,6 +30,8 @@ Set the environment variables from `.env.example` in the process environment bef
 - `GET /api/auth/me/`
 - `GET /api/auth/users/` — requires `MANAGE_USERS`.
 - `POST /api/auth/users/create/` — requires `MANAGE_USERS`.
+- `GET /api/auth/company/` — the user's company profile; `PATCH` requires `MANAGE_COMPANY` (ICE must be 15 digits).
+- `GET /api/auth/internal/company/{id}/` — company identity for other services (`X-Service-Token`, not exposed by the gateway).
 - `PATCH /api/auth/users/<id>/` — company-scoped profile/status/role update; protects self-deactivation and privileged-role assignment.
 - `POST /api/auth/internal/introspect/` — internal-only token verification and claims lookup.
 

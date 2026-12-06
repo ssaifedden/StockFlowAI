@@ -69,7 +69,7 @@ a generic chatbot, more microservices without a clear owner. They add risk, not 
 
 Each phase ends with tests, an updated `PROJECT_REFERENCE.md` and a commit.
 
-### Phase 1 — Business correctness *(small–medium)*
+### Phase 1 — Business correctness *(small–medium)* — ✅ done 2026-12-06
 1. **VAT on sales invoices.** Use each product's tax rate (20 % by default): lines show HT, VAT, TTC;
    invoice totals and payments use TTC; the PDF shows HT / VAT per rate / TTC and the company's ICE.
    Reporting and the dashboard follow. Re-run the demo seed.

@@ -13,6 +13,18 @@ function query(params?: QueryParams) {
 }
 
 export const erpApi = {
+  auth: {
+    users: {
+      list: <T>() => api.get<T>("/auth/users/").then((r) => r.data),
+      create: <T, B>(body: B) => api.post<T>("/auth/users/create/", body).then((r) => r.data),
+      update: <T, B>(id: number, body: B) => api.patch<T>(`/auth/users/${id}/`, body).then((r) => r.data),
+    },
+    company: {
+      get: <T>() => api.get<T>("/auth/company/").then((r) => r.data),
+      update: <T, B>(body: B) => api.patch<T>("/auth/company/", body).then((r) => r.data),
+    },
+  },
+
   catalog: {
     categories: {
       list: <T>(params?: QueryParams) =>

@@ -196,3 +196,31 @@ class InternalCallEncodingTests(SimpleTestCase):
                 idempotency_key="k", created_by=None, reference="r", notes="",
             )
         self.assertEqual(captured["body"]["items"], [{"product_id": 3, "quantity": "4.000"}])
+
+
+class InvoiceTaxTests(SimpleTestCase):
+    def test_vat_is_charged_per_rate_on_the_amount_after_discount(self):
+        from decimal import Decimal as D
+        from sales.services import calculate_invoice_tax
+
+        # 1 000 at 20 % and 500 at 10 %, discount 150 spread 100 / 50.
+        amounts, total = calculate_invoice_tax([(D("1000.00"), D("20")), (D("500.00"), D("10"))], D("150.00"))
+        self.assertEqual(amounts, [D("180.00"), D("45.00")])
+        self.assertEqual(total, D("225.00"))
+
+    def test_rounding_remainder_of_the_discount_goes_to_the_last_line(self):
+        from decimal import Decimal as D
+        from sales.services import calculate_invoice_tax
+
+        amounts, total = calculate_invoice_tax(
+            [(D("10.00"), D("20")), (D("10.00"), D("20")), (D("10.00"), D("20"))], D("10.00"))
+        # Net bases 6.67 + 6.67 + 6.66 = 20.00 → VAT 1.33 + 1.33 + 1.33
+        self.assertEqual(total, D("4.00") - D("0.01"))
+        self.assertEqual(len(amounts), 3)
+
+    def test_rejects_invalid_rates(self):
+        from decimal import Decimal as D
+        from sales.services import calculate_invoice_tax
+
+        with self.assertRaises(ValueError):
+            calculate_invoice_tax([(D("10.00"), D("120"))], D("0"))

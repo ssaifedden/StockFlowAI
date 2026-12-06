@@ -8,6 +8,7 @@ PERMISSIONS = {
     "VIEW_PRODUCTS": "View product and category data.",
     "MANAGE_PRODUCTS": "Create, update, and delete product and category data.",
     "MANAGE_USERS": "Create and manage users and their role assignments.",
+    "MANAGE_COMPANY": "Edit the company profile printed on invoices (address, ICE, IF, RC, bank details).",
     "VIEW_STOCK": "View warehouses, stock balances, and stock movements.",
     "MANAGE_STOCK": "Receive, issue, and adjust stock.",
     "MANAGE_WAREHOUSES": "Create and manage warehouses.",

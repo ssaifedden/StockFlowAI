@@ -17,7 +17,7 @@ from .sagas import start_sales_order_saga, execute_sales_order_saga
 from .integrations import catalog_product, crm_customer, inventory_stock_operation
 from .models import SalesOrder, SalesOrderItem, InvoiceSequence, SalesInvoice, SalesInvoiceItem, InvoicePayment
 from .serializers import SalesOrderSerializer
-from .services import validate_order_transition
+from .services import calculate_invoice_tax, tax_breakdown, validate_order_transition
 
 
 class HealthView(APIView):
@@ -293,6 +293,14 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
             if missing:
                 raise ValidationError({"products":f"Products missing from company catalogue: {missing}"})
 
+            # VAT (TVA) per line from the catalogue rate, on the amount after discount.
+            rates = [Decimal(str(products[line.product_id].get("tax_rate") or "0")) for line in order_items]
+            try:
+                tax_amounts, tax_total = calculate_invoice_tax(
+                    [(line.subtotal, rate) for line, rate in zip(order_items, rates)], order.discount)
+            except ValueError as exc:
+                raise ValidationError({"tax_rate": str(exc)})
+
             invoice = SalesInvoice.objects.create(
                 company_id=company_id,
                 order=order,
@@ -306,8 +314,8 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                 due_date=due_date,
                 subtotal=order.subtotal,
                 discount=order.discount,
-                tax_total=Decimal("0.00"),
-                total=order.total,
+                tax_total=tax_total,
+                total=order.total + tax_total,
                 amount_paid=Decimal("0.00"),
                 notes=order.notes,
                 issued_at=timezone.now(),
@@ -322,8 +330,10 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                     quantity=line.quantity,
                     unit_price=line.unit_price,
                     subtotal=line.subtotal,
+                    tax_rate=rate,
+                    tax_amount=tax_amount,
                 )
-                for line in order_items
+                for line, rate, tax_amount in zip(order_items, rates, tax_amounts)
             ])
             enqueue_event(
                 aggregate_type="SalesInvoice", aggregate_id=invoice.pk,
@@ -339,8 +349,9 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                         {"product_id": line.product_id,
                          "product_name": products[line.product_id].get("name", ""),
                          "sku": products[line.product_id].get("sku", ""),
-                         "quantity": str(line.quantity), "subtotal": str(line.subtotal)}
-                        for line in order_items
+                         "quantity": str(line.quantity), "subtotal": str(line.subtotal),
+                         "tax_rate": str(rate), "tax_amount": str(tax_amount)}
+                        for line, rate, tax_amount in zip(order_items, rates, tax_amounts)
                     ],
                 },
             )
@@ -374,9 +385,12 @@ class SalesInvoiceCreateAPIView(RolePermissionRequiredMixin, APIView):
                     "quantity": item.quantity,
                     "unit_price": item.unit_price,
                     "subtotal": item.subtotal,
+                    "tax_rate": item.tax_rate,
+                    "tax_amount": item.tax_amount,
                 }
                 for item in invoice.items.all()
             ],
+            "tax_breakdown": tax_breakdown(invoice.items.all()),
         }
 
 

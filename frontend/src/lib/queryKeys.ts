@@ -1,6 +1,8 @@
 export const queryKeys = {
   auth: {
     session: ["auth", "session"] as const,
+    users: ["auth", "users"] as const,
+    company: ["auth", "company"] as const,
   },
   catalog: {
     all: ["catalog"] as const,

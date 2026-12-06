@@ -33,3 +33,13 @@ def inventory_stock_operation(company_id,idempotency_key):
  return _call(settings.INVENTORY_SERVICE_URL,"/api/inventory/internal/stock-operation/",method="POST",payload={"company_id":company_id,"idempotency_key":idempotency_key},internal=True)
 def inventory_stock_many(*,direction,company_id,warehouse_id,items,idempotency_key,created_by,reference,notes,allow_inactive_products=False):
  return _call(settings.INVENTORY_SERVICE_URL,"/api/inventory/internal/stock-many/",method="POST",payload={"direction":direction,"company_id":company_id,"warehouse_id":warehouse_id,"items":items,"idempotency_key":idempotency_key,"created_by":created_by,"reference":reference,"notes":notes,"allow_inactive_products":allow_inactive_products},internal=True)
+
+def auth_company(company_id):
+ """Company identity printed on invoices (Auth service, internal route)."""
+ secret=settings.AUTH_SERVICE_SHARED_SECRET
+ if not secret: raise ValidationError("Auth Service shared secret is not configured.")
+ req=urllib.request.Request(f"{settings.AUTH_SERVICE_URL}/api/auth/internal/company/{int(company_id)}/",headers={"Accept":"application/json","X-Service-Token":secret})
+ try:
+  with urllib.request.urlopen(req,timeout=5) as response: return json.loads(response.read().decode())
+ except (urllib.error.URLError,TimeoutError,ValueError) as exc:
+  raise ValidationError("The company profile is unavailable.") from exc
