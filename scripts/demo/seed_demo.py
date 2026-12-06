@@ -45,8 +45,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPOSE = ["docker", "compose", "--env-file", str(ROOT / ".env"), "-f",
-           str(ROOT / "infra" / "docker-compose.microservices.yml")]
+# CI passes the variables in the environment instead of a .env file.
+COMPOSE = (["docker", "compose"] + (["--env-file", str(ROOT / ".env")] if (ROOT / ".env").exists() else [])
+           + ["-f", str(ROOT / "infra" / "docker-compose.microservices.yml")])
 MOROCCO = timezone(timedelta(hours=1))
 TODAY = datetime.now(MOROCCO).date()
 START = TODAY - timedelta(days=90)

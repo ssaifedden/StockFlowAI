@@ -3,6 +3,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Customer, Supplier
+from stockflow_common.pagination import OptionalPageNumberPagination
 from stockflow_common.permissions import HasRequiredPermission
 from .serializers import CustomerSerializer, SupplierSerializer
 class HealthView(APIView):
@@ -16,6 +17,7 @@ class CRMAccessMixin:
         return [HasRequiredPermission()]
 class CustomerListCreateAPIView(CRMAccessMixin,generics.ListCreateAPIView):
     resource="customer"
+    pagination_class=OptionalPageNumberPagination  # ?page / ?page_size -> paged; otherwise a plain list
     serializer_class=CustomerSerializer
     filter_backends=[filters.SearchFilter]
     search_fields=["name","email","phone"]
@@ -23,6 +25,7 @@ class CustomerListCreateAPIView(CRMAccessMixin,generics.ListCreateAPIView):
     def perform_create(self,serializer): serializer.save(company_id=self.request.user.company_id)
 class SupplierListCreateAPIView(CRMAccessMixin,generics.ListCreateAPIView):
     resource="supplier"
+    pagination_class=OptionalPageNumberPagination  # ?page / ?page_size -> paged; otherwise a plain list
     serializer_class=SupplierSerializer
     filter_backends=[filters.SearchFilter]
     search_fields=["name","email","phone","ice"]

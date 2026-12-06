@@ -2,6 +2,17 @@ from rest_framework import serializers
 from .models import Category, Product
 
 class CategorySerializer(serializers.ModelSerializer):
+    def validate_name(self, value):
+        # company_id is not a serializer field, so DRF cannot check the (company_id, name)
+        # constraint itself; without this a duplicate reached the database and gave a 500.
+        company_id = self.context["request"].user.company_id
+        qs = Category.objects.filter(company_id=company_id, name__iexact=value.strip())
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A category with this name already exists in your company.")
+        return value.strip()
+
     class Meta:
         model = Category
         fields = ["id", "name", "description", "is_active", "created_at", "updated_at"]

@@ -22,7 +22,7 @@ jobs:
   # Document Service is included in compile, migration and regression checks.
   compose-and-service-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       AUTH_DB_PASSWORD: ci-auth-db-password
       AUTH_DJANGO_SECRET_KEY: ci-auth-django-secret-key
@@ -156,6 +156,45 @@ jobs:
           # The monolith is retired: unknown /api/ paths must not be proxied anywhere.
           test "$(curl -sS -o /dev/null -w '%{http_code}' "${base}/api/unknown-route/")" = "404"
           "${compose[@]}" ps
+
+      - name: Seed the fictional demo company
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Passwords are generated here and stay in the runner; the file is never printed.
+          docker compose -f infra/docker-compose.microservices.yml exec -T auth-service \
+            python manage.py seed_demo_company > test-users-credentials.txt
+          python3 scripts/demo/seed_demo.py
+
+      - name: Set up Node for the end-to-end test
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: End-to-end test (Playwright, sales order to dashboard)
+        working-directory: frontend
+        shell: bash
+        env:
+          VITE_API_PROXY_TARGET: http://127.0.0.1:8080
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          npx vite --port 5173 --strictPort > vite.log 2>&1 &
+          for _ in $(seq 1 60); do curl -fsS http://localhost:5173 > /dev/null && break; sleep 1; done
+          npx playwright test
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
 
       - name: Print service logs on failure
         if: failure()

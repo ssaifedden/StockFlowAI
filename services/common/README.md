@@ -6,6 +6,7 @@ Small Django app shared by every service (copied into each image, like `services
 |---|---|
 | `authentication.py` | `AuthServiceAuthentication`: checks `Authorization: Token …` with Auth Service (`/api/auth/internal/introspect/`) and gives DRF a `Principal` (company, roles, permissions). Active answers are reused for `AUTH_INTROSPECTION_CACHE_SECONDS` (default 30, 0 = off; tokens stored only as SHA-256 hashes, at most 5,000 per process). Rejected tokens are never cached. Unauthenticated requests get 401, so the frontend signs the user out. |
 | `permissions.py` | `HasRequiredPermission` (view sets `required_permission`; a view without one is refused) and `RolePermissionRequiredMixin` (`permission_map = {"read": …, "write": …}`) |
+| `pagination.py` | `OptionalPageNumberPagination`: pages only when `?page` or `?page_size` is sent (max 200), otherwise a plain list |
 | `health.py` | `ReadinessView`: checks the service database, returns 200 or 503 |
 | `openapi.py` | drf-spectacular glue: token auth scheme for `AuthServiceAuthentication`, hook that hides `/internal/` endpoints |
 | `urls.py` | `service_urls(prefix)`: mounts `GET /api/<prefix>/health/` and `GET /api/<prefix>/schema/` |

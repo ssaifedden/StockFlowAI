@@ -275,7 +275,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do
 - ⬜ Signed JWT (RS256 + JWKS) or cached introspection to remove the per-request Auth Service call.
 - ⬜ Rate limiting at the gateway.
 - ✅ Frontend unit tests (Vitest) and formatting gate (Prettier) in CI.
-- ⬜ More service tests (catalog, crm and inventory have very few), contract tests, Playwright E2E, k6 load test.
+- ✅ Service tests for catalog (29), CRM (28) and inventory (44), and a Playwright E2E test of the sales flow run in CI (2026-12-06). ⬜ Contract tests, k6 load test (optional).
 
 ### 7.3 PFA differentiators
 - ⬜ AI Service: demand/stock-out forecasting, replenishment recommendations, sales forecast, read-only assistant (section 8).
@@ -429,6 +429,18 @@ python manage.py makemigrations --check --dry-run
 ## 12. Change log
 
 Newest first. Each entry: what changed, why, how it was verified.
+
+### 2026-12-06 — Phase 5 (part 2): API tests, end-to-end test, two bugs fixed
+- **New API tests:**
+  - **Catalog (29):** permissions, categories, products, SKU rules, soft delete, tenant isolation, audit outbox, internal endpoints.
+  - **CRM (28):** customers and suppliers, validation, search, soft delete, tenant isolation, audit outbox, internal snapshots, paging.
+  - **Inventory (44):** warehouses and their single default, balances, movements and low stock, stock in, out and adjustment, stock-out-many, transfers, counts, idempotency with no partial writes, outbox events, tenant isolation, permissions.
+- **End-to-end test (Playwright, `frontend/e2e/`):** sign in → draft sales order → confirm (stock saga) → invoice → payment. It then waits until the dashboard counts the new invoice and payment, which come from Reporting through RabbitMQ events. It runs in about 20 s. CI now seeds the demo company and runs it after the service tests, and uploads the trace when it fails. `npm run test:e2e`; see `frontend/e2e/README.md`.
+- **Bug fixed (found by the E2E test): "New sales order" was always disabled, and the Customers/Suppliers page was empty.** Both screens asked CRM for a page (`?page_size=`) and read `results`, but CRM always answered with a plain list. The fix is `stockflow_common.pagination.OptionalPageNumberPagination`: with `?page`/`?page_size` the answer is `{count, next, previous, results}`, without them it stays a list, so the screens that read the whole list (Purchases, Documents) keep working.
+- **Bug fixed (found by the catalog tests):** creating a category with a name that already exists in the company returned 500, an `IntegrityError` that also broke the audit write. `CategorySerializer.validate_name` now returns 400, ignoring case and surrounding spaces.
+- The demo seeder passes `--env-file` only when `.env` exists, so CI can run it with plain environment variables. Playwright output folders are git-ignored. `npm run typecheck` and `format:check` also cover `e2e/` and the config files.
+
+**Verified** — catalog 45, crm 43 and inventory 59 tests in each service's full suite, all OK (the shared `stockflow_common` tests are included). The Playwright test passed twice in a row against the seeded stack.
 
 ### 2026-12-06 — Phase 5 (part 1): shared authentication with introspection cache
 - **`stockflow_common.authentication`** replaces nine copies of `authentication.py` (written in four different styles, with two different error messages). Every service except Auth now points `DEFAULT_AUTHENTICATION_CLASSES` to it.

@@ -106,7 +106,7 @@ receipts with real lead times). Read-only towards other services; it never chang
 ### Phase 5 — Robustness and quality *(medium)*
 1. ✅ Cache token introspection for 30–60 s (today every request of every service calls Auth).
 2. ✅ Move the duplicated `authentication.py` / `permissions.py` into `services/common`.
-3. Tests for catalog, CRM and inventory APIs; one Playwright end-to-end test
+3. ✅ Tests for catalog, CRM and inventory APIs; one Playwright end-to-end test
    (sign in → sales order → confirm → invoice → payment → dashboard); run both in CI.
 4. Serializers on the remaining APIViews so Swagger shows every request body.
 
